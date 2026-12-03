@@ -28,12 +28,14 @@ interface HookGroup {
   hooks: HookEntry[];
 }
 
+function isOwnedHook(hook: HookEntry): boolean {
+  if (hook.type !== "command" || typeof hook.command !== "string") return false;
+  if (hook.command === "straude push" || hook.command === exactBackgroundCommand()) return true;
+  return /^npx --yes straude@\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)? push --non-interactive$/.test(hook.command);
+}
+
 function isStraudeHook(group: HookGroup): boolean {
-  return group.hooks.some(
-    (hook) => hook.type === "command"
-      && hook.command.includes("straude")
-      && /\bpush\b/.test(hook.command),
-  );
+  return group.hooks.some(isOwnedHook);
 }
 
 function hasExactStraudeHook(group: HookGroup, command: string): boolean {
@@ -114,9 +116,7 @@ export function installClaudeCodeHook(): void {
 
   // Upgrade older hooks in place so background runs never trigger login.
   const existing = sessionEnd.flatMap((group) => group.hooks)
-    .find((hook) => hook.type === "command"
-      && hook.command.includes("straude")
-      && /\bpush\b/.test(hook.command));
+    .find(isOwnedHook);
   if (existing) {
     if (
       existing.command === hookCommand
@@ -166,7 +166,7 @@ export function uninstallClaudeCodeHook(): void {
   if (!sessionEnd.some(isStraudeHook)) return;
   const filtered = sessionEnd.flatMap((group) => {
     if (!isStraudeHook(group)) return [group];
-    const hooks = group.hooks.filter((hook) => !isStraudeHook({ ...group, hooks: [hook] }));
+    const hooks = group.hooks.filter((hook) => !isOwnedHook(hook));
     return hooks.length ? [{ ...group, hooks }] : [];
   });
 
