@@ -6,18 +6,18 @@ const OPEN_STATS_SNAPSHOT_TABLE = "open_stats_snapshots";
 const DAY_MS = 86_400_000;
 const USAGE_PAGE_SIZE = 1000;
 const SEED_USER_PREFIX = "a0000000-0000-4000-8000-";
-export const OPEN_STATS_STALE_AFTER_HOURS = 48;
+const OPEN_STATS_STALE_AFTER_HOURS = 48;
 
-export type OpenStatsSource = "live" | "snapshot";
+type OpenStatsSource = "live" | "snapshot";
 
-export interface ConcentrationRow {
+interface ConcentrationRow {
   segment: string;
   user_count: number;
   total_spend: number;
   pct_of_total: number;
 }
 
-export interface ModelEntry {
+interface ModelEntry {
   name: string;
   pct: number;
 }

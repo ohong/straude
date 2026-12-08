@@ -73,7 +73,7 @@ const nextConfig: NextConfig = {
               "default-src 'self'",
               scriptSrc,
               "style-src 'self' 'unsafe-inline'",
-              `img-src 'self' data: blob: https://avatars.githubusercontent.com https://unavatar.io https://*.supabase.co https://api.producthunt.com${localSupabaseSource}`,
+              `img-src 'self' data: blob: https://avatars.githubusercontent.com https://unavatar.io https://*.supabase.co${localSupabaseSource}`,
               "font-src 'self' data:",
               `connect-src 'self' https://*.supabase.co https://va.vercel-scripts.com${localSupabaseSource}`,
               "worker-src 'self' blob:",

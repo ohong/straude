@@ -1,13 +1,13 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-export interface PersonalReviewDay {
+interface PersonalReviewDay {
   date: string;
   cost_usd: number | string;
   output_tokens: number | string;
   model_breakdown: Array<{ model: string; cost_usd: number }> | null;
 }
 
-export interface PersonalReviewAgent {
+interface PersonalReviewAgent {
   date: string;
   agent: string;
   cost_usd: number | string;
@@ -30,7 +30,7 @@ const DAY = 86_400_000;
 const key = (date: Date) => date.toISOString().slice(0, 10);
 
 /** Match elapsed weekdays so Friday is never presented against an entire week. */
-export function personalWeekRange(now: Date) {
+function personalWeekRange(now: Date) {
   const today = new Date(`${key(now)}T00:00:00Z`);
   const offset = (today.getUTCDay() + 6) % 7;
   const monday = new Date(today.getTime() - offset * DAY);
@@ -42,7 +42,7 @@ export function personalWeekRange(now: Date) {
   };
 }
 
-export function summarizePersonalWeek(
+function summarizePersonalWeek(
   days: PersonalReviewDay[],
   agents: PersonalReviewAgent[],
   now: Date,

@@ -1,0 +1,27 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "workspaces": {
+    ".": {
+      "entry": [
+        "scripts/*.mjs"
+      ]
+    },
+    "apps/web": {
+      "entry": [
+        "scripts/*.mjs",
+        "e2e/helpers/shard-reporter.ts",
+        "e2e/helpers/summary-reporter.ts",
+        "e2e/perf/auth.setup.ts"
+      ],
+      "ignoreDependencies": [
+        "supabase"
+      ]
+    },
+    "packages/cli": {
+      "entry": [
+        "scripts/*.{mjs,ts}"
+      ]
+    },
+    "packages/shared": {}
+  }
+}

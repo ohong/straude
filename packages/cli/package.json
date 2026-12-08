@@ -22,7 +22,7 @@
     "build:shared": "bun run --cwd ../shared build",
     "build": "bun run build:shared && tsup",
     "dev": "tsup --watch",
-    "typecheck": "bun run build:shared && tsc --noEmit",
+    "typecheck": "bun run build:shared && tsc --noEmit -p tsconfig.check.json",
     "prepack": "bun run build",
     "test": "vitest run",
     "test:packaged": "node scripts/packaged-cli-e2e.mjs",
@@ -39,9 +39,7 @@
     "vitest": "^4.1.8"
   },
   "dependencies": {
-    "@pppp606/ink-chart": "^0.2.4",
     "ccusage": ">=20.0.26",
-    "chalk": "^5.6.2",
     "ink": "^6.8.0",
     "posthog-node": "^5.29.1",
     "react": "^19.2.4"

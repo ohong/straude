@@ -6,7 +6,7 @@ export interface PendingAttachment {
   uploading: boolean;
 }
 
-export type DeliveryStatus = "sending" | "sent" | "failed";
+type DeliveryStatus = "sending" | "sent" | "failed";
 
 export type LocalDirectMessage = DirectMessage & {
   delivery_status?: DeliveryStatus;

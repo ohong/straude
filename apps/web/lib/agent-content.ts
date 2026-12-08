@@ -1,6 +1,6 @@
 const SITE_URL = "https://straude.com";
 
-export const AGENT_MARKDOWN_PAGES: Readonly<Record<string, string>> = {
+const AGENT_MARKDOWN_PAGES: Readonly<Record<string, string>> = {
   "/": `# Straude
 
 Straude is a privacy-first activity tracker for AI-assisted coding. It uses ccusage to turn local coding-agent usage totals into a training log for builders: daily spend, token volume, models used, session counts, streaks, public profiles, and community leaderboards.

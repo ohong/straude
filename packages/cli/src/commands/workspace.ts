@@ -95,7 +95,7 @@ export async function workspaceConnect(workspaceId: string, workOnly: boolean, a
   }
 }
 
-export function workspaceDateRange(source: WorkspaceSource, options: Pick<PushOptions, "date" | "days">, today = new Date().toISOString().slice(0, 10)): string[] {
+function workspaceDateRange(source: WorkspaceSource, options: Pick<PushOptions, "date" | "days">, today = new Date().toISOString().slice(0, 10)): string[] {
   if (!source.start_date || !source.source_id) throw new Error(`Enrollment is incomplete. Retry: straude workspace connect ${source.workspace_id} --work-only`);
   assertCalendarDate(today);
   if (options.date) {

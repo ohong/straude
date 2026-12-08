@@ -16,7 +16,7 @@ function hashString(input: string): number {
   return Math.abs(hash);
 }
 
-export function getModelColor(name: string): string {
+function getModelColor(name: string): string {
   // Exact match
   if (modelColors[name]) return modelColors[name]!;
   if (/Claude.*Fable|Fable.*Claude|Fable/i.test(name)) return modelColors['Claude Fable']!;
@@ -38,7 +38,7 @@ interface ModelSegment {
   pct: number;
 }
 
-export function buildSegments(breakdown: Array<{ model: string; cost_usd: number }>): ModelSegment[] {
+function buildSegments(breakdown: Array<{ model: string; cost_usd: number }>): ModelSegment[] {
   const totalCost = breakdown.reduce((sum, e) => sum + e.cost_usd, 0);
   if (totalCost <= 0) return [];
 

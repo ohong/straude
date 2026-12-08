@@ -48,41 +48,21 @@ jobs:
         env:
           BUN_INSTALL_CACHE_DIR: ~/.bun/install/cache
 
-      - name: Phantom dependency check (apps/web)
-        run: |
-          set -euo pipefail
-          # depcheck exits 255 for findings, including unused dependencies.
-          code=0
-          RESULT=$(bunx depcheck --json --skip-missing=false \
-            --ignores="@types/*,@tailwindcss/postcss,tailwindcss,eslint,eslint-config-next,@playwright/test,@testing-library/*,@vitejs/plugin-react,jsdom,typescript,vitest,@types/node") || code=$?
-          if (( code != 0 && code != 255 )); then exit "$code"; fi
-          jq -es 'length == 1 and (.[0].missing | type == "object") and (.[0].dependencies | type == "array")' <<< "$RESULT" >/dev/null || {
-            echo "::error::depcheck did not return a complete report"
-            exit 1
-          }
-          MISSING=$(echo "$RESULT" | jq -r '.missing | keys | length')
-          UNUSED=$(echo "$RESULT" | jq -r '.dependencies | length')
-          if [ "$UNUSED" -gt 0 ]; then
-            echo "::warning::Unused dependencies in apps/web/package.json: $(echo "$RESULT" | jq -rc '.dependencies')"
-          fi
-          if [ "$MISSING" -gt 0 ]; then
-            echo "::error::Phantom dependencies found (imported but not in package.json):"
-            echo "$RESULT" | jq '.missing'
-            exit 1
-          fi
-          echo "No phantom dependencies."
-        working-directory: apps/web
+      - name: Dead code, unused export, and dependency check
+        run: bun run knip
+
+      - name: Check usage migration safety
+        run: bun ./scripts/check-usage-migrations.mjs
 
       - name: Lint web
         run: bun run lint --max-warnings 0
         working-directory: apps/web
 
       - name: Typecheck web and shared
-        run: bun run typecheck --filter=@straude/web
+        run: bun run typecheck --filter=@straude/web --filter=@straude/shared
 
-      - name: Test (web)
-        run: bun run test
-        working-directory: apps/web
+      - name: Test (shared & web)
+        run: bun run test --filter=@straude/shared --filter=@straude/web
         env:
           NEXT_PUBLIC_SUPABASE_URL: http://localhost:54321
           NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: sb_publishable_placeholder

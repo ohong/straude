@@ -2,8 +2,8 @@ import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { CONFIG_DIR } from "../config.js";
 
-export const FIRST_RUN_MARKER_FILENAME = ".first-run";
-export const FIRST_RUN_MARKER = join(CONFIG_DIR, FIRST_RUN_MARKER_FILENAME);
+const FIRST_RUN_MARKER_FILENAME = ".first-run";
+const FIRST_RUN_MARKER = join(CONFIG_DIR, FIRST_RUN_MARKER_FILENAME);
 
 function markerPath(configDir: string): string {
   return join(configDir, FIRST_RUN_MARKER_FILENAME);

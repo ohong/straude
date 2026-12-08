@@ -88,7 +88,7 @@ type TtfbSample = {
  * PostHog's built-in web-vitals capture omits TTFB. Keep this reporter limited
  * to TTFB so LCP, CLS, FCP, and INP are not counted twice.
  */
-export function WebVitalsReporter({ ready }: { ready: boolean }) {
+function WebVitalsReporter({ ready }: { ready: boolean }) {
   const [ttfbSample, setTtfbSample] = useState<TtfbSample | null>(null);
   const reportedMetricIds = useRef(new Set<string>());
   const reportWebVitals = useCallback((metric: WebVitalsMetric) => {

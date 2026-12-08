@@ -1,11 +1,17 @@
 #!/usr/bin/env bash
-# Run typecheck, build, and tests before pushing.
+# Run static analysis, typecheck, build, and tests before pushing.
 # Enable with: git config core.hooksPath .githooks
 
 set -e
 
+echo "pre-push: knip"
+bun run knip
+
+echo "pre-push: lint"
+bun run lint
+
 echo "pre-push: typecheck"
-bun run --cwd apps/web typecheck
+bun run typecheck
 
 echo "pre-push: build"
 NEXT_PUBLIC_SUPABASE_URL="${NEXT_PUBLIC_SUPABASE_URL:-http://localhost:54321}" \

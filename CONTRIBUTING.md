@@ -7,7 +7,7 @@ Thanks for helping make Straude better. This guide is short on purpose — Strau
 - **Bug fix?** Just open a PR. Reference the issue if there is one.
 - **Small docs / copy / typo fix?** Just open a PR.
 - **New feature or bigger change?** Open an issue first so we can sanity-check scope before you spend time coding. A short comment thread is enough — we don't require a written spec.
-- Run `bun run typecheck`, `bun run test`, and `bun run build` before opening the PR. The pre-push hook does this for you (see [Setup](#setup)).
+- Run `bun run knip`, `bun run lint`, `bun run typecheck`, `bun run test`, and `bun run build` before opening the PR. The pre-push hook does this for you (see [Setup](#setup)).
 - One PR = one logical change.
 
 ## Setup
@@ -27,7 +27,7 @@ Enable the pre-push hook so you can't push code that fails CI:
 git config core.hooksPath .githooks
 ```
 
-Prerequisites: Bun ≥ 1.3.3, Node ≥ 18, Docker (for local Supabase). The pre-push hook runs typecheck, build, and tests — exactly what CI runs.
+Prerequisites: Bun ≥ 1.3.3, Node ≥ 20, Docker (for local Supabase). The pre-push hook runs knip, lint, typecheck, build, and tests — matching CI.
 
 ## Filing a Good Issue
 
@@ -72,12 +72,14 @@ flowchart LR
 4. Run the checks locally — they should all pass:
 
    ```bash
-   bun run typecheck   # apps/web
-   bun run test        # turbo: apps/web + packages/cli
+   bun run knip        # dead files, unused exports, and dependencies across all workspaces
+   bun run lint        # apps/web ESLint (including server-only import & legacy key rules)
+   bun run typecheck   # turbo: @straude/shared + @straude/web + packages/cli (including tests)
+   bun run test        # turbo: @straude/shared + @straude/web + packages/cli
    bun run build       # turbo: full build, with placeholder Supabase env vars
    ```
 
-   Or just `git push` with the pre-push hook enabled — it runs all three.
+   Or just `git push` with the pre-push hook enabled — it runs all of them.
 
 5. Add a `docs/CHANGELOG.md` entry under `## Unreleased` if your change is user-visible. Use Keep a Changelog sections (`Added` / `Changed` / `Fixed` / `Removed`). Skip for pure refactors and internal docs.
 6. Open the PR. Title in the imperative mood ("fix streak rollover at UTC midnight"). The description should explain the *why*, not just the *what* — the diff covers the *what*.

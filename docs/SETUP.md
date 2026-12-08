@@ -3,7 +3,7 @@
 ## Prerequisites
 
 - **Bun** >= 1.3.3 (pinned in `package.json` via `packageManager` field)
-- **Node.js** >= 18 (for CLI package)
+- **Node.js** >= 20 (for CLI package)
 - **Git**
 - Docker Desktop (for local Supabase)
 - Optional hosted **Supabase** project (only if you explicitly want to connect to a remote backend)
@@ -15,7 +15,8 @@ straude/
 ├── apps/
 │   └── web/          # Next.js 16 app (App Router, Turbopack)
 ├── packages/
-│   └── cli/          # CLI published as `straude` on npm
+│   ├── cli/          # CLI published as `straude` on npm
+│   └── shared/       # Shared protocol, models, and formatting helpers
 ├── docs/             # Project documentation
 ├── supabase/         # Migrations and Supabase config
 ├── turbo.json        # Turborepo task config
@@ -65,7 +66,6 @@ cp .env.example apps/web/.env.local
 | `RESEND_FROM_EMAIL` | No | Sender email, defaults to `notifications@straude.com` |
 | `UNSUBSCRIBE_SECRET` | No | Signs email unsubscribe tokens |
 | `ANTHROPIC_API_KEY` | No | Claude API key for AI caption generation |
-| `FAL_KEY` | No | Fal AI key for image generation |
 | `CRON_SECRET` | Production cron jobs | Set a random secret in the Vercel production environment before deploying. Vercel sends it with each scheduled request. |
 | `ADMIN_USER_IDS` | No | Comma-separated Supabase user UUIDs for admin access |
 
@@ -140,23 +140,21 @@ straude --version
 
 ## Testing
 
-### Unit Tests (web)
+### Runtime & Invariant Tests (web, shared, CLI)
 
 ```bash
-cd apps/web
 bun run test
 ```
 
-Uses Vitest with jsdom environment. Test files live in `apps/web/__tests__/` and alongside source files.
+Runs Vitest in Node across `packages/shared/__tests__/` (protocol/accounting contracts), `apps/web/__tests__/runtime/` (favicon decoding, public-fetch SSRF transport, and security/repo invariants), and `packages/cli/__tests__/` (built CLI, native collector, HTTP/disk integration, and pricing invariants).
 
-### Unit Tests (CLI)
+### Integration Tests (web + local Supabase)
 
 ```bash
-cd packages/cli
-bun run test
+bun --cwd apps/web test:integration
 ```
 
-Uses Vitest. Test files in `packages/cli/__tests__/` and `packages/cli/src/`.
+Runs Vitest against a migrated local Supabase stack (`apps/web/__tests__/integration/`).
 
 ### End-to-End Tests
 
@@ -166,18 +164,14 @@ bunx playwright install chromium   # First time only
 bun run test:e2e
 ```
 
-Uses Playwright with Chromium. E2E specs live in `apps/web/e2e/`. Requires the dev server running (Playwright auto-starts it via `bun run dev`).
+Uses Playwright with Chromium. E2E specs live in `apps/web/e2e/`.
 
-### Type Checking
-
-```bash
-cd apps/web
-bun run typecheck    # runs tsc --noEmit -p tsconfig.check.json
-```
-
-### All at once via Turbo
+### Static Analysis & Type Checking
 
 ```bash
+bun run knip         # dead files, unused exports, and dependencies
+bun run lint         # ESLint across apps/web
+bun run typecheck    # tsc --noEmit across all workspaces (including tests)
 bun run build        # Build all packages
 ```
 
@@ -185,13 +179,11 @@ bun run build        # Build all packages
 
 GitHub Actions (`.github/workflows/ci.yml`) runs on push and PR:
 
-1. Install dependencies (`bun install`)
-2. Typecheck (`apps/web`)
-3. Build (with placeholder Supabase env vars)
-4. Unit tests (`apps/web` + `packages/cli`)
-5. Playwright E2E tests (`apps/web`)
-
-CI uses `bun@latest` and placeholder Supabase credentials for build/test (no real DB connection needed).
+1. Install dependencies (`bun install --frozen-lockfile`, pinned Bun 1.3.3)
+2. Dead code & dependency check (`bun run knip`) and usage migration preflight (`scripts/check-usage-migrations.mjs`)
+3. Lint (`apps/web`), typecheck (`@straude/shared`, `@straude/web`, `packages/cli`), and fast Vitest suites
+4. Real-Supabase integration + Playwright E2E shards (`.github/workflows/web-runtime.yml`)
+5. Packaged CLI tarball matrix on Linux, macOS, and Windows (Node 20 & 22)
 
 ## Project Conventions
 

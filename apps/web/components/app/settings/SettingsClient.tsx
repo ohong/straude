@@ -33,7 +33,7 @@ type ProfileUpdatePayloadInput = {
   timezone: string;
 };
 
-export function buildProfileUpdatePayload(input: ProfileUpdatePayloadInput) {
+function buildProfileUpdatePayload(input: ProfileUpdatePayloadInput) {
   return {
     username: input.username.trim() || undefined,
     display_name: input.displayName.trim() || null,

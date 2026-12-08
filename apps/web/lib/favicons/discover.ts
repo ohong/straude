@@ -35,7 +35,7 @@ function rank(candidates: Candidate[]): Candidate[] {
   return [...unique.values()].sort(compareCandidates);
 }
 
-export function htmlCandidates(response: FaviconResponse): { icons: Candidate[]; manifests: URL[] } {
+function htmlCandidates(response: FaviconResponse): { icons: Candidate[]; manifests: URL[] } {
   if (response.bytes.length > DOCUMENT_BYTES) return { icons: [], manifests: [] };
   const parser = new SAXParser();
   const links: Record<string, string>[] = [];
@@ -92,7 +92,7 @@ export function htmlCandidates(response: FaviconResponse): { icons: Candidate[];
   return { icons: rank(icons).slice(0, MAX_CANDIDATES), manifests };
 }
 
-export function manifestCandidates(response: FaviconResponse): Candidate[] {
+function manifestCandidates(response: FaviconResponse): Candidate[] {
   try {
     const manifest: unknown = JSON.parse(response.bytes.toString("utf8"));
     if (!manifest || typeof manifest !== "object" || !("icons" in manifest) || !Array.isArray(manifest.icons)) return [];
@@ -143,7 +143,7 @@ export async function discoverFavicon(origin: URL, signal?: AbortSignal): Promis
   }
 }
 
-export async function discoverWithFetch(
+async function discoverWithFetch(
   origin: URL,
   fetch: FaviconFetch,
   cancel: () => void = () => {},

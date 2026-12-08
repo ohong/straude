@@ -3,10 +3,8 @@ import { fileURLToPath } from "node:url";
 import { cpSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import {
-  CCUSAGE_MIN_VERSION,
-  parseCcusageOutput,
-} from "../src/lib/ccusage.js";
+import { isSupportedCcusageVersion } from "@straude/shared/usage-protocol";
+import { parseCcusageOutput } from "../src/lib/ccusage.js";
 
 import { bundledCcusageVersion, runBundledCcusage } from "./helpers/ccusage-binary.js";
 
@@ -16,11 +14,6 @@ beforeAll(() => {
   cpSync(fileURLToPath(new URL("./fixtures/ccusage-gpt-5.6", import.meta.url)), fixtureHome, { recursive: true });
 });
 afterAll(() => rmSync(fixtureHome, { recursive: true, force: true }));
-
-function comparableVersion(version: string): number {
-  const [major = 0, minor = 0, patch = 0] = version.split(".").map(Number);
-  return major * 1_000_000 + minor * 1_000 + patch;
-}
 
 describe("bundled ccusage GPT-5.6 pricing", () => {
   it("logs Codex tokens and LiteLLM API spend for the complete GPT-5.6 family", async () => {
@@ -32,9 +25,7 @@ describe("bundled ccusage GPT-5.6 pricing", () => {
     expect(stderr).not.toMatch(/missing.*pricing|cost excludes/i);
     const usage = parseCcusageOutput(stdout, { version: bundledCcusageVersion, stderr, pricingMode: "online" });
 
-    expect(comparableVersion(usage.version)).toBeGreaterThanOrEqual(
-      comparableVersion(CCUSAGE_MIN_VERSION),
-    );
+    expect(isSupportedCcusageVersion(usage.version)).toBe(true);
     expect(usage.agents).toEqual(["codex"]);
     expect(usage.data).toHaveLength(1);
 
