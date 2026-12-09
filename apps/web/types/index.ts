@@ -91,10 +91,6 @@ export interface UserSummary {
   avatar_url: string | null;
 }
 
-export interface CommentPreview extends Pick<Comment, "id" | "post_id" | "content" | "created_at"> {
-  user: UserSummary | null;
-}
-
 export interface CommentPreviewItem {
   id: string;
   post_id: string;
@@ -125,17 +121,6 @@ export interface LeaderboardEntry {
   level?: number;
 }
 
-export interface UserLevel {
-  user_id: string;
-  level: number;
-  best_window_start: string;
-  best_window_end: string;
-  best_window_cost_usd: number;
-  best_window_active_days: number;
-  promoted_at: string;
-  updated_at: string;
-}
-
 export interface ContributionDay {
   date: string;
   cost_usd: number;
@@ -163,42 +148,6 @@ export interface CcusageDailyEntry {
   modelBreakdown?: ModelBreakdownEntry[];
 }
 
-export interface CcusageOutput {
-  type: "daily";
-  data: CcusageDailyEntry[];
-  summary: {
-    totalInputTokens: number;
-    totalOutputTokens: number;
-    totalReasoningOutputTokens?: number;
-    totalCacheCreationTokens: number;
-    totalCacheReadTokens: number;
-    totalTokens: number;
-    totalCostUSD: number;
-  };
-}
-
-export interface DeviceUsage {
-  id: string;
-  user_id: string;
-  device_id: string;
-  device_name: string | null;
-  date: string;
-  cost_usd: number;
-  input_tokens: number;
-  output_tokens: number;
-  reasoning_output_tokens: number;
-  cache_creation_tokens: number;
-  cache_read_tokens: number;
-  total_tokens: number;
-  models: string[];
-  model_breakdown: ModelBreakdownEntry[] | null;
-  session_count: number;
-  raw_hash: string | null;
-  collector_meta?: UsageCollectorMeta | null;
-  created_at: string;
-  updated_at: string;
-}
-
 export interface UsageCollectorMeta {
   claude?: "ccusage-claude-v20" | "ccusage-v18" | string;
   codex?: "straude-codex-native-last-token-usage" | "ccusage-codex-v20" | "straude-codex-native-v1" | string;
@@ -223,19 +172,7 @@ export interface UsageCollectorMeta {
   cost_before_claude_restore?: number;
 }
 
-// API request/response types
-export interface UsageSubmitRequest {
-  entries: Array<{
-    date: string;
-    data: CcusageDailyEntry;
-  }>;
-  hash?: string;
-  collector?: UsageCollectorMeta;
-  source: "cli" | "web";
-  device_id?: string;
-  device_name?: string;
-}
-
+// API response types
 export interface UsageSubmitResponse {
   results: Array<{
     date: string;
@@ -338,22 +275,6 @@ export interface UserAchievement {
 }
 
 export type CompanySuggestionStatus = "new" | "accepted" | "rejected" | "published";
-
-export interface CompanySuggestion {
-  id: string;
-  user_id: string;
-  company_name: string;
-  company_url: string;
-  policy_description: string;
-  source_url: string;
-  status: CompanySuggestionStatus;
-  is_hidden: boolean;
-  admin_notes: string | null;
-  reviewed_by: string | null;
-  reviewed_at: string | null;
-  created_at: string;
-  updated_at: string;
-}
 
 export interface WallOfLovePost {
   url: string;

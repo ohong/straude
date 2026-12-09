@@ -9,7 +9,6 @@ import { ImageLightbox } from "@/components/app/shared/ImageLightbox";
 import { TeamBadge } from "@/components/app/shared/TeamBadge";
 import { ShareMenu } from "./ShareMenu";
 import { prettifyModel } from "@straude/shared/models";
-export { prettifyModel } from "@straude/shared/models";
 import { cn } from "@/lib/utils/cn";
 import { formatCurrency, formatTokens } from "@/lib/utils/format";
 import { mentionsToMarkdownLinks } from "@/lib/utils/mentions";

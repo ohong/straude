@@ -8,11 +8,11 @@ import {
 import { DEFAULT_SUBPROCESS_TIMEOUT_MS } from "../config.js";
 
 export { CCUSAGE_MIN_VERSION };
-export const CCUSAGE_CLAUDE_COLLECTOR = "ccusage-claude-v20" as const;
-export const CCUSAGE_CODEX_COLLECTOR = "ccusage-codex-v20" as const;
+const CCUSAGE_CLAUDE_COLLECTOR = "ccusage-claude-v20" as const;
+const CCUSAGE_CODEX_COLLECTOR = "ccusage-codex-v20" as const;
 export const CCUSAGE_DEFAULT_PRICING_MODE = "online" as const;
 
-export type CcusagePricingMode = "offline" | "online";
+type CcusagePricingMode = "offline" | "online";
 
 const MAX_CCUSAGE_BUFFER = 20 * 1024 * 1024;
 const MODEL_COST_TOLERANCE_USD = 0.005;
@@ -30,7 +30,7 @@ const FIRST_PARTY_MODELS: Record<string, RegExp> = {
   codex: /(?:^|\/)(?:gpt-|o\d|codex-)/,
 };
 
-export type CcusageAgent = string;
+type CcusageAgent = string;
 
 /** Type-safe representation of the error surfaced by execFile. */
 interface ExecError extends Error {
@@ -57,7 +57,7 @@ let resolvedCommand: ResolvedCcusageCommand | undefined;
 let forcedCommandForTests: ResolvedCcusageCommand | undefined;
 
 /** Per-model cost entry for breakdown tracking. */
-export interface ModelBreakdownEntry {
+interface ModelBreakdownEntry {
   model: string;
   inputTokens: number;
   outputTokens: number;

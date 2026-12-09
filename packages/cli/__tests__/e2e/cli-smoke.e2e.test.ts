@@ -5,7 +5,7 @@ import { existsSync, mkdtempSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { spawnCli, rmDir } from "./spawn";
+import { spawnCli, rmDir } from "./spawn.js";
 
 /**
  * Real-binary e2e smoke tests. The previous CLI tests all import functions

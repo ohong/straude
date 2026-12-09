@@ -7,7 +7,7 @@ import ipaddr from "ipaddr.js";
 export type FaviconResponse = { url: URL; bytes: Buffer; contentType: string };
 export type FaviconFetch = (url: URL, maxBytes: number) => Promise<FaviconResponse | null>;
 
-export function isPublicAddress(address: string): boolean {
+function isPublicAddress(address: string): boolean {
   if (!ipaddr.isValid(address)) return false;
   const ip = ipaddr.process(address);
   if (ip.toString() === "168.63.129.16") return false;

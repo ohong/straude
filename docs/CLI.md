@@ -139,7 +139,6 @@ on Windows. Claude Code hooks are independent of the OS scheduler.
 |------|-------------|
 | `--api-url URL` | Override the API URL (useful for local development) |
 | `--timeout N` | Set the ccusage subprocess timeout in seconds (default 240) |
-| `--debug` | Write diagnostic detail to stderr |
 | `--help`, `-h` | Show help text |
 | `--version`, `-v` | Show CLI version |
 

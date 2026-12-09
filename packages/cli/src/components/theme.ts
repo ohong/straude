@@ -16,7 +16,7 @@ export const theme = {
   negative: 'red',       // Down arrows, negative % change
 } as const;
 
-export type Theme = typeof theme;
+type Theme = typeof theme;
 
 // Model color map — Claude = orange, OpenAI = purple
 export const modelColors: Record<string, string> = {

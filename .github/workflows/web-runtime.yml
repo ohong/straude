@@ -84,7 +84,6 @@ jobs:
         timeout-minutes: ${{ inputs.benchmark && 10 || 360 }}
         shell: bash
         env:
-          BUN_INSTALL_CACHE_DIR: ~/.bun/install/cache
           SUPABASE_RUNTIME: ${{ inputs.supabase-runtime }}
           SUPABASE_BENCHMARK: ${{ inputs.benchmark }}
         run: |

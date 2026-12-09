@@ -5,18 +5,16 @@ import { openTestDb, cleanDb, insertUser } from "./db";
 /**
  * Real-stack integration test for POST /api/usage/submit.
  *
- * Compared to __tests__/api/usage-submit.test.ts (which mocks the Supabase
- * client, the auth helper, and every chained query), this test:
+ * This suite exercises the production route end-to-end against real Postgres:
  *
  *   - Runs against a real Postgres with the full migration history applied
  *     (whatever `bunx supabase start` boots).
  *   - Exercises the real `verifyCliTokenWithRefresh` against a real signed
  *     JWT we mint with `createCliToken`.
  *   - Calls the route's exported `POST` handler with a real Request.
- *   - Asserts on rows the handler actually wrote to Postgres, not on the
- *     shape of our mock calls.
+ *   - Asserts on rows the handler actually wrote to Postgres.
  *
- * What this catches that the mock test cannot:
+ * What this catches:
  *   - Missing columns / column-type mismatches (the bug class behind the
  *     "collector_meta column not in schema cache" incident).
  *   - Real CHECK constraints rejecting bad data (negative cost, etc.).
@@ -235,7 +233,7 @@ describe("POST /api/usage/submit (real Supabase)", () => {
     await callSubmit(v2Body("title-before", "a".repeat(64)), token);
     const generated = await db.query("SELECT usage_generated_title FROM public.posts WHERE user_id = $1", [userId]);
     expect(generated.rows[0].usage_generated_title).toBe(true);
-    // PATCH /api/posts/[id] writes these fields together (covered by its API test).
+    // Simulate a user title edit (PATCH /api/posts/[id] sets title + usage_generated_title = false together).
     await db.query("UPDATE public.posts SET title = $2, usage_generated_title = false WHERE user_id = $1", [userId, "Sep 4 — My launch notes"]);
     await callSubmit(v2Body("title-after", "b".repeat(64)), token);
     const post = await db.query("SELECT title, usage_generated_title FROM public.posts WHERE user_id = $1", [userId]);

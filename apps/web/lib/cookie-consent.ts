@@ -22,7 +22,12 @@ export function parseCookieConsent(
 ): CookieConsentState | null {
   if (!value) return null;
 
-  const decoded = decodeURIComponent(value);
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(value);
+  } catch {
+    return null;
+  }
   if (decoded === serializeCookieConsent("essential")) {
     return { preference: "essential", analytics: false };
   }

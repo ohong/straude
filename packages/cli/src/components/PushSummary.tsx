@@ -26,7 +26,7 @@ export interface DashboardData {
   total_output_tokens?: number;
 }
 
-export interface PostResult {
+interface PostResult {
   date: string;
   post_url: string;
   action: 'created' | 'updated';

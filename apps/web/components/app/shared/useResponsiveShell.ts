@@ -4,14 +4,14 @@ import { useSyncExternalStore } from "react";
 
 export type ResponsiveShellMode = "full" | "compact" | "focus" | "phone";
 
-export const SHELL_BREAKPOINTS = {
+const SHELL_BREAKPOINTS = {
   phoneMax: 879,
   focusMin: 880,
   compactMin: 1180,
   fullMin: 1440,
 } as const;
 
-export function getResponsiveShellMode(width: number): ResponsiveShellMode {
+function getResponsiveShellMode(width: number): ResponsiveShellMode {
   if (width >= SHELL_BREAKPOINTS.fullMin) return "full";
   if (width >= SHELL_BREAKPOINTS.compactMin) return "compact";
   if (width >= SHELL_BREAKPOINTS.focusMin) return "focus";

@@ -9,7 +9,7 @@ import { fetchRightSidebar, type RightSidebarResponse } from "@/lib/query/right-
 import { queryKeys } from "@/lib/query/keys";
 import { formatTokens } from "@/lib/utils/format";
 
-export function RightSidebarFallback() {
+function RightSidebarFallback() {
   return (
     <div className="flex flex-col" aria-label="Loading discovery panel">
       {[0, 1, 2].map((section) => (
@@ -52,7 +52,7 @@ export function LazyRightSidebar() {
   return <RightSidebar data={rightSidebarQuery.data} />;
 }
 
-export function RightSidebar({ data }: { data: RightSidebarResponse }) {
+function RightSidebar({ data }: { data: RightSidebarResponse }) {
   const TARGET = 1_000_000_000;
   const pct = Math.min((data.totalOutputTokens / TARGET) * 100, 100);
 

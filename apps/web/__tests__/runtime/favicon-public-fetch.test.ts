@@ -19,7 +19,9 @@ beforeEach(async () => {
   vi.clearAllMocks();
   paths.length = 0;
   connectionOptions = [];
-  vi.mocked(lookup).mockResolvedValue([{ address: "93.184.216.34", family: 4 }]);
+  vi.mocked(lookup).mockResolvedValue(
+    [{ address: "93.184.216.34", family: 4 }] as unknown as Awaited<ReturnType<typeof lookup>>,
+  );
   server = http.createServer((req, res) => {
     paths.push(req.url ?? "");
     if (req.url === "/private") res.writeHead(302, { location: "http://127.0.0.1/secrets" }).end();
@@ -37,12 +39,17 @@ beforeEach(async () => {
   if (!address || typeof address === "string") throw new Error("Missing test listener");
   port = address.port;
   // Only the socket transport is redirected to a local fixture; production URL/DNS checks run unchanged.
-  const transport = (url: URL, options: http.RequestOptions, callback?: (res: http.IncomingMessage) => void) => {
+  const transport = (
+    url: string | URL,
+    options: http.RequestOptions,
+    callback?: (res: http.IncomingMessage) => void,
+  ) => {
+    const parsed = typeof url === "string" ? new URL(url) : url;
     connectionOptions.push(options);
-    return realRequest(`http://127.0.0.1:${port}${url.pathname}`, { ...options, family: 4 }, callback);
+    return realRequest(`http://127.0.0.1:${port}${parsed.pathname}`, { ...options, family: 4 }, callback);
   };
-  vi.mocked(interceptedHttp).mockImplementation(transport);
-  vi.mocked(interceptedHttps).mockImplementation(transport);
+  vi.mocked(interceptedHttp).mockImplementation(transport as typeof interceptedHttp);
+  vi.mocked(interceptedHttps).mockImplementation(transport as typeof interceptedHttps);
 });
 
 afterEach(async () => {
@@ -53,7 +60,9 @@ afterEach(async () => {
 
 describe("public favicon transport", () => {
   it.each(["127.0.0.1", "0.0.0.0", "10.0.0.1", "172.16.0.1", "192.168.0.1", "169.254.169.254", "168.63.129.16", "100.64.0.1", "192.0.2.1", "198.18.0.1", "224.0.0.1", "255.255.255.255", "::1", "::", "fc00::1", "fe80::1", "ff02::1", "::ffff:127.0.0.1", "2001:db8::1", "2002:7f00:1::", "64:ff9b::7f00:1", "4000::1"])("rejects DNS answers for %s before opening a socket", async (address) => {
-    vi.mocked(lookup).mockResolvedValue([{ address, family: address.includes(":") ? 6 : 4 }]);
+    vi.mocked(lookup).mockResolvedValue(
+      [{ address, family: address.includes(":") ? 6 : 4 }] as unknown as Awaited<ReturnType<typeof lookup>>,
+    );
     expect(await createPublicFetch(AbortSignal.timeout(1000))(new URL("https://example.com/icon"), 100)).toBeNull();
     expect(paths).toHaveLength(0);
   });
@@ -80,7 +89,9 @@ describe("public favicon transport", () => {
   });
 
   it("rejects mixed DNS results and numeric loopback forms before connecting", async () => {
-    vi.mocked(lookup).mockResolvedValue([{ address: "93.184.216.34", family: 4 }, { address: "10.0.0.1", family: 4 }]);
+    vi.mocked(lookup).mockResolvedValue(
+      [{ address: "93.184.216.34", family: 4 }, { address: "10.0.0.1", family: 4 }] as unknown as Awaited<ReturnType<typeof lookup>>,
+    );
     const fetch = createPublicFetch(AbortSignal.timeout(1000));
     for (const url of ["https://example.com", "http://2130706433", "http://0x7f000001", "http://[::ffff:127.0.0.1]"]) expect(await fetch(new URL(url), 100)).toBeNull();
     expect(paths).toEqual([]);

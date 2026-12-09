@@ -2,12 +2,10 @@ import {
   closeSync,
   existsSync,
   openSync,
-  readFileSync,
   readSync,
   statSync,
-  writeFileSync,
 } from "node:fs";
-import { AUTO_PUSH_LOG_FILE, AUTO_PUSH_LOG_MAX_BYTES, AUTO_PUSH_LOG_KEEP_LINES } from "../config.js";
+import { AUTO_PUSH_LOG_FILE } from "../config.js";
 
 const MAX_TAIL_READ_BYTES = 256 * 1024;
 
@@ -39,20 +37,5 @@ export function readLog(lines: number = 50): string[] {
         // Reading logs is best-effort.
       }
     }
-  }
-}
-
-export function rotateLog(): void {
-  if (!existsSync(AUTO_PUSH_LOG_FILE)) return;
-  try {
-    const stat = statSync(AUTO_PUSH_LOG_FILE);
-    if (stat.size <= AUTO_PUSH_LOG_MAX_BYTES) return;
-
-    const content = readFileSync(AUTO_PUSH_LOG_FILE, "utf-8");
-    const lines = content.split("\n");
-    const kept = lines.slice(-AUTO_PUSH_LOG_KEEP_LINES).join("\n");
-    writeFileSync(AUTO_PUSH_LOG_FILE, kept, "utf-8");
-  } catch {
-    // Non-critical — skip rotation on error
   }
 }

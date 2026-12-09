@@ -275,14 +275,3 @@ export function countryFlag(code: string): string {
   const cp2 = 0x1f1e6 + upper.charCodeAt(1) - 65;
   return String.fromCodePoint(cp1, cp2);
 }
-
-export const REGIONS = [
-  { value: "north_america", label: "North America" },
-  { value: "south_america", label: "South America" },
-  { value: "europe", label: "Europe" },
-  { value: "asia", label: "Asia" },
-  { value: "africa", label: "Africa" },
-  { value: "oceania", label: "Oceania" },
-] as const;
-
-export type Region = (typeof REGIONS)[number]["value"];

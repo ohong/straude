@@ -7,7 +7,7 @@ const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const VALUE_FLAGS = new Set(["--date", "--days", "--timeout", "--time", "--api-url"]);
 
-export interface ParsedCliOptions {
+interface ParsedCliOptions {
   workOnly?: true;
   dryRun?: true;
   auto?: true;
@@ -152,6 +152,7 @@ export function parseCliArgs(args: string[]): ParsedCliArgs {
         options.version = true;
         break;
       case "--debug":
+        // Accepted as a backwards-compatible no-op for older scripts/invocations.
         options.debug = true;
         break;
       case "--non-interactive":

@@ -80,14 +80,14 @@ export class NonInteractiveLoginError extends Error {
   }
 }
 
-export class LoginCommandError extends Error {
+class LoginCommandError extends Error {
   constructor(message: string) {
     super(message);
     this.name = "LoginCommandError";
   }
 }
 
-export function assertInteractiveLogin(): void {
+function assertInteractiveLogin(): void {
   if (!isInteractive()) throw new NonInteractiveLoginError();
 }
 

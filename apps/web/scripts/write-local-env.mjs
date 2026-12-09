@@ -54,7 +54,6 @@ const managedEntries = new Map([
   ["ADMIN_USER_IDS", existingVars.get("ADMIN_USER_IDS") ?? ""],
   ["RESEND_API_KEY", existingVars.get("RESEND_API_KEY") ?? ""],
   ["ANTHROPIC_API_KEY", existingVars.get("ANTHROPIC_API_KEY") ?? ""],
-  ["FAL_API_KEY", existingVars.get("FAL_API_KEY") ?? ""],
 ]);
 
 const managedKeys = new Set(managedEntries.keys());

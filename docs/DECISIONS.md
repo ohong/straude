@@ -1,5 +1,15 @@
 # Architecture & Design Decisions
 
+## Enforce codebase hygiene and safety invariants deterministically (2026-12-08)
+
+**Decision:** Move recurring codebase rules from prose guidelines into fast deterministic checks run locally and in CI:
+- Replace the `apps/web`-only `depcheck` wrapper with workspace-wide `knip` (`bun run knip`) covering unused files, exports, types, and dependencies with zero allowed findings.
+- Enforce client/server import boundaries (`components/**` cannot import server-only Supabase/auth/admin/email modules) and ban legacy `SUPABASE_ANON_KEY`/`SUPABASE_SERVICE_ROLE_KEY` references in ESLint.
+- Typecheck all `__tests__` directories across `@straude/shared`, `@straude/web`, and `packages/cli`.
+- Run zero-mock, millisecond invariant suites covering accounting conservation, canonicalization permutation invariance, semver boundaries, SSRF/storage allowlists, open-redirect guards, CLI JWT 30-day `oiat` ceilings, CSV formula escaping, `proxy.ts` route-registry parity, and post-baseline `SECURITY DEFINER` `SET search_path` hygiene.
+
+**Why:** Removing dead code, legacy APIs (such as unlocked `saveConfig`/`savePendingBatches`), and test-only exports shrinks the surface area that coding agents can copy incorrectly, while deterministic checks catch regressions cheaply without heavy formal tooling or brittle mocked unit tests.
+
 ## Compare private weekly usage with participation and coverage visible (2026-11-06)
 
 **Decision:** Use UTC Monday-start weeks for private reports. The current week ends at today; its comparison ends on the corresponding weekday of the previous week. Explicitly label the current day and week incomplete. Count people with any received day, including a recorded zero, as contributors. Show total change alongside change for people represented in both periods and counts of new/absent contributors. This avoids implying that participation growth means every person changed behavior. The same-contributor comparison can still have unequal coverage; the report says so.

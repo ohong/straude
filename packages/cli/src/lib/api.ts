@@ -5,8 +5,8 @@ import { isInteractive } from "./prompt.js";
 import { recordSyncHealth } from "./sync-health.js";
 
 export const REFRESHED_TOKEN_HEADER = "x-straude-refreshed-token";
-export const DEFAULT_API_TIMEOUT_MS = 15_000;
-export const DEFAULT_API_RETRIES = 2;
+const DEFAULT_API_TIMEOUT_MS = 15_000;
+const DEFAULT_API_RETRIES = 2;
 
 const MAX_RETRY_DELAY_MS = 5_000;
 

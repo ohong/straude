@@ -208,23 +208,6 @@ export function loadPendingBatches(
   return outbox.batches;
 }
 
-export function savePendingBatches(
-  batches: PendingUsageBatch[],
-  paths: SyncStatePaths = DEFAULT_PATHS,
-): void {
-  withFileLock(
-    `${paths.outbox}.lock`,
-    OUTBOX_LOCK_TIMEOUT_MS,
-    OUTBOX_LOCK_STALE_MS,
-    "Another Straude process is updating the sync outbox. Retry shortly.",
-    () => {
-      const validated = parseOutbox({ version: OUTBOX_VERSION, batches });
-      if (!validated) throw new Error("Refusing to persist an invalid Straude outbox.");
-      atomicWriteJson(paths.outbox, validated);
-    },
-  );
-}
-
 export function upsertPendingBatch(
   batch: PendingUsageBatch,
   paths: SyncStatePaths = DEFAULT_PATHS,

@@ -63,7 +63,6 @@ Push usage data to Straude.
 | `--dry-run` | Preview what would be submitted without posting |
 | `--timeout N` | Set the ccusage timeout in seconds (default 240) |
 | `--api-url URL` | Use a different Straude API origin |
-| `--debug` | Print diagnostic detail to stderr |
 | `--non-interactive` | Never open a browser or wait for login |
 
 ### `status`
@@ -140,22 +139,6 @@ independent. Pending validated requests are stored in
 | `1` | Permanent input, configuration, collection, or identity error |
 | `2` | Non-interactive authentication required |
 | `75` | Retryable network, service, pricing, lock, or partial failure |
-
-## Debug mode
-
-Pass `--debug` (or export `STRAUDE_DEBUG=1`) to surface diagnostic detail
-that's hidden by default. Most of the time you don't need it; reach for it
-when something in the output looks off and you want to know why.
-
-```sh
-straude push --debug
-# or, persistent across invocations:
-export STRAUDE_DEBUG=1
-straude
-```
-
-Debug output is written to `stderr` so it doesn't interfere with piping the
-normal output.
 
 ## Telemetry
 

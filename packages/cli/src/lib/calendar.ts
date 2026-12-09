@@ -30,7 +30,7 @@ function ordinal(value: string): number {
   return Date.UTC(parts.year, parts.month - 1, parts.day) / DAY_MS;
 }
 
-export function isCalendarDate(value: string): boolean {
+function isCalendarDate(value: string): boolean {
   return parseParts(value) !== null;
 }
 
@@ -64,18 +64,6 @@ export function listCalendarDates(start: string, end: string): string[] {
 export function compactCalendarDate(value: string): string {
   assertCalendarDate(value);
   return value.replaceAll("-", "");
-}
-
-export function localCalendarDate(now: Date, timezone: string): string {
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: timezone,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).formatToParts(now);
-  const values = new Map(parts.map((part) => [part.type, part.value]));
-  const value = `${values.get("year")}-${values.get("month")}-${values.get("day")}`;
-  return assertCalendarDate(value, "local date");
 }
 
 export function calendarDateToLocalDate(value: string): Date {

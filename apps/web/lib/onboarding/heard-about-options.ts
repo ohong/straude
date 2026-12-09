@@ -63,7 +63,7 @@ export const HEARD_ABOUT_LABELS: Record<HeardAboutOptionKey, string> = {
 
 const OPTION_KEY_SET: ReadonlySet<string> = new Set(HEARD_ABOUT_OPTION_KEYS);
 
-export function isHeardAboutOptionKey(value: unknown): value is HeardAboutOptionKey {
+function isHeardAboutOptionKey(value: unknown): value is HeardAboutOptionKey {
   return typeof value === "string" && OPTION_KEY_SET.has(value);
 }
 

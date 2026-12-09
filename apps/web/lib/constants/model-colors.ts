@@ -1,5 +1,5 @@
 /** Fallback palette for models that don't match a known name pattern. */
-export const MODEL_COLOR_FALLBACK_PALETTE = [
+const MODEL_COLOR_FALLBACK_PALETTE = [
   "#EF4444",
   "#F59E0B",
   "#10B981",
@@ -11,7 +11,7 @@ export const MODEL_COLOR_FALLBACK_PALETTE = [
 /** Ordered [pattern, color] pairs for known model families. First match wins,
  *  so a more specific pattern must come before a broader one. Inputs are the
  *  display names produced by `prettifyModel`, not raw model IDs. */
-export const MODEL_COLOR_PATTERNS: readonly (readonly [RegExp, string])[] = [
+const MODEL_COLOR_PATTERNS: readonly (readonly [RegExp, string])[] = [
   [/Claude Fable/, "#C2410C"],
   [/Claude Opus/, "#DF561F"],
   [/Claude Sonnet/, "#F08A5D"],

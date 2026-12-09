@@ -1,7 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Comment } from "@/types";
 
-export interface CommentReactionRow {
+interface CommentReactionRow {
   comment_id: string;
   user_id: string;
 }
