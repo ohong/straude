@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseCcusageOutput } from "../src/lib/ccusage.js";
 import { bundledCcusageVersion, runBundledCcusage } from "./helpers/ccusage-binary.js";
-import supportedAgents from "./fixtures/ccusage-sources.json";
+import supportedAgents from "./fixtures/ccusage-sources.json" with { type: "json" };
 
 const fixtureRoot = fileURLToPath(new URL("./fixtures/ccusage-sources", import.meta.url));
 let fixtureHome: string;

@@ -73,6 +73,3 @@ export async function sendNotificationEmail({
   }, { idempotencyKey: idempotencyKey });
   if (deliveryError) throw new Error(deliveryError.message);
 }
-
-// Re-export for backwards compat with existing test imports
-export { sendNotificationEmail as sendCommentNotificationEmail };

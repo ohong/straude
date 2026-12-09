@@ -8,9 +8,6 @@
     "analyze": "ANALYZE=1 next build --webpack",
     "start": "next start",
     "lint": "eslint",
-    "generate:og": "bun run ./scripts/generate-og.ts",
-    "generate:og:refine": "bun run ./scripts/generate-og-real-users.ts",
-    "generate:og:athletic": "bun run ./scripts/generate-og-athletic-surge.ts",
     "typecheck": "tsc --noEmit -p tsconfig.check.json",
     "test": "vitest run",
     "test:integration": "bun ../../scripts/check-usage-migrations.mjs && vitest run -c vitest.integration.config.ts",
@@ -23,7 +20,6 @@
   "dependencies": {
     "@anthropic-ai/sdk": "^0.39",
     "@base-ui-components/react": "1.0.0-rc.0",
-    "@fal-ai/client": "^1.4.0",
     "@react-email/components": "^1.0.8",
     "@straude/shared": "workspace:*",
     "@supabase/ssr": "^0.6",

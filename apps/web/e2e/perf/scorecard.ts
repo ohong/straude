@@ -2,8 +2,8 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { RESULTS_DIR } from "./env";
 
-export const TTFB_TARGET_MS = 300;
-export const LCP_TARGET_MS = 500;
+const TTFB_TARGET_MS = 300;
+const LCP_TARGET_MS = 500;
 export const RUNS = 5;
 
 export type RunMetrics = {
@@ -34,7 +34,7 @@ export function median(values: number[]): number {
     : sorted[middle];
 }
 
-export function medianNullable(values: (number | null)[]): number | null {
+function medianNullable(values: (number | null)[]): number | null {
   const present = values.filter((value): value is number => value != null);
   return present.length === 0 ? null : median(present);
 }

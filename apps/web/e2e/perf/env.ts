@@ -5,7 +5,7 @@ import path from "node:path";
 // harness uses the same Supabase project as the server under test.
 const WEB_ENV_FILE = path.join(__dirname, "..", "..", ".env.local");
 
-export function parseEnvFile(raw: string): Record<string, string> {
+function parseEnvFile(raw: string): Record<string, string> {
   const env: Record<string, string> = {};
   for (const line of raw.split(/\r?\n/)) {
     const trimmed = line.trim();

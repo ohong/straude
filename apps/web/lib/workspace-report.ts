@@ -1,6 +1,6 @@
 import type { AgentUsageComponent } from "@straude/shared/usage-protocol";
 
-export interface ReportSource {
+interface ReportSource {
   id: string; user_id: string; start_date: string;
   first_sync_at: string | null; last_received_at: string | null; revoked_at: string | null;
   latest_usage_date?: string | null;
@@ -15,7 +15,7 @@ export interface WorkspaceReportInput {
   days: ReportDay[];
 }
 const DAY = 86_400_000;
-export const shiftDate = (date: string, days: number) => new Date(Date.parse(`${date}T00:00:00Z`) + days * DAY).toISOString().slice(0, 10);
+const shiftDate = (date: string, days: number) => new Date(Date.parse(`${date}T00:00:00Z`) + days * DAY).toISOString().slice(0, 10);
 export function weekBounds(week: string | null, now = new Date()) {
   const today = now.toISOString().slice(0, 10);
   const monday = shiftDate(today, -((now.getUTCDay() + 6) % 7));

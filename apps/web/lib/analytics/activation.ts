@@ -11,7 +11,7 @@ export const ACTIVATION_ANONYMOUS_COOKIE_MAX_AGE = 60 * 60 * 24 * 30;
  * Repeated HTTP deliveries do not imply multiple unique milestones; ingestion
  * deduplication is the provider's responsibility. CLI telemetry is separate.
  */
-export const ACTIVATION_EVENTS = [
+const ACTIVATION_EVENTS = [
   "landing_primary_cta_clicked",
   "guest_signup_cta_clicked",
   "signup_started",
@@ -34,7 +34,7 @@ export type ActivationState =
   | "first_usage_submitted"
   | "activated";
 
-export type ActivationSurface =
+type ActivationSurface =
   | "landing"
   | "signup"
   | "auth_callback"

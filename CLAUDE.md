@@ -19,7 +19,8 @@ FROM daily_usage;
 - **Web**: Next.js 16 (App Router, Turbopack), React 19, Tailwind CSS v4
 - **CLI**: TypeScript, published as `straude` on npm
 - **Database**: Supabase (Postgres + Auth + Storage)
-- **Testing**: Vitest (unit), Playwright (e2e)
+- **Testing**: Vitest (shared/CLI/web runtime invariants + real-Supabase integration), Playwright (e2e)
+- **Static analysis**: `bun run knip` (dead files/exports/deps), ESLint (import boundaries & legacy key checks), TypeScript (`bun run typecheck`)
 
 ## Conventions
 

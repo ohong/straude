@@ -10,7 +10,6 @@ import { loadConfig } from "./lib/auth.js";
 import { setAuthRefreshStrategy } from "./lib/api.js";
 import { CLI_VERSION } from "./config.js";
 import { posthog } from "./lib/posthog.js";
-import { setDebug } from "./lib/debug.js";
 import { isFirstRun, markFirstRun } from "./lib/first-run.js";
 import { getDistinctId } from "./lib/machine-id.js";
 import {
@@ -80,7 +79,6 @@ Push options:
   --auto hooks       Enable auto-push via Claude Code hook
   --auto --time HH:MM  Set auto-push time (default: 21:00)
   --no-auto          Disable auto-push
-  --debug            Print extra diagnostic detail (also: STRAUDE_DEBUG=1)
   --non-interactive  Never open a browser or wait for login
 
 Examples:
@@ -104,9 +102,6 @@ async function main(): Promise<void> {
   activeCommand = command;
 
   if (options.nonInteractive) setInteractiveOverride(false);
-  if (options.debug) {
-    setDebug(true);
-  }
 
   // Activation telemetry: fire `cli_first_run` once per machine. Done before
   // the help/version short-circuits so `npx straude --help` still counts as

@@ -96,7 +96,7 @@ interface DateRangeResolutionSuccess {
   mode: PushRangeMode;
 }
 
-export type DateRangeResolution =
+type DateRangeResolution =
   | DateRangeResolutionSuccess
   | { ok: false; error: string };
 
@@ -230,7 +230,7 @@ export function resolvePushDateRange(args: {
   };
 }
 
-export function isWithinBackfillWindow(date: string, today = new Date()): boolean {
+function isWithinBackfillWindow(date: string, today = new Date()): boolean {
   try {
     assertCalendarDate(date);
     const age = calendarDaysBetween(date, localDateToCalendarDate(today));

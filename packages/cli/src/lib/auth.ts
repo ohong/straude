@@ -19,7 +19,7 @@ const CONFIG_LOCK_TIMEOUT_MS = 2_000;
 const CONFIG_LOCK_STALE_MS = 30_000;
 const LOCK_RETRY_MS = 25;
 
-export interface AutoPushConfig {
+interface AutoPushConfig {
   enabled: boolean;
   time: string; // "HH:MM"
   scheduler: "launchd" | "cron";
@@ -48,7 +48,7 @@ export interface StraudeConfig {
   auto_push?: AutoPushConfig;
 }
 
-export class ConfigCorruptError extends Error {
+class ConfigCorruptError extends Error {
   readonly preservedPath?: string;
 
   constructor(message: string, options?: ErrorOptions & { preservedPath?: string }) {
@@ -236,10 +236,6 @@ function withConfigLock<T>(operation: () => T): T {
   }
 }
 
-export function saveConfig(config: StraudeConfig): void {
-  withConfigLock(() => atomicWriteConfig(config));
-}
-
 export function updateConfig(
   updater: (current: StraudeConfig | null) => StraudeConfig,
 ): StraudeConfig {
@@ -248,15 +244,6 @@ export function updateConfig(
     const next = updater(current);
     atomicWriteConfig(next);
     return next;
-  });
-}
-
-export function updateLastPushDate(date: string): void {
-  updateConfig((config) => {
-    if (!config) {
-      throw new Error("Cannot update the last push date before authentication.");
-    }
-    return { ...config, last_push_date: date };
   });
 }
 

@@ -6,7 +6,7 @@ import { assertCalendarDate } from "./calendar.js";
 import { syncAccountKey } from "./sync-account.js";
 import type { StraudeConfig } from "./auth.js";
 
-export const WORKSPACE_SOURCE_FILE = join(CONFIG_DIR, "workspace.json");
+const WORKSPACE_SOURCE_FILE = join(CONFIG_DIR, "workspace.json");
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 /** Deliberately independent of credentials: logging in must never undo privacy. */

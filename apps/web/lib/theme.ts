@@ -4,8 +4,8 @@ export type ResolvedTheme = "light" | "dark";
 export const DEFAULT_THEME_PREFERENCE: ThemePreference = "system";
 export const THEME_STORAGE_KEY = "straude-theme";
 export const THEME_ATTRIBUTE = "data-theme";
-export const THEME_META_COLOR_LIGHT = "#fcfbf7";
-export const THEME_META_COLOR_DARK = "#050505";
+const THEME_META_COLOR_LIGHT = "#fcfbf7";
+const THEME_META_COLOR_DARK = "#050505";
 
 function isThemePreference(value: string | null | undefined): value is ThemePreference {
   return value === "light" || value === "dark" || value === "system";

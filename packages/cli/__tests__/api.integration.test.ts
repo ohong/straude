@@ -28,7 +28,6 @@ vi.mock("../src/lib/auth.js", async (importOriginal) => {
 
 vi.mock("../src/lib/prompt.js", () => ({
   isInteractive: vi.fn(() => false),
-  promptYesNo: vi.fn(),
 }));
 
 import { updateConfig } from "../src/lib/auth.js";

@@ -2,7 +2,7 @@ import { getServiceClient } from "@/lib/supabase/service";
 
 export type AchievementTrigger = "usage" | "kudos" | "comment" | "photo" | "referral";
 
-export interface AchievementStats {
+interface AchievementStats {
   totalCost: number;
   totalOutputTokens: number;
   totalInputTokens: number;

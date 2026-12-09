@@ -18,7 +18,7 @@ let cachedInstallationId: string | null = null;
 let cachedAnalyticsFallback: string | null = null;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
-export class InstallationIdentityError extends Error {
+class InstallationIdentityError extends Error {
   constructor(message: string, options?: ErrorOptions) {
     super(`${message} (${MACHINE_ID_FILE}).`, options);
     this.name = "InstallationIdentityError";

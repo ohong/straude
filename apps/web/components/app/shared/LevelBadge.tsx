@@ -167,23 +167,3 @@ export function LevelBadge({ level, className }: LevelBadgeProps) {
     </Dialog.Root>
   );
 }
-
-interface LevelDialogTriggerProps {
-  level: number;
-  children: React.ReactNode;
-  className?: string;
-}
-
-export function LevelDialogTrigger({ level, children, className }: LevelDialogTriggerProps) {
-  return (
-    <Dialog.Root>
-      <Dialog.Trigger
-        className={className}
-        render={<button type="button" />}
-      >
-        {children}
-      </Dialog.Trigger>
-      <LevelDialogPopup level={level} />
-    </Dialog.Root>
-  );
-}

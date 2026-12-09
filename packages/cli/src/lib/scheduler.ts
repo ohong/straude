@@ -285,5 +285,3 @@ export function uninstallScheduler(scheduler: "launchd" | "cron"): void {
   if (scheduler === "launchd") uninstallLaunchd();
   else uninstallCron();
 }
-
-export { parseTime as _parseTime, buildWrapperScript as _buildWrapperScript, buildPlist as _buildPlist };

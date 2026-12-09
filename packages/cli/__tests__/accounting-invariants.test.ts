@@ -1,0 +1,183 @@
+import { describe, expect, it } from "vitest";
+import { resolvePushDateRange } from "../src/commands/push.js";
+import { CliArgumentError, parseCliArgs } from "../src/lib/args.js";
+import {
+  CCUSAGE_MIN_VERSION,
+  PricingUnavailableError,
+  parseCcusageOutput,
+} from "../src/lib/ccusage.js";
+
+function makeRawCcusage(models: Array<{
+  agent: string;
+  model: string;
+  inputTokens: number;
+  outputTokens: number;
+  reasoningOutputTokens?: number;
+  cacheCreationTokens?: number;
+  cacheReadTokens?: number;
+  costUSD: number;
+}>) {
+  const byAgent = new Map<string, typeof models>();
+  for (const m of models) {
+    const list = byAgent.get(m.agent) ?? [];
+    list.push(m);
+    byAgent.set(m.agent, list);
+  }
+  const agents = [...byAgent.entries()].map(([agent, rows]) => {
+    const inputTokens = rows.reduce((s, r) => s + r.inputTokens, 0);
+    const outputTokens = rows.reduce((s, r) => s + r.outputTokens, 0);
+    const reasoningOutputTokens = rows.reduce((s, r) => s + (r.reasoningOutputTokens ?? 0), 0);
+    const cacheCreationTokens = rows.reduce((s, r) => s + (r.cacheCreationTokens ?? 0), 0);
+    const cacheReadTokens = rows.reduce((s, r) => s + (r.cacheReadTokens ?? 0), 0);
+    const totalTokens = inputTokens + outputTokens + reasoningOutputTokens + cacheCreationTokens + cacheReadTokens;
+    const costUSD = rows.reduce((s, r) => s + r.costUSD, 0);
+    return {
+      agent,
+      modelsUsed: rows.map((r) => r.model),
+      inputTokens,
+      outputTokens,
+      cacheCreationTokens,
+      cacheReadTokens,
+      totalTokens,
+      totalCost: costUSD,
+      modelBreakdowns: rows.map((r) => {
+        const reasoning = r.reasoningOutputTokens ?? 0;
+        const cc = r.cacheCreationTokens ?? 0;
+        const cr = r.cacheReadTokens ?? 0;
+        return {
+          modelName: r.model,
+          inputTokens: r.inputTokens,
+          outputTokens: r.outputTokens,
+          reasoningOutputTokens: reasoning,
+          cacheCreationTokens: cc,
+          cacheReadTokens: cr,
+          totalTokens: r.inputTokens + r.outputTokens + reasoning + cc + cr,
+          cost: r.costUSD,
+        };
+      }),
+    };
+  });
+  return JSON.stringify({
+    daily: [
+      {
+        date: "2026-07-09",
+        metadata: { agents: agents.map((a) => a.agent) },
+        modelsUsed: agents.flatMap((a) => a.modelsUsed),
+        inputTokens: agents.reduce((s, a) => s + a.inputTokens, 0),
+        outputTokens: agents.reduce((s, a) => s + a.outputTokens, 0),
+        cacheCreationTokens: agents.reduce((s, a) => s + a.cacheCreationTokens, 0),
+        cacheReadTokens: agents.reduce((s, a) => s + a.cacheReadTokens, 0),
+        totalTokens: agents.reduce((s, a) => s + a.totalTokens, 0),
+        totalCost: agents.reduce((s, a) => s + a.totalCost, 0),
+        modelBreakdowns: agents.flatMap((a) => a.modelBreakdowns),
+        agents,
+      },
+    ],
+  });
+}
+
+describe("CLI pricing and token conservation invariants", () => {
+  it("fails closed when a first-party Claude or Codex model has tokens and zero cost", () => {
+    const unpricedClaude = makeRawCcusage([
+      { agent: "claude", model: "claude-opus-4-7", inputTokens: 1000, outputTokens: 500, costUSD: 0 },
+    ]);
+    expect(() =>
+      parseCcusageOutput(unpricedClaude, { version: CCUSAGE_MIN_VERSION, pricingMode: "online" }),
+    ).toThrow(PricingUnavailableError);
+
+    const unpricedCodex = makeRawCcusage([
+      { agent: "codex", model: "gpt-5.7", inputTokens: 1000, outputTokens: 500, costUSD: 0 },
+    ]);
+    expect(() =>
+      parseCcusageOutput(unpricedCodex, { version: CCUSAGE_MIN_VERSION, pricingMode: "online" }),
+    ).toThrow(PricingUnavailableError);
+  });
+
+  it("skips unpriced third-party models on Claude/Codex while conserving priced totals and reasoning tokens", () => {
+    const mixed = makeRawCcusage([
+      {
+        agent: "codex",
+        model: "gpt-5.4",
+        inputTokens: 1000,
+        outputTokens: 400,
+        reasoningOutputTokens: 200,
+        costUSD: 2.5,
+      },
+      {
+        agent: "codex",
+        model: "kimi-fast-latest",
+        inputTokens: 9000,
+        outputTokens: 3000,
+        costUSD: 0,
+      },
+    ]);
+
+    const parsed = parseCcusageOutput(mixed, {
+      version: CCUSAGE_MIN_VERSION,
+      pricingMode: "online",
+    });
+
+    expect(parsed.data).toHaveLength(1);
+    const day = parsed.data[0]!;
+    expect(day.models).toEqual(["gpt-5.4"]);
+    expect(day.inputTokens).toBe(1000);
+    expect(day.outputTokens).toBe(400);
+    expect(day.reasoningOutputTokens).toBe(200);
+    expect(day.totalTokens).toBe(1600);
+    expect(day.costUSD).toBeCloseTo(2.5, 10);
+
+    const agent = day.agentBreakdown[0]!;
+    expect(agent.totalTokens).toBe(day.totalTokens);
+    expect(agent.modelBreakdown).toHaveLength(1);
+    expect(agent.modelBreakdown[0]!.reasoningOutputTokens).toBe(200);
+    expect(agent.modelBreakdown[0]!.totalTokens).toBe(1600);
+  });
+});
+
+describe("CLI push date-range and argument invariants", () => {
+  const today = new Date(2026, 6, 9); // local 2026-07-09
+
+  it("rejects future dates and dates older than the 30-day backfill window", () => {
+    expect(
+      resolvePushDateRange({
+        today,
+        options: { date: "2026-07-10" },
+        shouldRunMigrationBackfill: false,
+      }),
+    ).toMatchObject({ ok: false });
+
+    expect(
+      resolvePushDateRange({
+        today,
+        options: { date: "2026-06-08" }, // 31 days ago
+        shouldRunMigrationBackfill: false,
+      }),
+    ).toMatchObject({ ok: false });
+
+    expect(
+      resolvePushDateRange({
+        today,
+        options: { date: "2026-06-09" }, // exactly 30 days ago
+        shouldRunMigrationBackfill: false,
+      }),
+    ).toMatchObject({ ok: true, mode: "explicit_date" });
+
+    expect(
+      resolvePushDateRange({
+        today,
+        options: {},
+        shouldRunMigrationBackfill: false,
+      }),
+    ).toMatchObject({ ok: true, mode: "first_sync" });
+  });
+
+  it("rejects mutually exclusive flags, --flag=value syntax, and misplaced subcommand flags", () => {
+    expect(() => parseCliArgs(["push", "--date", "2026-07-09", "--days", "3"])).toThrow(
+      CliArgumentError,
+    );
+    expect(() => parseCliArgs(["push", "--days=3"])).toThrow(CliArgumentError);
+    expect(() => parseCliArgs(["status", "--days", "3"])).toThrow(CliArgumentError);
+    expect(() => parseCliArgs(["workspace", "connect", "11111111-1111-4111-8111-111111111111"])).not.toThrow();
+    expect(() => parseCliArgs(["push", "--work-only"])).toThrow(CliArgumentError);
+  });
+});
