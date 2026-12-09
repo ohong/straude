@@ -45,8 +45,6 @@ jobs:
 
       - name: Install dependencies
         run: bun install --frozen-lockfile
-        env:
-          BUN_INSTALL_CACHE_DIR: ~/.bun/install/cache
 
       - name: Dead code, unused export, and dependency check
         run: bun run knip

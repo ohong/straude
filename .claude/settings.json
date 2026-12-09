@@ -9,7 +9,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "cd \"${CLAUDE_PROJECT_DIR:-.}/apps/web\" && bun run typecheck 2>&1 | grep 'error TS' | head -5"
+            "command": "cd \"${CLAUDE_PROJECT_DIR:-.}/apps/web\" && bun run typecheck"
           }
         ]
       }

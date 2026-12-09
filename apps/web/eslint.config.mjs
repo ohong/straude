@@ -12,7 +12,8 @@ const eslintConfig = defineConfig([
     },
   },
   {
-    // Enforce server-only import boundary: client/UI components must never import privileged server modules.
+    // Enforce server-only import boundary: client/UI components must never import privileged server modules
+    // via either `@/` alias or relative paths.
     files: ["components/**/*.{ts,tsx}"],
     rules: {
       "no-restricted-imports": [
@@ -27,6 +28,17 @@ const eslintConfig = defineConfig([
                 "@/lib/api/cli-auth",
                 "@/lib/admin",
                 "@/lib/email/*",
+                "**/lib/supabase/service",
+                "**/lib/supabase/service.*",
+                "**/lib/supabase/server",
+                "**/lib/supabase/server.*",
+                "**/lib/supabase/auth",
+                "**/lib/supabase/auth.*",
+                "**/lib/api/cli-auth",
+                "**/lib/api/cli-auth.*",
+                "**/lib/admin",
+                "**/lib/admin.*",
+                "**/lib/email/*",
               ],
               message: "Client/UI components must not import server-only modules.",
             },
@@ -36,36 +48,30 @@ const eslintConfig = defineConfig([
     },
   },
   {
-    // Ban legacy Supabase env var names (use publishable + secret keys instead).
+    // Ban legacy Supabase env var names across dot access, bracket access, and destructuring
+    // (use publishable + secret keys instead).
     files: ["**/*.{ts,tsx,js,mjs}"],
     ignores: ["scripts/local-supabase-status.mjs"],
     rules: {
-      "no-restricted-properties": [
-        "error",
-        {
-          object: "process",
-          property: "SUPABASE_ANON_KEY",
-          message: "Use NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY instead of legacy SUPABASE_ANON_KEY.",
-        },
-        {
-          object: "process",
-          property: "SUPABASE_SERVICE_ROLE_KEY",
-          message: "Use SUPABASE_SECRET_KEY instead of legacy SUPABASE_SERVICE_ROLE_KEY.",
-        },
-      ],
       "no-restricted-syntax": [
         "error",
         {
-          selector: "MemberExpression[object.object.name='process'][object.property.name='env'][property.name='SUPABASE_ANON_KEY']",
-          message: "Use NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY instead of legacy SUPABASE_ANON_KEY.",
+          selector:
+            "MemberExpression[object.object.name='process'][object.property.name='env'][computed=false][property.name=/^(?:NEXT_PUBLIC_)?SUPABASE_ANON_KEY$|^SUPABASE_SERVICE_ROLE_KEY$/]",
+          message:
+            "Use NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY / SUPABASE_SECRET_KEY instead of legacy Supabase env keys.",
         },
         {
-          selector: "MemberExpression[object.object.name='process'][object.property.name='env'][property.name='NEXT_PUBLIC_SUPABASE_ANON_KEY']",
-          message: "Use NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY instead of legacy NEXT_PUBLIC_SUPABASE_ANON_KEY.",
+          selector:
+            "MemberExpression[object.object.name='process'][object.property.name='env'][computed=true][property.value=/^(?:NEXT_PUBLIC_)?SUPABASE_ANON_KEY$|^SUPABASE_SERVICE_ROLE_KEY$/]",
+          message:
+            "Use NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY / SUPABASE_SECRET_KEY instead of legacy Supabase env keys.",
         },
         {
-          selector: "MemberExpression[object.object.name='process'][object.property.name='env'][property.name='SUPABASE_SERVICE_ROLE_KEY']",
-          message: "Use SUPABASE_SECRET_KEY instead of legacy SUPABASE_SERVICE_ROLE_KEY.",
+          selector:
+            "VariableDeclarator[init.object.name='process'][init.property.name='env'] > ObjectPattern > Property[key.name=/^(?:NEXT_PUBLIC_)?SUPABASE_ANON_KEY$|^SUPABASE_SERVICE_ROLE_KEY$/]",
+          message:
+            "Use NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY / SUPABASE_SECRET_KEY instead of legacy Supabase env keys.",
         },
       ],
     },

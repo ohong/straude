@@ -168,12 +168,28 @@ describe("usage protocol accounting & schema invariants", () => {
         {
           ...structuredClone(baseEntry.agents[0]!),
           models: [...baseEntry.agents[0]!.models].reverse(),
-          model_breakdown: [...baseEntry.agents[0]!.model_breakdown].reverse(),
+          // Permute both array order and nested object key insertion order
+          model_breakdown: [...baseEntry.agents[0]!.model_breakdown].reverse().map((m) => ({
+            cost_usd: m.cost_usd,
+            total_tokens: m.total_tokens,
+            cache_read_tokens: m.cache_read_tokens,
+            cache_creation_tokens: m.cache_creation_tokens,
+            reasoning_output_tokens: m.reasoning_output_tokens,
+            output_tokens: m.output_tokens,
+            input_tokens: m.input_tokens,
+            model: m.model,
+          })),
         },
       ],
     };
 
-    expect(canonicalizeUsageEntryV2(baseEntry)).toBe(canonicalizeUsageEntryV2(permutedEntry));
+    const canonical = canonicalizeUsageEntryV2(baseEntry);
+    expect(canonical).toBe(canonicalizeUsageEntryV2(permutedEntry));
+
+    // Mutating a single token count must change the canonical payload
+    const mutatedEntry = structuredClone(baseEntry);
+    mutatedEntry.agents[0]!.model_breakdown[0]!.input_tokens += 1;
+    expect(canonicalizeUsageEntryV2(mutatedEntry)).not.toBe(canonical);
   });
 
   it("validates v2 response outcomes and rejects malformed error/duplicate entries", () => {

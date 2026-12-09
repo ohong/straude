@@ -7,8 +7,11 @@ set -e
 echo "pre-push: knip"
 bun run knip
 
+echo "pre-push: usage migrations"
+bun ./scripts/check-usage-migrations.mjs
+
 echo "pre-push: lint"
-bun run lint
+(cd apps/web && bun run lint --max-warnings 0)
 
 echo "pre-push: typecheck"
 bun run typecheck

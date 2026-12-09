@@ -227,11 +227,11 @@ describe("cookie consent, content negotiation, model color, and CSV safety invar
   });
 });
 
-function walkPages(dir: string, out: string[] = []): string[] {
+function walkFiles(dir: string, predicate: (name: string) => boolean, out: string[] = []): string[] {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     const full = path.join(dir, entry.name);
-    if (entry.isDirectory()) walkPages(full, out);
-    else if (entry.name === "page.tsx") out.push(full);
+    if (entry.isDirectory()) walkFiles(full, predicate, out);
+    else if (predicate(entry.name)) out.push(full);
   }
   return out;
 }
@@ -244,7 +244,7 @@ describe("structural repository invariants", () => {
     expect(existsSync(path.join(WEB_ROOT, "proxy.ts"))).toBe(true);
   });
 
-  it("keeps proxy.ts route registry in sync with every App Router page.tsx", () => {
+  it("keeps proxy.ts route registry in bidirectional sync with App Router page.tsx files", () => {
     const proxySource = readFileSync(path.join(WEB_ROOT, "proxy.ts"), "utf8");
     const staticMatch = proxySource.match(/STATIC_PAGE_PATHS = new Set\(\[([\s\S]*?)\]\)/);
     const dynamicMatch = proxySource.match(/DYNAMIC_PAGE_PATTERNS = \[([\s\S]*?)\];/);
@@ -252,7 +252,7 @@ describe("structural repository invariants", () => {
     expect(dynamicMatch).not.toBeNull();
 
     const staticPaths = new Set(
-      Array.from(staticMatch![1]!.matchAll(/"([^"]+)"/g), (m) => m[1]!),
+      Array.from(staticMatch![1]!.matchAll(/['"]([^'"]+)['"]/g), (m) => m[1]!),
     );
     const dynamicPatterns = Array.from(
       dynamicMatch![1]!.matchAll(/\/(.*?)\/,/g),
@@ -260,36 +260,64 @@ describe("structural repository invariants", () => {
     );
 
     const appDir = path.join(WEB_ROOT, "app");
+    const realStaticRoutes = new Set<string>();
     const unregistered: string[] = [];
-    for (const pageFile of walkPages(appDir)) {
+    for (const pageFile of walkFiles(appDir, (name) => name === "page.tsx")) {
       const relDir = path.relative(appDir, path.dirname(pageFile));
       const segments = relDir
         .split(path.sep)
         .filter((s) => s.length > 0 && !(s.startsWith("(") && s.endsWith(")")));
       const route = `/${segments.join("/")}`;
+      if (!route.includes("[")) realStaticRoutes.add(route);
       const sample = route.replace(/\[[^\]]+\]/g, "sample-id");
       const matched =
         staticPaths.has(sample) || dynamicPatterns.some((pattern) => pattern.test(sample));
       if (!matched) unregistered.push(route);
     }
 
+    const staleStaticPaths = [...staticPaths].filter((p) => !realStaticRoutes.has(p));
+
     expect(unregistered).toEqual([]);
+    expect(staleStaticPaths).toEqual([]);
   });
 
-  it("requires explicit SET search_path on all post-baseline SECURITY DEFINER functions", () => {
+  it("forbids 'use client' modules anywhere under app/ or components/ from importing server-only modules", () => {
+    const serverOnlyPattern =
+      /from\s+['"](?:@\/|\.\.?\/[^'"]*?)lib\/(?:supabase\/(?:service|server|auth)|api\/cli-auth|admin|email\/)/;
+    const violations: string[] = [];
+
+    for (const root of ["app", "components"]) {
+      const files = walkFiles(
+        path.join(WEB_ROOT, root),
+        (name) => name.endsWith(".ts") || name.endsWith(".tsx"),
+      );
+      for (const file of files) {
+        const src = readFileSync(file, "utf8");
+        if (/^\s*['"]use client['"]/.test(src) && serverOnlyPattern.test(src)) {
+          violations.push(path.relative(WEB_ROOT, file));
+        }
+      }
+    }
+
+    expect(violations).toEqual([]);
+  });
+
+  it("requires explicit SET search_path on every post-baseline SECURITY DEFINER function independently", () => {
     const migrationsDir = path.join(REPO_ROOT, "supabase", "migrations");
     const violations: string[] = [];
 
     for (const filename of readdirSync(migrationsDir).sort()) {
       if (!filename.endsWith(".sql") || filename < "20260301") continue;
       const sql = readFileSync(path.join(migrationsDir, filename), "utf8");
-      const fnMatches = sql.matchAll(
-        /CREATE\s+(?:OR\s+REPLACE\s+)?FUNCTION\s+([^\s(]+)[\s\S]*?(?:AS\s+\$\$|LANGUAGE\s+\w+\s*;)/gi,
-      );
-      for (const match of fnMatches) {
-        const header = sql.slice(match.index, match.index + 1200);
-        if (/SECURITY\s+DEFINER/i.test(header) && !/SET\s+search_path/i.test(header)) {
-          violations.push(`${filename}: ${match[1]}`);
+      const fnStarts = [...sql.matchAll(/CREATE\s+(?:OR\s+REPLACE\s+)?FUNCTION\s+([^\s(]+)/gi)];
+      for (let i = 0; i < fnStarts.length; i += 1) {
+        const start = fnStarts[i]!.index;
+        const end = i + 1 < fnStarts.length ? fnStarts[i + 1]!.index : sql.length;
+        const fnDefinition = sql.slice(start, end);
+        // Strip the dollar-quoted function body so we only inspect this function's own header/tail clauses.
+        const fnClauses = fnDefinition.replace(/(\$[A-Za-z0-9_]*\$)[\s\S]*?\1/g, " ");
+        if (/SECURITY\s+DEFINER/i.test(fnClauses) && !/SET\s+search_path/i.test(fnClauses)) {
+          violations.push(`${filename}: ${fnStarts[i]![1]}`);
         }
       }
     }

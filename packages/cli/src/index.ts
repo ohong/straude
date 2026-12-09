@@ -79,7 +79,6 @@ Push options:
   --auto hooks       Enable auto-push via Claude Code hook
   --auto --time HH:MM  Set auto-push time (default: 21:00)
   --no-auto          Disable auto-push
-  --debug            Print extra diagnostic detail (also: STRAUDE_DEBUG=1)
   --non-interactive  Never open a browser or wait for login
 
 Examples:
