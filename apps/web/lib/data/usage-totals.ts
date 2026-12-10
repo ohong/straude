@@ -1,8 +1,8 @@
 import type { createClient } from "@/lib/supabase/server";
-import type { DailyUsage } from "@/types";
+import { fromMicrodollars, toMicrodollars } from "@/lib/usage-view";
 
 type SupabaseServerClient = Awaited<ReturnType<typeof createClient>>;
-type UsageFallbackRow = Pick<DailyUsage, "cost_usd" | "output_tokens">;
+const PAGE_SIZE = 1_000;
 type UsageTotalsRpcRow = {
   total_cost: number | string | null;
   total_tokens: number | string | null;
@@ -17,20 +17,26 @@ export async function loadUsageTotals(
     .single();
 
   const loadFallbackUsageTotals = async (): Promise<{ totalTokens: number; totalCost: number }> => {
-    const { data: fallbackRows, error: fallbackError } = await supabase
-      .from("daily_usage")
-      .select("cost_usd, output_tokens")
-      .eq("user_id", userId);
+    let totalTokens = 0;
+    let totalCostMicro = 0;
+    let lastDate: string | undefined;
+    while (true) {
+      const query = supabase
+        .from("daily_usage")
+        .select("date, cost_usd, output_tokens")
+        .eq("user_id", userId)
+        .order("date", { ascending: true })
+        .limit(PAGE_SIZE);
+      const { data, error } = await (lastDate ? query.gt("date", lastDate) : query);
+      if (error) throw new Error(`Unable to load usage totals from daily_usage fallback (${error.message})`);
+      if (data.length === 0) return { totalTokens, totalCost: fromMicrodollars(totalCostMicro) };
 
-    if (fallbackError) {
-      throw new Error(`Unable to load usage totals from daily_usage fallback (${fallbackError.message})`);
+      for (const row of data) {
+        totalTokens += Number(row.output_tokens);
+        totalCostMicro += toMicrodollars(row.cost_usd);
+      }
+      lastDate = data.at(-1)!.date;
     }
-
-    const rows = (fallbackRows ?? []) as UsageFallbackRow[];
-    return {
-      totalTokens: rows.reduce((sum, row) => sum + Number(row.output_tokens), 0),
-      totalCost: rows.reduce((sum, row) => sum + Number(row.cost_usd), 0),
-    };
   };
 
   if (usageTotalsRes.error) {
