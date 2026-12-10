@@ -36,21 +36,32 @@ const CACHE_TTL_MS = 5 * 60 * 1000;
 const PAGE_SIZE = 1_000;
 
 async function scanById<Row extends { id: string }>(
+  controller: AbortController,
   table: string,
-  readPage: (lastId: string | undefined) => PromiseLike<{
-    data: Row[] | null;
-    error: { message: string } | null;
-  }>,
+  readPage: (lastId: string | undefined) => {
+    abortSignal(signal: AbortSignal): PromiseLike<{
+      data: Row[] | null;
+      error: { message: string } | null;
+    }>;
+  },
   consume: (row: Row) => void,
 ) {
   let lastId: string | undefined;
-  while (true) {
-    const { data, error } = await readPage(lastId);
-    if (error) throw new Error(`Unable to scan ${table} for radar: ${error.message}`);
-    if (!data?.length) return;
+  const { signal } = controller;
+  try {
+    while (!signal.aborted) {
+      const { data, error } = await readPage(lastId).abortSignal(signal);
+      if (signal.aborted) return;
+      if (error) throw new Error(`Unable to scan ${table} for radar: ${error.message}`);
+      if (!data?.length) return;
 
-    for (const row of data) consume(row);
-    lastId = data.at(-1)!.id;
+      for (const row of data) consume(row);
+      lastId = data.at(-1)!.id;
+    }
+  } catch (error) {
+    if (signal.aborted) return;
+    controller.abort();
+    throw error;
   }
 }
 
@@ -63,8 +74,9 @@ async function loadDistributions(): Promise<CachedDistributions> {
   const postOwnerMap = new Map<string, string>();
   const kudosCounts = new Map<string, number>();
 
-  await Promise.all([
-    scanById("daily_usage", (lastId) => {
+  const controller = new AbortController();
+  const results = await Promise.allSettled([
+    scanById(controller, "daily_usage", (lastId) => {
       const query = db.from("daily_usage").select("id, user_id, output_tokens, cost_usd, model_breakdown")
         .order("id", { ascending: true }).limit(PAGE_SIZE);
       return lastId ? query.gt("id", lastId) : query;
@@ -84,7 +96,7 @@ async function loadDistributions(): Promise<CachedDistributions> {
         }
       }
     }),
-    scanById("users", (lastId) => {
+    scanById(controller, "users", (lastId) => {
       const query = db.from("users").select("id, created_at, referred_by")
         .order("id", { ascending: true }).limit(PAGE_SIZE);
       return lastId ? query.gt("id", lastId) : query;
@@ -94,20 +106,20 @@ async function loadDistributions(): Promise<CachedDistributions> {
         crewCounts.set(user.referred_by, (crewCounts.get(user.referred_by) ?? 0) + 1);
       }
     }),
-    scanById("follows", (lastId) => {
+    scanById(controller, "follows", (lastId) => {
       const query = db.from("follows").select("id, following_id")
         .order("id", { ascending: true }).limit(PAGE_SIZE);
       return lastId ? query.gt("id", lastId) : query;
     }, (follow) => {
       followerCounts.set(follow.following_id, (followerCounts.get(follow.following_id) ?? 0) + 1);
     }),
-    scanById("posts", (lastId) => {
+    scanById(controller, "posts", (lastId) => {
       const query = db.from("posts").select("id, user_id")
         .order("id", { ascending: true }).limit(PAGE_SIZE);
       return lastId ? query.gt("id", lastId) : query;
     }, (post) => {
       postOwnerMap.set(post.id, post.user_id);
-    }).then(() => scanById("kudos", (lastId) => {
+    }).then(() => scanById(controller, "kudos", (lastId) => {
       const query = db.from("kudos").select("id, post_id")
         .order("id", { ascending: true }).limit(PAGE_SIZE);
       return lastId ? query.gt("id", lastId) : query;
@@ -118,6 +130,8 @@ async function loadDistributions(): Promise<CachedDistributions> {
       }
     })),
   ]);
+  const failure = results.find((result) => result.status === "rejected");
+  if (failure) throw failure.reason;
 
   return { userStats, followerCounts, kudosCounts, crewCounts, usersMap, allUserIds: new Set(userStats.keys()) };
 }

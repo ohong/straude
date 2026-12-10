@@ -47,7 +47,7 @@ async function getWeeklyLeaderboard(db: ReturnType<typeof getServiceClient>) {
   }
 
   const entries = rankings
-    .sort((a, b) => b.spendMicro - a.spendMicro || (a.userId < b.userId ? -1 : 1))
+    .sort((a, b) => b.spendMicro - a.spendMicro || (a.userId < b.userId ? -1 : a.userId > b.userId ? 1 : 0))
     .slice(0, 5)
     .map(({ username, spendMicro }, index) => ({
       rank: index + 1,
