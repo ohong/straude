@@ -2,27 +2,38 @@
 
 Run Straude locally without production Supabase credentials.
 
-This repo now supports a local Supabase stack backed by Docker plus a generated
-`apps/web/.env.local`.
+## Quick Start
 
-The root [`.env.example`](../.env.example) is the canonical list of repo-wide
-secrets and hosted integrations. For local Supabase workflows, `bun run local:env`
-writes the managed keys directly into `apps/web/.env.local`.
+The native Supabase runtime requires macOS 14+ on Apple Silicon or Linux x64
+or arm64 with glibc 2.35+. On Windows or an Intel Mac, use the
+[Docker alternative](#docker-alternative).
 
-Set up a disposable stack, then run `bun run local:env` to write its endpoints into
-`apps/web/.env.local`. Pass `--status-file <path>` to use saved CLI status output
-from a different local stack. Use `--output <path>` to write a separate env file.
-The writer accepts regular files and rejects symlinks so one worktree cannot
-overwrite another worktree's environment. For integration tests that supply
-custom endpoints explicitly, supply both `SUPABASE_TEST_API_URL` (or
-`NEXT_PUBLIC_SUPABASE_URL`) and `SUPABASE_TEST_DB_URL` from the same stack.
+From the repo root, with Bun installed:
 
-## Prerequisites
+```bash
+bun install
+bun run local:stack:setup --runtime native
+bun --cwd apps/web dev
+```
 
-- Docker Desktop running
-- Bun installed
+The native Supabase stack runs without Docker. Setup writes the worktree's
+endpoints and keys to `apps/web/.env.local`. Run `bun run local:seed` for demo
+accounts and content.
 
-You do **not** need a hosted Supabase project for normal local UI work.
+- `bun run local:stack:status` shows the worktree stack's status and endpoints.
+- `bun run local:stack:down` stops the stack and retains its data.
+- `bun run local:stack:reset` deletes existing rows and reruns migrations and
+  the SQL seed on a running stack.
+
+Only `local:stack:setup` and `local:stack:up` accept
+`--runtime auto|docker|podman|native`. Use `local:stack:up --runtime native` to
+restart the stack without updating the app's env file.
+
+The root [`.env.example`](../.env.example) lists repo-wide secrets and hosted
+integrations. Local development does not require a hosted Supabase project.
+For integration tests that use custom endpoints, supply both
+`SUPABASE_TEST_API_URL` (or `NEXT_PUBLIC_SUPABASE_URL`) and
+`SUPABASE_TEST_DB_URL` from the same stack.
 
 ## Browser checks
 
@@ -35,8 +46,7 @@ Pull requests run the core journeys. Apply the `ci:full-browser` label to run th
 Use the disposable local stack. These tests refuse non-loopback app/database URLs, create fictional accounts in two workspaces, and remove their own fixtures. They temporarily backdate source consent using the local admin fixture so a historical week can be exercised without waiting a day; the product enrollment API does not permit this.
 
 ```bash
-bun run local:up
-bun run local:env
+bun run local:stack:setup --runtime native
 bun run --cwd packages/cli build
 cd apps/web
 set -a
@@ -54,57 +64,21 @@ Sanitized screenshots, CSV and CLI receipts are saved under `apps/web/test-resul
 
 For a manual walkthrough, use two local accounts with private profiles. Review `/recap`, create a workspace at `/workspaces`, generate an invitation link for the other account, and accept it after reading the sharing disclosure. On an exclusively work-only device or OS account with the compatible CLI installed, run `straude login`, then `straude workspace connect <workspace-id> --work-only`. Sharing starts at the next UTC midnight. Run `straude` after that date and `straude workspace status` to confirm receipt. Refresh the workspace, compare the weekly figures and CSV, then remove the member and confirm both access and further sync fail. Past contributed totals remain. The published older CLI may lack these commands; install a built candidate for local verification.
 
-## Quick Start
+## Docker alternative
 
-From the repo root:
+With Docker Desktop running, use the worktree stack with
+`bun run local:stack:setup --runtime docker`, then run `bun --cwd apps/web dev`.
+
+The legacy Supabase Docker workflow also works:
 
 ```bash
-bun install
 bun run local:setup
-bun run dev:local
+bun --cwd apps/web dev
 ```
 
-What this does:
-
-1. `bun run local:up`
-   Starts Supabase locally with Docker.
-2. `bun run local:env`
-   Writes `apps/web/.env.local` from the running local stack.
-3. `bun run local:seed`
-   Seeds demo users, usage rows, posts, and storage buckets.
-4. `bun run dev:local`
-   Starts the Next.js app without requiring Portless.
-
-## Useful Commands
-
-```bash
-bun run local:up
-bun run local:down
-bun run local:reset
-bun run local:env
-bun run local:seed
-bun run dev:local
-```
-
-### Command Details
-
-- `local:up`
-  Starts local Supabase via `bunx supabase start`.
-- `local:down`
-  Stops the local containers.
-- `local:reset`
-  Rebuilds the local DB from migrations and runs `supabase/seed.sql`.
-- `local:env`
-  Generates `apps/web/.env.local` with:
-  - local Supabase URL
-  - local publishable key
-  - local secret key
-  - local app URL
-  - local fallback secrets for CLI auth, cron, and unsubscribe
-- `local:seed`
-  Creates demo users and content using `SUPABASE_SECRET_KEY` (`sb_secret_xxx`).
-- `dev:local`
-  Starts the web app against the generated local env.
+`local:setup` runs `local:up`, `local:env`, and `local:seed`. Use
+`bun run local:down` to stop the legacy containers and `bun run local:reset`
+to rebuild the local database from migrations and `supabase/seed.sql`.
 
 ## Demo Accounts
 
@@ -122,7 +96,10 @@ Useful URLs:
 
 ### `apps/web/.env.local`
 
-This file is written by `bun run local:env`.
+`local:stack:setup` and `local:env` both write this file. The env writer accepts
+regular files and rejects symlinks so one worktree cannot overwrite another's
+environment. Use `local:env --status-file <path>` to read saved CLI status output,
+or `--output <path>` to write a separate file.
 
 If it already exists, the generator updates the managed keys and preserves
 unknown custom keys you may have added manually.
@@ -158,11 +135,7 @@ If `bun run local:up` fails with a Docker daemon error:
 
 ### App still using hosted credentials
 
-Delete `apps/web/.env.local` and rerun:
-
-```bash
-bun run local:env
-```
+Rerun the setup command for your runtime to refresh `apps/web/.env.local`.
 
 ### Empty app after startup
 
@@ -172,7 +145,7 @@ Rerun:
 bun run local:seed
 ```
 
-### Full reset
+### Full reset for the legacy Docker stack
 
 ```bash
 bun run local:reset
