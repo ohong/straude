@@ -358,23 +358,29 @@ function uninstallCron(): () => void {
   const previousWrapper = snapshotFile(AUTO_PUSH_SCRIPT_FILE);
   const filtered = withoutStraudeCronLines(existing.content);
   const removeTable = filtered.trim() === "";
+  const expectedRemaining = removeTable ? null : (filtered.endsWith("\n") ? filtered : `${filtered}\n`);
   const restoreCrontab = () => run("crontab", ["-"], { input: existing.bytes });
   let removalError: unknown;
   try {
     if (removeTable) run("crontab", ["-r"]);
-    else run("crontab", ["-"], { input: filtered.endsWith("\n") ? filtered : `${filtered}\n` });
+    else run("crontab", ["-"], { input: expectedRemaining! });
   } catch (error) {
     removalError = error;
   }
   const remaining = readCrontab();
+  const unexpectedTable = !removeTable
+    && (remaining.status === "absent" || (remaining.status === "ok" && remaining.content !== expectedRemaining));
   try {
     if (remaining.status === "error") throw remaining.error;
     if (remaining.status === "ok" && remaining.content.split("\n").some(isStraudeCronLine)) {
       throw new Error("The Straude cron entry is still present after removal.");
     }
+    if (unexpectedTable) {
+      throw new Error("Crontab did not preserve existing jobs after removing Straude.");
+    }
     if (previousWrapper) unlinkSync(AUTO_PUSH_SCRIPT_FILE);
   } catch (error) {
-    if (remaining.status === "error" || !removalError) attemptRollback(restoreCrontab);
+    if (remaining.status === "error" || unexpectedTable || !removalError) attemptRollback(restoreCrontab);
     throw removalError ?? error;
   }
   return () => {

@@ -29,7 +29,7 @@ function powerShellBackgroundCommand(): string {
   const durable = durableBackgroundInvocation();
   if (!durable) return exactBackgroundCommand();
   return "& " + [durable.executable, ...durable.args, "push", "--non-interactive"]
-    .map((value) => "'" + value.replaceAll("'", "''") + "'")
+    .map((value) => "'" + value.replace(/['\u2018\u2019\u201A\u201B]/g, "$&$&") + "'")
     .join(" ");
 }
 
