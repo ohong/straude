@@ -311,6 +311,15 @@ describe("live radar", () => {
     await computeLiveRadarScores(target);
     expect(queries).toHaveLength(rebuilt);
   });
+
+  it("ignores null model_breakdown entries on later pages", async () => {
+    const fixtures = radarFixtures();
+    const lastUsage = fixtures.daily_usage[fixtures.daily_usage.length - 1] as Record<string, unknown>;
+    lastUsage.model_breakdown = [null, ...(lastUsage.model_breakdown as unknown[])];
+    transport(fixtures);
+    const { computeLiveRadarScores } = await import("@/lib/radar-live");
+    expect(await computeLiveRadarScores(target)).toEqual(radarScores);
+  });
 });
 
 const profile = { id: target, username: "target", display_name: null, is_public: true };

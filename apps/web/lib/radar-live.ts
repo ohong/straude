@@ -92,7 +92,9 @@ async function loadDistributions(): Promise<CachedDistributions> {
 
       if (Array.isArray(row.model_breakdown)) {
         for (const entry of row.model_breakdown) {
-          if (entry.model) stats.models.add(entry.model);
+          if (entry && typeof entry === "object" && typeof entry.model === "string" && entry.model) {
+            stats.models.add(entry.model);
+          }
         }
       }
     }),
