@@ -1,4 +1,5 @@
 import { getServiceClient } from "@/lib/supabase/service";
+import { fromMicrodollars, toMicrodollars } from "@/lib/usage-view";
 import { getResend } from "./resend";
 import { createUnsubscribeToken } from "./unsubscribe";
 import WeeklyDigestEmail from "./weekly-digest-email";
@@ -15,76 +16,88 @@ interface WeeklyDigestResult {
   preview?: string[];
 }
 
-/**
- * Fetch the top 5 users by spend in the last 7 days.
- */
+const PAGE_SIZE = 1_000;
+const USAGE_ID_CHUNK_SIZE = 100;
+
 async function getWeeklyLeaderboard(db: ReturnType<typeof getServiceClient>) {
-  const sevenDaysAgo = new Date(
-    Date.now() - 7 * 24 * 60 * 60 * 1000,
-  ).toISOString();
+  const rankings: { userId: string; username: string; spendMicro: number }[] = [];
+  let totalSpendMicro = 0;
+  let lastUserId: string | undefined;
 
-  const { data, error } = await db.rpc("get_weekly_leaderboard", {
-    since_date: sevenDaysAgo,
-    limit_count: 5,
-  });
+  while (true) {
+    const query = db
+      .from("leaderboard_weekly")
+      .select("user_id, username, total_cost")
+      .order("user_id", { ascending: true })
+      .limit(PAGE_SIZE);
+    const { data, error } = await (lastUserId ? query.gt("user_id", lastUserId) : query);
+    if (error) throw new Error(`Unable to load weekly leaderboard: ${error.message}`);
+    if (data.length === 0) break;
 
-  // Fallback: query directly if RPC doesn't exist
-  if (error) {
-    const { data: fallback } = await db
-      .from("daily_usage")
-      .select("user_id, cost_usd")
-      .gte("usage_date", sevenDaysAgo.split("T")[0]);
-
-    if (!fallback || fallback.length === 0) return { entries: [], totalSpend: 0 };
-
-    // Aggregate by user
-    const byUser = new Map<string, number>();
-    let totalSpend = 0;
-    for (const row of fallback) {
-      const cost = Number(row.cost_usd) || 0;
-      totalSpend += cost;
-      byUser.set(row.user_id, (byUser.get(row.user_id) ?? 0) + cost);
+    for (const row of data) {
+      const spendMicro = toMicrodollars(row.total_cost);
+      totalSpendMicro += spendMicro;
+      rankings.push({
+        userId: row.user_id,
+        username: row.username ?? "anonymous",
+        spendMicro,
+      });
     }
-
-    // Sort and take top 5
-    const sorted = [...byUser.entries()]
-      .sort((a, b) => b[1] - a[1])
-      .slice(0, 5);
-
-    // Fetch usernames
-    const userIds = sorted.map(([id]) => id);
-    const { data: users } = await db
-      .from("users")
-      .select("id, username")
-      .in("id", userIds);
-
-    const usernameMap = new Map(
-      (users ?? []).map((u) => [u.id, u.username ?? "anonymous"]),
-    );
-
-    const entries = sorted.map(([id, spend], i) => ({
-      rank: i + 1,
-      username: usernameMap.get(id) ?? "anonymous",
-      spend: `$${spend.toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`,
-    }));
-
-    return { entries, totalSpend };
+    lastUserId = data.at(-1)!.user_id;
   }
 
-  // RPC succeeded
-  let totalSpend = 0;
-  const entries = (data ?? []).map(
-    (row: { username: string; total_spend: number }, i: number) => {
-      totalSpend += Number(row.total_spend) || 0;
-      return {
-        rank: i + 1,
-        username: row.username ?? "anonymous",
-        spend: `$${Number(row.total_spend).toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`,
-      };
-    },
-  );
+  const entries = rankings
+    .sort((a, b) => b.spendMicro - a.spendMicro || (a.userId < b.userId ? -1 : 1))
+    .slice(0, 5)
+    .map(({ username, spendMicro }, index) => ({
+      rank: index + 1,
+      username,
+      spend: `$${fromMicrodollars(spendMicro).toLocaleString("en-US", { maximumFractionDigits: 0 })}`,
+    }));
 
-  return { entries, totalSpend };
+  return { entries, totalSpend: fromMicrodollars(totalSpendMicro) };
+}
+
+async function loadCandidates(db: ReturnType<typeof getServiceClient>) {
+  const candidates: { id: string; username: string | null }[] = [];
+  let lastId: string | undefined;
+  while (true) {
+    const query = db
+      .from("users")
+      .select("id, username")
+      .eq("email_notifications", true)
+      .order("id", { ascending: true })
+      .limit(PAGE_SIZE);
+    const { data, error } = await (lastId ? query.gt("id", lastId) : query);
+    if (error) throw new Error(`Unable to load digest candidates: ${error.message}`);
+    if (data.length === 0) return candidates;
+
+    candidates.push(...data);
+    lastId = data.at(-1)!.id;
+  }
+}
+
+async function loadUsersWithUsage(db: ReturnType<typeof getServiceClient>, userIds: string[]) {
+  const usersWithUsage = new Set<string>();
+  for (let start = 0; start < userIds.length; start += USAGE_ID_CHUNK_SIZE) {
+    const chunk = userIds.slice(start, start + USAGE_ID_CHUNK_SIZE);
+    let lastId: string | undefined;
+    while (true) {
+      const query = db
+        .from("daily_usage")
+        .select("id, user_id")
+        .in("user_id", chunk)
+        .order("id", { ascending: true })
+        .limit(PAGE_SIZE);
+      const { data, error } = await (lastId ? query.gt("id", lastId) : query);
+      if (error) throw new Error(`Unable to load digest eligibility: ${error.message}`);
+      if (data.length === 0) break;
+
+      for (const row of data) usersWithUsage.add(row.user_id);
+      lastId = data.at(-1)!.id;
+    }
+  }
+  return usersWithUsage;
 }
 
 /**
@@ -103,25 +116,8 @@ export async function sendWeeklyDigest(
   const { entries: leaderboard, totalSpend } = await getWeeklyLeaderboard(db);
   const weeklySpend = `$${Math.round(totalSpend).toLocaleString("en-US")}`;
 
-  // Find unactivated users: have account, email_notifications=true, no daily_usage rows
-  const { data: candidates, error: queryError } = await db
-    .from("users")
-    .select("id, username")
-    .eq("email_notifications", true);
-
-  if (queryError) throw new Error(`Query failed: ${queryError.message}`);
-  if (!candidates || candidates.length === 0) {
-    return { dryRun, sent: 0, skipped: 0, eligible: 0, weeklySpend, leaderboard };
-  }
-
-  // Filter out users who have any daily_usage rows
-  const userIds = candidates.map((u) => u.id);
-  const { data: usageRows } = await db
-    .from("daily_usage")
-    .select("user_id")
-    .in("user_id", userIds);
-
-  const usersWithUsage = new Set((usageRows ?? []).map((r) => r.user_id));
+  const candidates = await loadCandidates(db);
+  const usersWithUsage = await loadUsersWithUsage(db, candidates.map((user) => user.id));
   const eligibleUsers = candidates.filter((u) => !usersWithUsage.has(u.id));
 
   if (eligibleUsers.length === 0) {
