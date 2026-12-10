@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { fromMicrodollars, toMicrodollars } from "@/lib/usage-view";
 import { prettifyModel } from "@/lib/utils/post-share";
 import { formatDateKey } from "@/lib/utils/dates";
 
@@ -40,6 +41,27 @@ function resolvePrimaryModel(
   return topModel ? prettifyModel(topModel) : "—";
 }
 
+const PAGE_SIZE = 1_000;
+
+async function loadLifetimeCost(supabase: SupabaseClient, userId: string): Promise<number> {
+  let totalMicro = 0;
+  let lastDate: string | undefined;
+  while (true) {
+    const query = supabase
+      .from("daily_usage")
+      .select("date, cost_usd")
+      .eq("user_id", userId)
+      .order("date", { ascending: true })
+      .limit(PAGE_SIZE);
+    const { data, error } = await (lastDate ? query.gt("date", lastDate) : query);
+    if (error) throw new Error(`Unable to load lifetime cost_usd: ${error.message}`);
+    if (data.length === 0) return fromMicrodollars(totalMicro);
+
+    for (const row of data) totalMicro += toMicrodollars(row.cost_usd);
+    lastDate = data.at(-1)!.date;
+  }
+}
+
 export async function getGithubCardData(
   supabase: SupabaseClient,
   profile: ProfileRow
@@ -57,7 +79,7 @@ export async function getGithubCardData(
   const [
     { data: streakData },
     { data: recentRows },
-    { data: allCostRows },
+    total_cost,
     { data: levelRow },
     { data: leaderboardEntry },
   ] = await Promise.all([
@@ -68,10 +90,7 @@ export async function getGithubCardData(
       .eq("user_id", profile.id)
       .gte("date", formatDateKey(heatmapStart))
       .order("date", { ascending: true }),
-    supabase
-      .from("daily_usage")
-      .select("cost_usd")
-      .eq("user_id", profile.id),
+    loadLifetimeCost(supabase, profile.id),
     supabase
       .from("user_levels")
       .select("level")
@@ -83,12 +102,6 @@ export async function getGithubCardData(
       .eq("user_id", profile.id)
       .maybeSingle(),
   ]);
-
-  // Total lifetime cost
-  const total_cost = (allCostRows ?? []).reduce(
-    (sum, row) => sum + Number(row.cost_usd),
-    0
-  );
 
   // Contribution data for heatmap (84 days)
   const contribution_data = (recentRows ?? []).map((row) => ({
