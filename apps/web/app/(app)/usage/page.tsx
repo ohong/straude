@@ -2,25 +2,8 @@ import { redirect } from "next/navigation";
 import { getAuthIdentity } from "@/lib/supabase/auth";
 import { getServiceClient } from "@/lib/supabase/service";
 import { loadUsageView } from "@/lib/data/usage-view";
-import {
-  USAGE_WINDOW_DAYS,
-  type UsageMetric,
-  type UsageWindowDays,
-} from "@/lib/usage-view";
+import { parseUsageMetric, parseUsageWindowDays } from "@/lib/usage-view";
 import { UsageView } from "@/components/app/usage/UsageView";
-
-function parseWindowDays(value: string | string[] | undefined): UsageWindowDays {
-  const raw = Array.isArray(value) ? value[0] : value;
-  const days = Number(raw);
-  return (USAGE_WINDOW_DAYS as readonly number[]).includes(days)
-    ? (days as UsageWindowDays)
-    : 30;
-}
-
-function parseMetric(value: string | string[] | undefined): UsageMetric {
-  const raw = Array.isArray(value) ? value[0] : value;
-  return raw === "tokens" ? "tokens" : "cost";
-}
 
 export default async function UsageRoutePage({
   searchParams,
@@ -49,8 +32,8 @@ export default async function UsageRoutePage({
   return (
     <UsageView
       data={usage}
-      initialWindowDays={parseWindowDays(range)}
-      initialMetric={parseMetric(metric)}
+      initialWindowDays={parseUsageWindowDays(range)}
+      initialMetric={parseUsageMetric(metric)}
     />
   );
 }

@@ -289,22 +289,28 @@ export function UsageChart({
         </UsageChartPlot>
       </div>
 
-      <div
-        aria-hidden
-        className="flex justify-between pl-16 text-[10px] text-muted uppercase"
-      >
-        <span>{periods[0] === undefined ? "" : formatUsageDay(periods[0])}</span>
-        <span>
-          {periods[Math.floor(periods.length / 2)] === undefined
-            ? ""
-            : formatUsageDay(periods[Math.floor(periods.length / 2)] ?? "")}
-        </span>
-        <span>
-          {periods[periods.length - 1] === undefined
-            ? ""
-            : formatUsageDay(periods[periods.length - 1] ?? "")}
-        </span>
-      </div>
+      {singleDay ? (
+        <div aria-hidden className="pl-16 text-center text-[10px] text-muted uppercase">
+          {formatUsageDay(periods[0]!)}
+        </div>
+      ) : (
+        <div
+          aria-hidden
+          className="flex justify-between pl-16 text-[10px] text-muted uppercase"
+        >
+          <span>{periods[0] === undefined ? "" : formatUsageDay(periods[0])}</span>
+          <span>
+            {periods[Math.floor(periods.length / 2)] === undefined
+              ? ""
+              : formatUsageDay(periods[Math.floor(periods.length / 2)] ?? "")}
+          </span>
+          <span>
+            {periods[periods.length - 1] === undefined
+              ? ""
+              : formatUsageDay(periods[periods.length - 1] ?? "")}
+          </span>
+        </div>
+      )}
     </div>
   );
 }

@@ -3,6 +3,19 @@ export const USAGE_WINDOW_DAYS = [7, 30, 90] as const;
 export type UsageWindowDays = (typeof USAGE_WINDOW_DAYS)[number];
 export type UsageMetric = "cost" | "tokens";
 
+export function parseUsageWindowDays(value: string | string[] | null | undefined): UsageWindowDays {
+  const raw = Array.isArray(value) ? value[0] : value;
+  const days = Number(raw);
+  return (USAGE_WINDOW_DAYS as readonly number[]).includes(days)
+    ? (days as UsageWindowDays)
+    : 30;
+}
+
+export function parseUsageMetric(value: string | string[] | null | undefined): UsageMetric {
+  const raw = Array.isArray(value) ? value[0] : value;
+  return raw === "tokens" ? "tokens" : "cost";
+}
+
 /** Rows synced before per-tool tracking; their tool is unknown. */
 export const LEGACY_TOOL = "legacy-unpartitioned";
 
@@ -46,6 +59,7 @@ export interface AgentDailyRecord {
 const TOKEN_KEYS = ["input", "cacheRead", "cacheWrite", "output", "reasoning", "other"] as const;
 const COST_EPSILON = 1e-9;
 const DAY_MS = 86_400_000;
+const compareText = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
 const emptyTokens = (): UsageTokens => ({
   input: 0, cacheRead: 0, cacheWrite: 0, output: 0, reasoning: 0, other: 0,
@@ -123,6 +137,7 @@ export function buildUsageViewRows(records: readonly AgentDailyRecord[]): UsageV
       }
       const cost = Math.min(count(entry.cost_usd), remainingCost);
       remainingCost -= cost;
+      if (cost <= COST_EPSILON && totalTokens(tokens) === 0) continue;
       const target = cell(record.date, record.agent, model);
       target.cost += cost;
       addTokens(target.tokens, tokens);
@@ -136,7 +151,7 @@ export function buildUsageViewRows(records: readonly AgentDailyRecord[]): UsageV
   }
 
   return [...cells.values()].sort((a, b) =>
-    a.date.localeCompare(b.date) || a.tool.localeCompare(b.tool) || a.model.localeCompare(b.model));
+    compareText(a.date, b.date) || compareText(a.tool, b.tool) || compareText(a.model, b.model));
 }
 
 interface UsageToolTotals {
@@ -253,14 +268,14 @@ export function summarizeUsage(
         tokenShare: share(totals.totalTokens, allTokens),
         activeDays: totals.dates.size,
       }))
-      .sort((a, b) => byMetric(a, b) || a.tool.localeCompare(b.tool)),
+      .sort((a, b) => byMetric(a, b) || compareText(a.tool, b.tool)),
     models: [...models.values()]
       .map((totals) => ({
         ...totals,
         costShare: share(totals.cost, cost),
         tokenShare: share(totals.totalTokens, allTokens),
       }))
-      .sort((a, b) => byMetric(a, b) || a.model.localeCompare(b.model) || a.tool.localeCompare(b.tool)),
+      .sort((a, b) => byMetric(a, b) || compareText(a.model, b.model) || compareText(a.tool, b.tool)),
     days: [...days.values()],
   };
 }
@@ -270,7 +285,7 @@ export function rankTools(rows: readonly UsageViewRow[]): string[] {
   const costs = new Map<string, number>();
   for (const row of rows) costs.set(row.tool, (costs.get(row.tool) ?? 0) + row.cost);
   return [...costs]
-    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .sort((a, b) => b[1] - a[1] || compareText(a[0], b[0]))
     .map(([tool]) => tool);
 }
 

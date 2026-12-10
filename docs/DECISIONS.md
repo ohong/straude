@@ -10,7 +10,6 @@
 
 **Why:** Removing dead code, legacy APIs (such as unlocked `saveConfig`/`savePendingBatches`), and test-only exports shrinks the surface area that coding agents can copy incorrectly, while deterministic checks catch regressions cheaply without heavy formal tooling or brittle mocked unit tests.
 
-
 ## Build the personal Usage page from per-tool daily rows (2026-11-25)
 
 **Decision:** `/usage` reads `usage_agent_daily` for the signed-in member only, through the service client after the session is verified, because that table is closed to browser roles. The server loads the last 90 days once and sends date x tool x model cells summed across devices. The 7, 30 and 90-day windows, the cost/tokens metric and the tool filter are computed in the browser from that one payload, so switching them needs no request. The window ends on today in the member's profile timezone, or on their latest stored date if a device is ahead of it.

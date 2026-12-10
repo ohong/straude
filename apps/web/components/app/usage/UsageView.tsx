@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { useMemo, useState } from "react";
 import { cn } from "@/lib/utils/cn";
 import {
@@ -10,6 +11,8 @@ import {
 } from "@/lib/utils/format";
 import {
   USAGE_WINDOW_DAYS,
+  parseUsageMetric,
+  parseUsageWindowDays,
   rankTools,
   summarizeUsage,
   windowStart,
@@ -95,8 +98,9 @@ export function UsageView({
   initialWindowDays: UsageWindowDays;
   initialMetric: UsageMetric;
 }) {
-  const [windowDays, setWindowDays] = useState<UsageWindowDays>(initialWindowDays);
-  const [metric, setMetric] = useState<UsageMetric>(initialMetric);
+  const searchParams = useSearchParams();
+  const windowDays = searchParams ? parseUsageWindowDays(searchParams.get("range")) : initialWindowDays;
+  const metric = searchParams ? parseUsageMetric(searchParams.get("metric")) : initialMetric;
   const [tool, setTool] = useState<string | null>(null);
   const [breakdown, setBreakdown] = useState<"model" | "day">("model");
 
@@ -104,13 +108,11 @@ export function UsageView({
   const colors = useMemo(() => toolColors(rankedTools), [rankedTools]);
 
   const selectWindow = (days: UsageWindowDays) => {
-    setWindowDays(days);
     const url = new URL(window.location.href);
     url.searchParams.set("range", String(days));
     window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`);
   };
   const selectMetric = (next: UsageMetric) => {
-    setMetric(next);
     const url = new URL(window.location.href);
     url.searchParams.set("metric", next);
     window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`);
@@ -291,6 +293,7 @@ export function UsageView({
                       metric === "cost" ? "Cost by tool" : "Tokens by tool"
                     }
                     segments={summary.tools.map((entry) => ({
+                      key: entry.tool,
                       label: toolLabel(entry.tool),
                       value:
                         metric === "cost" ? entry.cost : entry.totalTokens,
@@ -445,6 +448,9 @@ function ModelBreakdownTable({
                     <span className="truncate">
                       {model.model === "" ? "Unattributed" : model.model}
                     </span>
+                    {model.tool !== null && (
+                      <span className="shrink-0 text-xs text-muted">{toolLabel(model.tool)}</span>
+                    )}
                   </span>
                   {hasBar ? (
                     <div aria-hidden className="mt-1.5 h-0.5 max-w-48">

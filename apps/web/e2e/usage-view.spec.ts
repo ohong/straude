@@ -63,8 +63,12 @@ test("usage view aggregates spend and tokens by tool, model and day", { tag: "@c
   const username = `usage_${userId.slice(0, 8)}`;
   let context: Awaited<ReturnType<typeof browser.newContext>> | null = null;
 
+  const createdUserIds: string[] = [];
+  let testFailed = false;
+
   try {
     expect((await admin.auth.admin.createUser({ id: userId, email, password, email_confirm: true })).error).toBeNull();
+    createdUserIds.push(userId);
     expect((await admin.from("users").upsert({
       id: userId, username, display_name: "Usage Test", is_public: false,
       onboarding_completed: true, timezone: "UTC",
@@ -73,6 +77,7 @@ test("usage view aggregates spend and tokens by tool, model and day", { tag: "@c
     expect((await admin.auth.admin.createUser({
       id: otherUserId, email: `usage-${otherUserId}@example.test`, password, email_confirm: true,
     })).error).toBeNull();
+    createdUserIds.push(otherUserId);
     expect((await admin.from("users").upsert({
       id: otherUserId, username: `usage_${otherUserId.slice(0, 8)}`, display_name: "Other Usage Test",
       is_public: false, onboarding_completed: true, timezone: "UTC",
@@ -199,6 +204,32 @@ test("usage view aggregates spend and tokens by tool, model and day", { tag: "@c
     await expect(page).toHaveURL(/range=30&metric=cost&ref=bookmark#top$/);
     await expect(hero).toHaveText("$49.75");
 
+    const cost = page.getByRole("button", { name: "Cost", exact: true });
+    const tokensButton = page.getByRole("button", { name: "Tokens", exact: true });
+    await tokensButton.click();
+    await expect(page).toHaveURL(/range=30&metric=tokens&ref=bookmark#top$/);
+    const usageLink = page.getByRole("link", { name: "Usage", exact: true });
+    await usageLink.click();
+    await expect(page).toHaveURL("/usage");
+    await expect(page.getByRole("button", { name: "30 days", exact: true })).toHaveAttribute("aria-pressed", "true");
+    await expect(cost).toHaveAttribute("aria-pressed", "true");
+    await expect(hero).toHaveText("$49.75");
+
+    await page.goBack();
+    await expect(page).toHaveURL(/range=30&metric=tokens&ref=bookmark#top$/);
+    await expect(tokensButton).toHaveAttribute("aria-pressed", "true");
+    await expect(hero).toHaveText("35.0k");
+    await page.goForward();
+    await expect(page).toHaveURL("/usage");
+    await expect(cost).toHaveAttribute("aria-pressed", "true");
+    await expect(hero).toHaveText("$49.75");
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(usageLink).toBeHidden();
+    await page.getByRole("button", { name: "Profile menu" }).click();
+    await expect(usageLink).toBeVisible();
+    await expect(usageLink).toHaveAttribute("href", "/usage");
+
     const anonContext = await browser.newContext({ baseURL });
     try {
       const anonPage = await anonContext.newPage();
@@ -207,13 +238,23 @@ test("usage view aggregates spend and tokens by tool, model and day", { tag: "@c
     } finally {
       await anonContext.close();
     }
+  } catch (error) {
+    testFailed = true;
+    throw error;
   } finally {
     const cleanup = await Promise.allSettled([
       context?.close(),
-      ...[userId, otherUserId].map(async (id) => {
+      ...createdUserIds.map(async (id) => {
         expect((await admin.auth.admin.deleteUser(id)).error).toBeNull();
       }),
     ]);
-    expect(cleanup.every((result) => result.status === "fulfilled"), JSON.stringify(cleanup)).toBe(true);
+    const failures = cleanup.flatMap((result) =>
+      result.status === "rejected" ? [result.reason] : [],
+    );
+    if (failures.length > 0) {
+      const error = new AggregateError(failures, "Usage view E2E cleanup failed");
+      if (testFailed) console.error(error);
+      else throw error;
+    }
   }
 });

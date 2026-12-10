@@ -50,18 +50,21 @@ export function toolColors(rankedTools: readonly string[]): Map<string, string> 
   return colors;
 }
 
+const HALF_CENT_MICRODOLLARS = 5_000;
+const toMicrodollars = (usd: number) => Math.round(usd * 1_000_000);
+
 export function modelTableRows(summary: UsageSummary, metric: UsageMetric) {
   const rows: (Omit<UsageSummary["models"][number], "tool"> & { tool: string | null })[] = [];
   let remainder = 0;
   for (const model of summary.models) {
-    if (model.model === "" && model.totalTokens === 0 && model.cost < 0.005) {
+    if (model.model === "" && model.totalTokens === 0 && toMicrodollars(model.cost) < HALF_CENT_MICRODOLLARS) {
       remainder += model.cost;
     } else {
       rows.push(model);
     }
   }
 
-  if (remainder >= 0.005) {
+  if (toMicrodollars(remainder) >= HALF_CENT_MICRODOLLARS) {
     rows.push({
       tool: null,
       model: "",

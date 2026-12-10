@@ -369,6 +369,14 @@ export function TopHeader({
                   Recap
                 </Link>
                 <Link
+                  href="/usage"
+                  className="flex items-center gap-3 px-4 py-2.5 text-sm hover:bg-subtle"
+                  onClick={() => setProfileOpen(false)}
+                >
+                  <BarChart3 size={16} aria-hidden="true" />
+                  Usage
+                </Link>
+                <Link
                   href="/workspaces"
                   className="flex items-center gap-3 px-4 py-2.5 text-sm hover:bg-subtle"
                   onClick={() => setProfileOpen(false)}

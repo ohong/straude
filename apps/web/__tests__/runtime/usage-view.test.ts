@@ -54,6 +54,12 @@ describe("usage-view date helpers", () => {
 });
 
 describe("buildUsageViewRows", () => {
+  it("omits named model cells with no cost or tokens", () => {
+    expect(buildUsageViewRows([
+      makeRecord({ model_breakdown: [{ model: "opus" }] }),
+    ])).toEqual([]);
+  });
+
   it("sums multiple devices for the same date, tool, and model", () => {
     const rows = buildUsageViewRows([
       makeRecord({
@@ -281,6 +287,35 @@ describe("summarizeUsage and rankTools", () => {
     expect(visible.reduce((sum, row) => sum + Number(formatCurrency(row.cost)), 0)).toBe(2);
   });
 
+  it.each([
+    {
+      records: [makeRecord({ cost_usd: 0.015, model_breakdown: [{ model: "opus", cost_usd: 0.010 }] })],
+      tool: "claude",
+    },
+    {
+      records: [makeRecord({ cost_usd: 0.0025 }), makeRecord({ agent: "codex", cost_usd: 0.0025 })],
+      tool: null,
+    },
+  ])("keeps unattributed cost at the half-cent boundary (tool $tool)", ({ records, tool }) => {
+    const summary = summarizeUsage(buildUsageViewRows(records), {
+      start: "2026-11-20", end: "2026-11-20", metric: "cost",
+    });
+    const remainder = modelTableRows(summary, "cost").find((row) => row.model === "");
+    expect(remainder).toMatchObject({ tool });
+    expect(remainder?.cost).toBeCloseTo(0.005, 9);
+  });
+
+  it("sorts tied tools and models by code unit", () => {
+    const rows = buildUsageViewRows(["Ångström", "Zeta"].map((name) =>
+      makeRecord({ agent: name, cost_usd: 1, model_breakdown: [{ model: name, cost_usd: 1 }] }),
+    ));
+    const summary = summarizeUsage(rows, { start: "2026-11-20", end: "2026-11-20", metric: "cost" });
+    expect(rows.map((row) => row.model)).toEqual(["Zeta", "Ångström"]);
+    expect(rankTools(rows)).toEqual(["Zeta", "Ångström"]);
+    expect(summary.tools.map((row) => row.tool)).toEqual(["Zeta", "Ångström"]);
+    expect(summary.models.map((row) => row.model)).toEqual(["Zeta", "Ångström"]);
+  });
+
   it("treats inherited property names as custom tools", () => {
     const tools = ["toString", "constructor", "__proto__", "valueOf"];
     const rows = buildUsageViewRows(tools.map((agent) => makeRecord({ agent, cost_usd: 1, input_tokens: 2 })));
@@ -331,27 +366,23 @@ describe("summarizeUsage and rankTools", () => {
 });
 
 describe("loadUsageView", () => {
-  it("paginates past 500 rows and advances end when a device is ahead of the profile timezone", async () => {
+  it.each([false, true])("paginates across a backfill (same date: %s)", async (sameDate) => {
     vi.useFakeTimers();
     try {
       vi.setSystemTime(new Date("2026-11-25T12:00:00Z"));
-      const firstPage = Array.from({ length: 500 }, (_, i) =>
-        makeRecord({
-          date: "2026-11-25",
-          agent: "claude",
-          cost_usd: 0.01,
-          model_breakdown: [{ model: `m-${i}`, cost_usd: 0.01 }],
-        }),
+      const boundaryDate = "2026-11-25";
+      const earlierDate = "2026-11-24";
+      const makeDeviceRow = (date: string, device_id: string) => ({
+        ...makeRecord({ date, cost_usd: 1, model_breakdown: [{ model: device_id, cost_usd: 1 }] }),
+        device_id,
+      });
+      const initial = Array.from({ length: 501 }, (_, i) =>
+        makeDeviceRow(i < 499 ? earlierDate : boundaryDate, String(i).padStart(3, "0")),
       );
-      const secondPage = [
-        makeRecord({
-          date: "2026-11-26",
-          agent: "codex",
-          cost_usd: 2,
-          model_breakdown: [{ model: "gpt-6.2-sol", cost_usd: 2 }],
-        }),
-      ];
-
+      initial[500]!.date = "2026-11-26";
+      const backfill = makeDeviceRow(sameDate ? boundaryDate : earlierDate, "backfill");
+      let rows = initial;
+      let cursorDate = "";
       const queries: unknown[][] = [];
       const chain = {
         select: () => chain,
@@ -359,14 +390,21 @@ describe("loadUsageView", () => {
           queries.push(["eq", ...args]);
           return chain;
         },
-        gte: (...args: unknown[]) => {
-          queries.push(["gte", ...args]);
+        gte: (column: string, date: string) => {
+          queries.push(["gte", column, date]);
+          cursorDate = date;
           return chain;
         },
         order: () => chain,
         range: async (from: number, to: number) => {
           queries.push(["range", from, to]);
-          return { data: from === 0 ? firstPage : secondPage, error: null };
+          const data = rows.filter((row) => row.date >= cursorDate).slice(from, to + 1);
+          rows = [...initial.slice(0, 499), backfill, ...initial.slice(499)].sort((a, b) => {
+            const left = a.date + a.device_id;
+            const right = b.date + b.device_id;
+            return left < right ? -1 : left > right ? 1 : 0;
+          });
+          return { data, error: null };
         },
       };
       const db = {
@@ -377,14 +415,17 @@ describe("loadUsageView", () => {
       } as unknown as SupabaseClient;
 
       const result = await loadUsageView(db, "user-1", "UTC");
-      expect(queries).toEqual([0, 500].flatMap((offset) => [
+      expect(queries).toEqual(["2026-08-28", boundaryDate].flatMap((date) => [
         ["from", "usage_agent_daily"],
         ["eq", "user_id", "user-1"],
-        ["gte", "date", "2026-08-28"],
-        ["range", offset, offset + 499],
+        ["gte", "date", date],
+        ["range", 0, 499],
       ]));
       expect(result.end).toBe("2026-11-26");
-      expect(result.rows).toHaveLength(501);
+      const expected = sameDate ? [...initial, backfill] : initial;
+      expect(result.rows.map(({ model, cost }) => [model, cost]).sort()).toEqual(
+        expected.map(({ device_id }) => [device_id, 1]).sort(),
+      );
     } finally {
       vi.useRealTimers();
     }

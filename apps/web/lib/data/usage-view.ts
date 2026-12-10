@@ -8,6 +8,8 @@ import {
   type UsageViewData,
 } from "@/lib/usage-view";
 
+type AgentDailyRow = AgentDailyRecord & { device_id: string };
+
 /** Call only with a verified, authenticated user's ID; agent rows are service-only. */
 export async function loadUsageView(
   db: SupabaseClient,
@@ -18,18 +20,33 @@ export async function loadUsageView(
   const start = windowStart(today, USAGE_VIEW_MAX_DAYS);
 
   // Multiple devices and tools can exceed PostgREST's default row limit.
-  const records: AgentDailyRecord[] = [];
+  const byKey = new Map<string, AgentDailyRecord>();
+  let cursorDate = start;
+  let cursorOffset = 0;
   const pageSize = 500;
-  for (let offset = 0; ; offset += pageSize) {
+  for (;;) {
     const page = await db.from("usage_agent_daily")
-      .select("date,agent,input_tokens,output_tokens,reasoning_output_tokens,cache_creation_tokens,cache_read_tokens,cost_usd,model_breakdown")
-      .eq("user_id", userId).gte("date", start)
+      .select("date,device_id,agent,input_tokens,output_tokens,reasoning_output_tokens,cache_creation_tokens,cache_read_tokens,cost_usd,model_breakdown")
+      .eq("user_id", userId).gte("date", cursorDate)
       .order("date").order("device_id").order("agent")
-      .range(offset, offset + pageSize - 1);
+      .range(cursorOffset, cursorOffset + pageSize - 1);
     if (page.error) throw new Error(`Unable to load usage view (${page.error.message})`);
-    records.push(...((page.data ?? []) as AgentDailyRecord[]));
-    if ((page.data?.length ?? 0) < pageSize) break;
+    const rows = (page.data ?? []) as AgentDailyRow[];
+    for (const row of rows) {
+      byKey.set(`${row.date}\u0000${row.device_id}\u0000${row.agent}`, row);
+    }
+    if (rows.length < pageSize) break;
+
+    const lastDate = rows[rows.length - 1]!.date;
+    if (lastDate > cursorDate) {
+      cursorDate = lastDate;
+      cursorOffset = 0;
+    } else {
+      cursorOffset += pageSize;
+    }
   }
+
+  const records = [...byKey.values()];
 
   // A device ahead of the profile timezone can already hold tomorrow's date.
   const latest = records.reduce((max, record) => (record.date > max ? record.date : max), today);
