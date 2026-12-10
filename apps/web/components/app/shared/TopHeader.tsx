@@ -32,6 +32,7 @@ interface TopHeaderProps {
 const navLinks = [
   { href: "/feed", label: "Feed" },
   { href: "/leaderboard", label: "Leaderboard" },
+  { href: "/usage", label: "Usage" },
   { href: "/search", label: "Search" },
   { href: "/workspaces", label: "Workspaces" },
 ] as const;
@@ -366,6 +367,14 @@ export function TopHeader({
                 >
                   <BarChart3 size={16} aria-hidden="true" />
                   Recap
+                </Link>
+                <Link
+                  href="/usage"
+                  className="flex items-center gap-3 px-4 py-2.5 text-sm hover:bg-subtle"
+                  onClick={() => setProfileOpen(false)}
+                >
+                  <BarChart3 size={16} aria-hidden="true" />
+                  Usage
                 </Link>
                 <Link
                   href="/workspaces"
