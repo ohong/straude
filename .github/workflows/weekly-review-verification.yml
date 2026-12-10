@@ -1,0 +1,81 @@
+name: Verify personal weekly review
+on:
+  push:
+    branches: ['oh-weekly-review-verification*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: weekly-review-verification
+  cancel-in-progress: true
+
+jobs:
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.3
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - uses: supabase/setup-cli@v3
+        with:
+          version: 2.75.0
+      - name: Prepare disposable Supabase and Chromium
+        run: |
+          supabase start --exclude studio,postgres-meta,logflare,vector,edge-runtime > /dev/null &
+          db_pid=$!
+          bun install --frozen-lockfile
+          (cd apps/web && bunx playwright install --with-deps chromium)
+          wait "$db_pid"
+          bun run local:env
+      - name: Build the feature commit
+        run: |
+          git log -1 --format='Feature %H %s' HEAD^
+          bun run build --filter=@straude/web
+      - name: Verify the weekly review and Usage
+        working-directory: apps/web
+        env:
+          NODE_OPTIONS: --no-experimental-require-module
+          PLAYWRIGHT_JSON_OUTPUT_FILE: test-results/weekly-review.evidence.json
+        run: bun run test:e2e e2e/weekly-review.spec.ts e2e/usage-view.spec.ts --project=chromium --no-deps --workers=1 --reporter=list,json
+      - name: Preserve review screenshots and results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: weekly-review-after
+          path: |
+            apps/web/test-results/**/*.png
+            apps/web/test-results/weekly-review.evidence.json
+          if-no-files-found: warn
+      - name: Capture the baseline with the same browser journey
+        env:
+          NODE_OPTIONS: --no-experimental-require-module
+        run: |
+          spec=apps/web/e2e/weekly-review.spec.ts
+          cp "$spec" "$RUNNER_TEMP/weekly-review.spec.ts"
+          git restore --source=f7e9f73fc6d092decad47c8f0c2501762af21a69 --worktree -- apps/web
+          cp "$RUNNER_TEMP/weekly-review.spec.ts" "$spec"
+          bun run build --filter=@straude/web
+          cd apps/web
+          export PLAYWRIGHT_JSON_OUTPUT_FILE=test-results/baseline.evidence.json
+          if bun run test:e2e e2e/weekly-review.spec.ts --grep 'opens the personal weekly review from Usage' --project=chromium --no-deps --workers=1 --reporter=list,json; then
+            echo "::error::The baseline unexpectedly already supports the Usage to review journey."
+            exit 1
+          fi
+          jq -e '[.. | objects | .error? | .message? // empty] | any(contains("Weekly review") and (contains("getByRole") or contains("element(s) not found")))' "$PLAYWRIGHT_JSON_OUTPUT_FILE"
+      - name: Preserve baseline screenshot and results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: weekly-review-before
+          path: |
+            apps/web/test-results/**/usage-before-weekly-review.png
+            apps/web/test-results/baseline.evidence.json
+          if-no-files-found: ignore
