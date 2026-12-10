@@ -13,7 +13,7 @@ import {
 import { randomUUID } from "node:crypto";
 import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
-import { exactBackgroundCommand } from "./background-command.js";
+import { durableBackgroundInvocation, exactBackgroundCommand } from "./background-command.js";
 
 export const CLAUDE_SETTINGS_PATH = join(homedir(), ".claude", "settings.json");
 
@@ -25,6 +25,14 @@ function groupHooks(group: unknown): unknown[] {
   return isObject(group) && Array.isArray(group.hooks) ? group.hooks : [];
 }
 
+function powerShellBackgroundCommand(): string {
+  const durable = durableBackgroundInvocation();
+  if (!durable) return exactBackgroundCommand();
+  return "& " + [durable.executable, ...durable.args, "push", "--non-interactive"]
+    .map((value) => "'" + value.replaceAll("'", "''") + "'")
+    .join(" ");
+}
+
 function isOwnedHook(hook: unknown): hook is Record<string, unknown> {
   if (!isObject(hook) || hook.type !== "command" || typeof hook.command !== "string") return false;
   const { command } = hook;
@@ -33,13 +41,17 @@ function isOwnedHook(hook: unknown): hook is Record<string, unknown> {
     return true;
   }
 
-  // Accept shellQuote's single-quote escapes and simple quoted or bare paths.
-  const pathToken = String.raw`('(?:[^'\r\n]|'\\'')*'|"[^"$\`\r\n]+"|[^\s'"$&;|<>()\`]+)`;
-  const match = command.match(new RegExp(`^${pathToken}(?: ${pathToken})? (?:push --non-interactive|'push' '--non-interactive')$`));
+  const powerShell = command.startsWith("& ");
+  if (powerShell && command === powerShellBackgroundCommand()) return true;
+  const pathToken = powerShell
+    ? String.raw`('(?:[^'\r\n]|'')*')`
+    : String.raw`('(?:[^'\r\n]|'\\'')*'|"[^"$\`\r\n]+"|[^\s'"$&;|<>()\`]+)`;
+  const prefix = powerShell ? "& " : "";
+  const match = command.match(new RegExp(`^${prefix}${pathToken}(?: ${pathToken})? (?:push --non-interactive|'push' '--non-interactive')$`));
   if (!match) return false;
   const paths = match.slice(1).filter((token): token is string => token !== undefined)
     .map((token) => (token.startsWith("'") || token.startsWith('"')
-      ? token.slice(1, -1).replaceAll("'\\''", "'")
+      ? token.slice(1, -1).replaceAll(powerShell ? "''" : "'\\''", "'")
       : token).replaceAll("\\", "/"));
   const [executable, script] = paths;
   if (!executable) return false;
@@ -123,33 +135,49 @@ function writeSettings(content: string | Buffer, mode: number): void {
   }
 }
 
+function writeSettingsWithRollback(writtenContent: string, raw: Buffer, mode: number): () => void {
+  const writtenBytes = Buffer.from(writtenContent);
+  writeSettings(writtenBytes, 0o600);
+  return () => {
+    try {
+      if (readFileSync(CLAUDE_SETTINGS_PATH).equals(writtenBytes)) writeSettings(raw, mode);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    }
+  };
+}
+
 export function installClaudeCodeHook(): () => void {
   const { raw, mode, settings, hooks, sessionEnd } = readSettings();
   const canonical = { type: "command", command: exactBackgroundCommand(), timeout: 300, async: true };
-  let found = false;
+  const seenMatchers = new Set<string>();
   let changed = false;
   const groups = sessionEnd.flatMap((group): unknown[] => {
     const entries = groupHooks(group);
     if (!isObject(group) || !entries.some(isOwnedHook)) return [group];
+    const matcher = typeof group.matcher === "string" ? group.matcher : "";
     const retained = entries.flatMap((entry): unknown[] => {
       if (!isOwnedHook(entry)) return [entry];
-      if (found) {
+      if (seenMatchers.has(matcher)) {
         changed = true;
         return [];
       }
-      found = true;
-      if (entry.command === canonical.command && entry.timeout === 300 && entry.async === true) {
+      seenMatchers.add(matcher);
+      const command = entry.shell === "powershell" || entry.shell === "pwsh"
+        ? powerShellBackgroundCommand()
+        : canonical.command;
+      if (entry.command === command && entry.timeout === 300 && entry.async === true) {
         return [entry];
       }
       changed = true;
-      return [{ ...entry, ...canonical }];
+      return [{ ...entry, ...canonical, command }];
     });
     return retained.length ? [{ ...group, hooks: retained }] : [];
   });
-  if (found && !changed) return () => {};
-  if (!found) groups.push({ hooks: [canonical] });
-  writeSettings(JSON.stringify({ ...settings, hooks: { ...hooks, SessionEnd: groups } }, null, 2) + "\n", 0o600);
-  return () => writeSettings(raw, mode);
+  if (seenMatchers.size && !changed) return () => {};
+  if (!seenMatchers.size) groups.push({ hooks: [canonical] });
+  const writtenContent = JSON.stringify({ ...settings, hooks: { ...hooks, SessionEnd: groups } }, null, 2) + "\n";
+  return writeSettingsWithRollback(writtenContent, raw, mode);
 }
 
 export function uninstallClaudeCodeHook(): () => void {
@@ -164,8 +192,8 @@ export function uninstallClaudeCodeHook(): () => void {
   });
   if (groups.length) hooks.SessionEnd = groups;
   else delete hooks.SessionEnd;
-  writeSettings(JSON.stringify(settings, null, 2) + "\n", 0o600);
-  return () => writeSettings(raw, mode);
+  const writtenContent = JSON.stringify(settings, null, 2) + "\n";
+  return writeSettingsWithRollback(writtenContent, raw, mode);
 }
 
 export function isClaudeCodeHookInstalled(): boolean {

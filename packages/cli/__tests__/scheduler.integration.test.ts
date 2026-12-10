@@ -38,7 +38,7 @@ case "$1" in
     esac
     if [ -f "$FAKE_CRONTAB" ]; then cat "$FAKE_CRONTAB"; exit 0; fi
     if [ "$FAKE_BUSYBOX" = 1 ]; then
-      echo "crontab: can't open '/var/spool/cron/crontabs/test': No such file or directory" >&2
+      echo "crontab: can't open 'test': No such file or directory" >&2
     else
       echo "no crontab for test" >&2
     fi
@@ -54,7 +54,12 @@ case "$1" in
       echo "rollback refused" >&2
       exit 1
     fi
-    mv "$FAKE_CRONTAB.input" "$FAKE_CRONTAB" ;;
+    mv "$FAKE_CRONTAB.input" "$FAKE_CRONTAB"
+    if [ "$FAKE_REMOVE_FAILURE" = 1 ] && ! grep -q '# straude-auto-push' "$FAKE_CRONTAB"; then
+      rm "$FAKE_CRONTAB"
+      echo "removal failed after write" >&2
+      exit 1
+    fi ;;
 esac
 `;
 
@@ -104,6 +109,7 @@ describe.skipIf(process.platform === "win32")("scheduler transactions with POSIX
     vi.stubEnv("FAKE_READ_FAILURE", undefined);
     vi.stubEnv("FAKE_INSTALL_FAILURE", undefined);
     vi.stubEnv("FAKE_ROLLBACK_FAILURE", undefined);
+    vi.stubEnv("FAKE_REMOVE_FAILURE", undefined);
     vi.stubEnv("FAKE_BOOTOUT_FAILURE", undefined);
     vi.stubEnv("FAKE_BUSYBOX", undefined);
   });
@@ -208,6 +214,33 @@ describe.skipIf(process.platform === "win32")("scheduler transactions with POSIX
     expect(readFileSync(calls, "utf8")).toBe("-l\n-r\n-l\n-\n");
     expect(readFileSync(crontab)).toEqual(prior);
     expect(readFileSync(wrapper)).toEqual(original);
+  });
+
+  test("restores cron when removal writes before failing and verification fails", async () => {
+    const { installScheduler, uninstallScheduler, wrapper } = await fixture();
+    writeFileSync(crontab, "7 9 * * * echo hello\n");
+    installScheduler("09:00", "cron");
+    const prior = readFileSync(crontab);
+    const original = readFileSync(wrapper);
+    vi.stubEnv("FAKE_REMOVE_FAILURE", "1");
+    vi.stubEnv("FAKE_READ_FAILURE", "after-removal");
+    writeFileSync(calls, "");
+
+    expect(() => uninstallScheduler("cron")).toThrow("crontab - failed: removal failed after write");
+    expect(readFileSync(calls, "utf8")).toBe("-l\n-\n-l\n-\n");
+    expect(readFileSync(crontab)).toEqual(prior);
+    expect(readFileSync(wrapper)).toEqual(original);
+  });
+
+  test.each(["install", "uninstall"])("cron %s rollback preserves a concurrent crontab edit", async (operation) => {
+    const { installScheduler, uninstallScheduler } = await fixture();
+    writeFileSync(crontab, "# prior crontab\n");
+    const rollbackInstall = installScheduler("09:00", "cron");
+    const rollback = operation === "install" ? rollbackInstall : uninstallScheduler("cron");
+    const edited = readFileSync(crontab, "utf8") + "7 9 * * * echo hello\n";
+    writeFileSync(crontab, edited);
+    rollback();
+    expect(readFileSync(crontab, "utf8")).toBe(edited);
   });
 
   test("keeps a loaded launchd service when its plist is missing", async () => {

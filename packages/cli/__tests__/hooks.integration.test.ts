@@ -1,4 +1,4 @@
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, test, vi } from "vitest";
@@ -45,14 +45,14 @@ async function hookSettings() {
   return import("../src/lib/hooks.js");
 }
 
-test("deduplicates all owned hooks while preserving malformed entries and group metadata", async () => {
+test("deduplicates owned hooks per matcher while preserving malformed entries and group metadata", async () => {
   const { installClaudeCodeHook, uninstallClaudeCodeHook, isClaudeCodeHookInstalled, CLAUDE_SETTINGS_PATH } = await hookSettings();
   const { exactBackgroundCommand, shellQuote } = await import("../src/lib/background-command.js");
   const command = (value: string) => ({ type: "command", command: value });
   const canonical = { ...command(exactBackgroundCommand()), async: true, timeout: 300 };
   const user = command("echo straude push completed");
   const malformed = [null, "unexpected", { matcher: "x" }, { hooks: [null, user] }, { hooks: [] }];
-  const first = { matcher: "clear", custom: true, hooks: [user, canonical] };
+  const first = { matcher: "clear", custom: true, hooks: [user, command("straude push")] };
   const durable = ["/opt/tools/node", "/home/O'Brien/straude/packages/cli/dist/index.js", "push", "--non-interactive"]
     .map(shellQuote).join(" ");
   const settings = {
@@ -61,7 +61,8 @@ test("deduplicates all owned hooks while preserving malformed entries and group 
         ...malformed,
         first,
         { hooks: [command("straude push"), command(durable)] },
-        { matcher: "other", hooks: [
+        { matcher: "clear", hooks: [canonical] },
+        { matcher: "prompt_input_exit", hooks: [
           command('"/path with spaces/straude" push --non-interactive'),
           command("/usr/bin/straude push --non-interactive"),
           user,
@@ -75,7 +76,12 @@ test("deduplicates all owned hooks while preserving malformed entries and group 
   writeFileSync(CLAUDE_SETTINGS_PATH, JSON.stringify(settings));
   expect(isClaudeCodeHookInstalled()).toBe(true);
   installClaudeCodeHook();
-  const expected = [...malformed, first, { matcher: "other", hooks: [user] }];
+  const expected = [
+    ...malformed,
+    { ...first, hooks: [user, canonical] },
+    { hooks: [canonical] },
+    { matcher: "prompt_input_exit", hooks: [canonical, user] },
+  ];
   expect(JSON.parse(read()).hooks.SessionEnd).toEqual(expected);
 
   const unformatted = JSON.stringify(JSON.parse(read()));
@@ -85,9 +91,51 @@ test("deduplicates all owned hooks while preserving malformed entries and group 
 
   uninstallClaudeCodeHook();
   expect(JSON.parse(read()).hooks.SessionEnd).toEqual([
-    ...malformed, { ...first, hooks: [user] }, { matcher: "other", hooks: [user] },
+    ...malformed, { ...first, hooks: [user] }, { matcher: "prompt_input_exit", hooks: [user] },
   ]);
   expect(isClaudeCodeHookInstalled()).toBe(false);
+});
+
+test.each(["powershell", "pwsh"])("upgrades a durable %s hook and recognizes it on uninstall", async (shell) => {
+  const { installClaudeCodeHook, uninstallClaudeCodeHook, CLAUDE_SETTINGS_PATH } = await hookSettings();
+  const directory = join(homes.at(-1)!, "O'Brien", "node_modules", "straude", "dist");
+  mkdirSync(directory, { recursive: true });
+  const script = join(directory, "index.js");
+  writeFileSync(script, "");
+  const hook = { type: "command", command: "straude push", shell };
+  writeFileSync(CLAUDE_SETTINGS_PATH, JSON.stringify({ hooks: { SessionEnd: [{ hooks: [hook] }] } }));
+
+  const originalScript = process.argv[1];
+  try {
+    process.argv[1] = script;
+    installClaudeCodeHook();
+    const installed = JSON.parse(readFileSync(CLAUDE_SETTINGS_PATH, "utf8"));
+    const executable = realpathSync(process.execPath).replaceAll("'", "''");
+    const scriptPath = realpathSync(script).replaceAll("'", "''");
+    expect(installed.hooks.SessionEnd).toEqual([{ hooks: [{
+      ...hook, command: `& '${executable}' '${scriptPath}' 'push' '--non-interactive'`, timeout: 300, async: true,
+    }] }]);
+    const compact = JSON.stringify(installed);
+    writeFileSync(CLAUDE_SETTINGS_PATH, compact);
+    installClaudeCodeHook();
+    expect(readFileSync(CLAUDE_SETTINGS_PATH, "utf8")).toBe(compact);
+  } finally {
+    process.argv[1] = originalScript;
+  }
+  uninstallClaudeCodeHook();
+  expect(JSON.parse(readFileSync(CLAUDE_SETTINGS_PATH, "utf8")).hooks).toEqual({});
+});
+
+test.each(["install", "uninstall"])("hook %s rollback preserves a concurrent settings edit", async (operation) => {
+  const { installClaudeCodeHook, uninstallClaudeCodeHook, CLAUDE_SETTINGS_PATH } = await hookSettings();
+  writeFileSync(CLAUDE_SETTINGS_PATH, "{}");
+  const rollbackInstall = installClaudeCodeHook();
+  const rollback = operation === "install" ? rollbackInstall : uninstallClaudeCodeHook();
+  const edited = { ...JSON.parse(readFileSync(CLAUDE_SETTINGS_PATH, "utf8")), concurrentSetting: true };
+  const bytes = JSON.stringify(edited);
+  writeFileSync(CLAUDE_SETTINGS_PATH, bytes);
+  rollback();
+  expect(readFileSync(CLAUDE_SETTINGS_PATH, "utf8")).toBe(bytes);
 });
 
 test("upgrades a Windows Straude hook without changing its shell or an unrelated CLI hook", async () => {

@@ -79,7 +79,7 @@ function readCrontab(): Crontab {
     const stderr = result.stderr?.toString().trim() ?? "";
     if (result.status != null && result.status !== 0 && (
       /\bno crontab for\b/i.test(stderr)
-      || (/can't open.*crontabs/i.test(stderr) && /no such file/i.test(stderr))
+      || /\bcrontab:\s*can't open\b.*:\s*no such file or directory\b/i.test(stderr)
     )) {
       return { status: "absent" };
     }
@@ -292,7 +292,8 @@ function installCron(hour: number, minute: number): () => void {
   const filtered = existing.status === "ok" ? withoutStraudeCronLines(existing.content) : "";
   const prefix = filtered && !filtered.endsWith("\n") ? `${filtered}\n` : filtered;
   const entry = cronEntry(hour, minute);
-  const rollback = () => {
+  const newCrontab = `${prefix}${entry}\n`;
+  const restore = () => {
     attemptRollback(() => restoreFile(AUTO_PUSH_SCRIPT_FILE, previousWrapper));
     attemptRollback(() => {
       if (existing.status === "absent") run("crontab", ["-r"]);
@@ -301,13 +302,18 @@ function installCron(hour: number, minute: number): () => void {
   };
   writeWrapperScript();
   try {
-    run("crontab", ["-"], { input: `${prefix}${entry}\n` });
+    run("crontab", ["-"], { input: newCrontab });
     const installed = readCrontab();
     if (installed.status === "error") throw installed.error;
-    if (installed.status === "ok" && installed.content.split("\n").includes(entry)) return rollback;
+    if (installed.status === "ok" && installed.content.split("\n").includes(entry)) {
+      return () => {
+        const current = readCrontab();
+        if (current.status === "ok" && current.content.trim() === newCrontab.trim()) restore();
+      };
+    }
     throw new Error("Cron accepted the update but the Straude entry was not active.");
   } catch (error) {
-    rollback();
+    restore();
     throw error;
   }
 }
@@ -351,26 +357,32 @@ function uninstallCron(): () => void {
   if (existing.status === "absent" || !existing.content.split("\n").some(isStraudeCronLine)) return () => {};
   const previousWrapper = snapshotFile(AUTO_PUSH_SCRIPT_FILE);
   const filtered = withoutStraudeCronLines(existing.content);
+  const removeTable = filtered.trim() === "";
   const restoreCrontab = () => run("crontab", ["-"], { input: existing.bytes });
   let removalError: unknown;
   try {
-    if (filtered.trim() === "") run("crontab", ["-r"]);
+    if (removeTable) run("crontab", ["-r"]);
     else run("crontab", ["-"], { input: filtered.endsWith("\n") ? filtered : `${filtered}\n` });
   } catch (error) {
     removalError = error;
   }
+  const remaining = readCrontab();
   try {
-    const remaining = readCrontab();
     if (remaining.status === "error") throw remaining.error;
     if (remaining.status === "ok" && remaining.content.split("\n").some(isStraudeCronLine)) {
       throw new Error("The Straude cron entry is still present after removal.");
     }
     if (previousWrapper) unlinkSync(AUTO_PUSH_SCRIPT_FILE);
   } catch (error) {
-    if (!removalError) attemptRollback(restoreCrontab);
+    if (remaining.status === "error" || !removalError) attemptRollback(restoreCrontab);
     throw removalError ?? error;
   }
   return () => {
+    const current = readCrontab();
+    const matches = removeTable
+      ? current.status === "absent"
+      : current.status === "ok" && current.content.trim() === filtered.trim();
+    if (!matches) return;
     attemptRollback(() => restoreFile(AUTO_PUSH_SCRIPT_FILE, previousWrapper));
     attemptRollback(restoreCrontab);
   };
