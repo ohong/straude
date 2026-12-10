@@ -57,6 +57,7 @@ export function spawnCli(opts: SpawnCliOptions): Promise<SpawnResult> {
     NODE_ENV: "test",
     ...opts.env,
     HOME: home,
+    USERPROFILE: home,
   };
 
   return new Promise((resolveResult, reject) => {

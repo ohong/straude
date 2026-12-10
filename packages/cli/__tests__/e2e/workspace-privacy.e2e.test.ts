@@ -48,7 +48,7 @@ describe("built CLI private routing", () => {
       expect(result.stderr).toContain("Private workspace routing could not be read");
     }
     expect(readFileSync(path, "utf8")).toBe("broken");
-  });
+  }, 35_000);
 
   it("does not enroll from a preview without affirmative work-only consent", async () => {
     const result = await spawnCli({ args: ["workspace", "connect", workspace], home });
