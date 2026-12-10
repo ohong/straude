@@ -154,6 +154,12 @@ export function UsageView({
           </select>
         </div>
         <div className="ml-auto flex flex-wrap items-center gap-2">
+          <Link
+            href="/recap#weekly-review"
+            className="inline-flex min-h-8 items-center whitespace-nowrap rounded-sm px-2 text-sm font-medium text-accent underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:ring-accent"
+          >
+            Weekly review
+          </Link>
           <SegmentedControl
             label="Usage window"
             value={windowDays}
