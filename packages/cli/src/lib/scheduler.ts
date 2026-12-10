@@ -1,10 +1,17 @@
 import {
+  closeSync,
   existsSync,
+  fchmodSync,
+  fsyncSync,
   mkdirSync,
+  openSync,
   readFileSync,
+  renameSync,
+  statSync,
   unlinkSync,
   writeFileSync,
 } from "node:fs";
+import { randomUUID } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { dirname } from "node:path";
 import {
@@ -41,7 +48,7 @@ function launchdService(): string {
 function run(
   command: string,
   args: string[],
-  options: { input?: string; ignoreFailure?: boolean } = {},
+  options: { input?: string } = {},
 ): string {
   try {
     return execFileSync(command, args, {
@@ -50,7 +57,6 @@ function run(
       stdio: options.input == null ? ["ignore", "pipe", "pipe"] : ["pipe", "pipe", "pipe"],
     });
   } catch (error) {
-    if (options.ignoreFailure) return "";
     const detail = (error as { stderr?: string | Buffer }).stderr?.toString().trim();
     throw new Error(
       `${command} ${args.join(" ")} failed${detail ? `: ${detail}` : ""}`,
@@ -59,25 +65,54 @@ function run(
   }
 }
 
-function readCrontab(): string | null {
+type Crontab =
+  | { status: "ok"; content: string }
+  | { status: "absent" }
+  | { status: "error"; error: Error };
+
+function readCrontab(): Crontab {
   try {
-    return run("crontab", ["-l"]);
-  } catch {
-    return null;
+    return { status: "ok", content: run("crontab", ["-l"]) };
+  } catch (failure) {
+    const error = failure as Error;
+    const result = error.cause as { status?: number; stderr?: string; stdout?: string };
+    const stderr = result.stderr?.trim() ?? "";
+    if (result.status === 1 && (/^no crontab for\b/i.test(stderr) || (!stderr && !result.stdout?.trim()))) {
+      return { status: "absent" };
+    }
+    return { status: "error", error };
+  }
+}
+
+function isStraudeCronLine(line: string): boolean {
+  const schedule = line.match(/^\s*([0-5]?\d)\s+([01]?\d|2[0-3])\s+\*\s+\*\s+\*\s+(.+)$/);
+  return schedule?.[3]?.trimEnd() === `${shellQuote(AUTO_PUSH_SCRIPT_FILE)} ${CRON_TAG}`;
+}
+
+function isLaunchdLoaded(): boolean {
+  try {
+    run("launchctl", ["print", launchdService()]);
+    return true;
+  } catch (failure) {
+    const error = failure as Error;
+    const result = error.cause as { status?: number; stderr?: string } | undefined;
+    if (result?.status === 113 || /could not find (?:service|domain)\b/i.test(result?.stderr ?? "")) {
+      return false;
+    }
+    throw error;
   }
 }
 
 export function isSchedulerInstalled(scheduler: "launchd" | "cron"): boolean {
   if (scheduler === "launchd") {
-    if (!existsSync(LAUNCHD_PLIST_PATH)) return false;
     try {
-      run("launchctl", ["print", launchdService()]);
-      return true;
+      return isLaunchdLoaded();
     } catch {
       return false;
     }
   }
-  return readCrontab()?.includes(CRON_TAG) ?? false;
+  const crontab = readCrontab();
+  return crontab.status === "ok" && crontab.content.split("\n").some(isStraudeCronLine);
 }
 
 function parseTime(time: string): { hour: number; minute: number } {
@@ -158,59 +193,70 @@ function buildPlist(hour: number, minute: number): string {
 `;
 }
 
-function writeWrapperScript(): void {
-  if (!existsSync(CONFIG_DIR)) {
-    mkdirSync(CONFIG_DIR, { recursive: true, mode: 0o700 });
+function attemptRollback(action: () => void): void {
+  try {
+    action();
+  } catch {
+    // Preserve the original failure and continue with other rollback steps.
   }
-  writeFileSync(AUTO_PUSH_SCRIPT_FILE, buildWrapperScript(), { encoding: "utf-8", mode: 0o755 });
 }
 
-function restoreFile(
-  path: string,
-  previous: string | null,
-  options?: { encoding: "utf-8"; mode?: number },
-): void {
-  if (previous === null) {
-    if (existsSync(path)) unlinkSync(path);
-    return;
+function writeFileAtomic(path: string, content: string | Buffer, mode: number): void {
+  const temporary = `${path}.${randomUUID()}.tmp`;
+  const fd = openSync(temporary, "wx", mode);
+  try {
+    try {
+      writeFileSync(fd, content);
+      fchmodSync(fd, mode);
+      fsyncSync(fd);
+    } finally {
+      closeSync(fd);
+    }
+    renameSync(temporary, path);
+  } catch (error) {
+    attemptRollback(() => unlinkSync(temporary));
+    throw error;
   }
-  writeFileSync(path, previous, options ?? { encoding: "utf-8" });
+}
+
+function writeWrapperScript(): void {
+  mkdirSync(CONFIG_DIR, { recursive: true, mode: 0o700 });
+  writeFileAtomic(AUTO_PUSH_SCRIPT_FILE, buildWrapperScript(), 0o755);
+}
+
+function snapshotFile(path: string): { content: Buffer; mode: number } | null {
+  if (!existsSync(path)) return null;
+  return { content: readFileSync(path), mode: statSync(path).mode & 0o777 };
+}
+
+function restoreFile(path: string, previous: ReturnType<typeof snapshotFile>): void {
+  if (previous) writeFileAtomic(path, previous.content, previous.mode);
+  else if (existsSync(path)) unlinkSync(path);
 }
 
 function installLaunchd(hour: number, minute: number): void {
-  const launchdDir = dirname(LAUNCHD_PLIST_PATH);
-  if (!existsSync(launchdDir)) mkdirSync(launchdDir, { recursive: true });
-
-  const previousWrapper = existsSync(AUTO_PUSH_SCRIPT_FILE)
-    ? readFileSync(AUTO_PUSH_SCRIPT_FILE, "utf8")
-    : null;
-  const previousPlist = existsSync(LAUNCHD_PLIST_PATH)
-    ? readFileSync(LAUNCHD_PLIST_PATH, "utf8")
-    : null;
-  const previousActive = previousPlist !== null
-    && run("launchctl", ["print", launchdService()], { ignoreFailure: true }).length > 0;
+  mkdirSync(dirname(LAUNCHD_PLIST_PATH), { recursive: true });
+  const previousWrapper = snapshotFile(AUTO_PUSH_SCRIPT_FILE);
+  const previousPlist = snapshotFile(LAUNCHD_PLIST_PATH);
+  const previousActive = isLaunchdLoaded();
+  let wrapperWritten = false;
+  let plistWritten = false;
+  let serviceChanged = false;
   try {
     writeWrapperScript();
-    writeFileSync(LAUNCHD_PLIST_PATH, buildPlist(hour, minute), { encoding: "utf-8" });
-    run("launchctl", ["bootout", launchdDomain(), LAUNCHD_PLIST_PATH], {
-      ignoreFailure: true,
-    });
+    wrapperWritten = true;
+    writeFileAtomic(LAUNCHD_PLIST_PATH, buildPlist(hour, minute), 0o600);
+    plistWritten = true;
+    if (previousActive) run("launchctl", ["bootout", launchdService()]);
+    serviceChanged = true;
     run("launchctl", ["bootstrap", launchdDomain(), LAUNCHD_PLIST_PATH]);
     run("launchctl", ["print", launchdService()]);
   } catch (error) {
-    run("launchctl", ["bootout", launchdDomain(), LAUNCHD_PLIST_PATH], {
-      ignoreFailure: true,
-    });
-    restoreFile(
-      AUTO_PUSH_SCRIPT_FILE,
-      previousWrapper,
-      { encoding: "utf-8", mode: 0o755 },
-    );
-    restoreFile(LAUNCHD_PLIST_PATH, previousPlist);
-    if (previousActive && previousPlist !== null) {
-      run("launchctl", ["bootstrap", launchdDomain(), LAUNCHD_PLIST_PATH], {
-        ignoreFailure: true,
-      });
+    if (serviceChanged) attemptRollback(() => run("launchctl", ["bootout", launchdService()]));
+    if (wrapperWritten) attemptRollback(() => restoreFile(AUTO_PUSH_SCRIPT_FILE, previousWrapper));
+    if (plistWritten) attemptRollback(() => restoreFile(LAUNCHD_PLIST_PATH, previousPlist));
+    if (serviceChanged && previousActive && previousPlist) {
+      attemptRollback(() => run("launchctl", ["bootstrap", launchdDomain(), LAUNCHD_PLIST_PATH]));
     }
     throw error;
   }
@@ -220,57 +266,68 @@ function cronEntry(hour: number, minute: number): string {
   return `${minute} ${hour} * * * ${shellQuote(AUTO_PUSH_SCRIPT_FILE)} ${CRON_TAG}`;
 }
 
+function withoutStraudeCronLines(content: string): string {
+  return content.split("\n").filter((line) => !isStraudeCronLine(line)).join("\n");
+}
+
 function installCron(hour: number, minute: number): void {
-  const previousWrapper = existsSync(AUTO_PUSH_SCRIPT_FILE)
-    ? readFileSync(AUTO_PUSH_SCRIPT_FILE, "utf8")
-    : null;
-  const existing = readCrontab() ?? "";
-  const filtered = existing
-    .split("\n")
-    .filter((line) => !line.includes(CRON_TAG))
-    .join("\n");
-  const prefix = filtered.trimEnd();
-  const newCrontab = `${prefix}${prefix ? "\n" : ""}${cronEntry(hour, minute)}\n`;
+  const existing = readCrontab();
+  if (existing.status === "error") throw existing.error;
+  const previousWrapper = snapshotFile(AUTO_PUSH_SCRIPT_FILE);
+  const filtered = existing.status === "ok" ? withoutStraudeCronLines(existing.content) : "";
+  const prefix = filtered && !filtered.endsWith("\n") ? `${filtered}\n` : filtered;
+  const entry = cronEntry(hour, minute);
+  writeWrapperScript();
   try {
-    writeWrapperScript();
-    run("crontab", ["-"], { input: newCrontab });
-    if (readCrontab()?.includes(cronEntry(hour, minute))) return;
+    run("crontab", ["-"], { input: `${prefix}${entry}\n` });
+    const installed = readCrontab();
+    if (installed.status === "error") throw installed.error;
+    if (installed.status === "ok" && installed.content.split("\n").includes(entry)) return;
     throw new Error("Cron accepted the update but the Straude entry was not active.");
   } catch (error) {
-    if (existing.trim() === "") run("crontab", ["-r"], { ignoreFailure: true });
-    else run("crontab", ["-"], { input: existing.endsWith("\n") ? existing : `${existing}\n` });
-    restoreFile(
-      AUTO_PUSH_SCRIPT_FILE,
-      previousWrapper,
-      { encoding: "utf-8", mode: 0o755 },
-    );
+    attemptRollback(() => {
+      if (existing.status === "absent") run("crontab", ["-r"]);
+      else run("crontab", ["-"], { input: existing.content });
+    });
+    attemptRollback(() => restoreFile(AUTO_PUSH_SCRIPT_FILE, previousWrapper));
     throw error;
   }
 }
 
 function uninstallLaunchd(): void {
-  if (existsSync(LAUNCHD_PLIST_PATH)) {
-    run("launchctl", ["bootout", launchdDomain(), LAUNCHD_PLIST_PATH], {
-      ignoreFailure: true,
-    });
-    unlinkSync(LAUNCHD_PLIST_PATH);
+  let bootoutError: unknown;
+  try {
+    run("launchctl", ["bootout", launchdService()]);
+  } catch (error) {
+    bootoutError = error;
   }
+  try {
+    if (isLaunchdLoaded()) {
+      throw new Error("The Straude launchd service is still loaded after bootout.");
+    }
+  } catch (error) {
+    throw bootoutError ?? error;
+  }
+  if (existsSync(LAUNCHD_PLIST_PATH)) unlinkSync(LAUNCHD_PLIST_PATH);
   if (existsSync(AUTO_PUSH_SCRIPT_FILE)) unlinkSync(AUTO_PUSH_SCRIPT_FILE);
 }
 
 function uninstallCron(): void {
   const existing = readCrontab();
-  if (existing == null || !existing.includes(CRON_TAG)) return;
-
-  const filtered = existing
-    .split("\n")
-    .filter((line) => !line.includes(CRON_TAG))
-    .join("\n")
-    .trimEnd();
-  if (filtered === "") {
-    run("crontab", ["-r"], { ignoreFailure: true });
-  } else {
-    run("crontab", ["-"], { input: `${filtered}\n` });
+  if (existing.status === "error") throw existing.error;
+  if (existing.status === "absent" || !existing.content.split("\n").some(isStraudeCronLine)) return;
+  const filtered = withoutStraudeCronLines(existing.content);
+  let removalError: unknown;
+  try {
+    if (filtered.trim() === "") run("crontab", ["-r"]);
+    else run("crontab", ["-"], { input: filtered.endsWith("\n") ? filtered : `${filtered}\n` });
+  } catch (error) {
+    removalError = error;
+  }
+  const remaining = readCrontab();
+  if (remaining.status === "error") throw removalError ?? remaining.error;
+  if (remaining.status === "ok" && remaining.content.split("\n").some(isStraudeCronLine)) {
+    throw removalError ?? new Error("The Straude cron entry is still present after removal.");
   }
   if (existsSync(AUTO_PUSH_SCRIPT_FILE)) unlinkSync(AUTO_PUSH_SCRIPT_FILE);
 }

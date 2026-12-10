@@ -1,5 +1,5 @@
 import {
-  chmodSync,
+  fchmodSync,
   closeSync,
   existsSync,
   fsyncSync,
@@ -11,43 +11,53 @@ import {
 } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { homedir } from "node:os";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { exactBackgroundCommand } from "./background-command.js";
 
 export const CLAUDE_SETTINGS_PATH = join(homedir(), ".claude", "settings.json");
 
-interface HookEntry {
-  type: string;
-  command: string;
-  timeout?: number;
-  async?: boolean;
+function isObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-interface HookGroup {
-  matcher?: string;
-  hooks: HookEntry[];
+function groupHooks(group: unknown): unknown[] {
+  return isObject(group) && Array.isArray(group.hooks) ? group.hooks : [];
 }
 
-function isOwnedHook(hook: HookEntry): boolean {
-  if (hook.type !== "command" || typeof hook.command !== "string") return false;
-  if (hook.command === "straude push" || hook.command === exactBackgroundCommand()) return true;
-  return /^npx --yes straude@\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)? push --non-interactive$/.test(hook.command);
+function isStraudePath(path: string): boolean {
+  return /^(?:\/|[A-Za-z]:\/)/.test(path)
+    && /\/(?:straude(?:\.exe)?|(?:straude|packages\/cli)\/dist\/index\.js)$/.test(path);
 }
 
-function isStraudeHook(group: HookGroup): boolean {
-  return group.hooks.some(isOwnedHook);
+function isOwnedHook(hook: unknown): hook is Record<string, unknown> {
+  if (!isObject(hook) || hook.type !== "command" || typeof hook.command !== "string") return false;
+  const { command } = hook;
+  if (command === "straude push" || command === exactBackgroundCommand()) return true;
+  if (/^(?:npx --yes|bunx) straude@\d+\.\d+\.\d+(?:-[\w.-]+)?(?:\+[\w.-]+)? push --non-interactive$/.test(command)) {
+    return true;
+  }
+
+  // Accept shellQuote's single-quote escapes and simple quoted or bare paths.
+  const pathToken = String.raw`('(?:[^'\r\n]|'\\'')*'|"[^"$\`\\\r\n]+"|[^\s'"$&;|<>()\`]+)`;
+  const match = command.match(new RegExp(`^${pathToken}(?: ${pathToken})? (?:push --non-interactive|'push' '--non-interactive')$`));
+  if (!match) return false;
+  const paths = match.slice(1).filter((token): token is string => token !== undefined)
+    .map((token) => (token.startsWith("'") || token.startsWith('"')
+      ? token.slice(1, -1).replaceAll("'\\''", "'")
+      : token).replaceAll("\\", "/"));
+  const [executable, script] = paths;
+  if (!executable) return false;
+  if (!script) return isStraudePath(executable);
+  return /^(?:\/|[A-Za-z]:\/)/.test(executable)
+    && /^(?:node|bun)(?:\.exe)?$/.test(basename(executable))
+    && isStraudePath(script);
 }
 
-function hasExactStraudeHook(group: HookGroup, command: string): boolean {
-  return group.hooks.some(
-    (hook) => hook.type === "command"
-      && hook.command === command
-      && hook.timeout === 300
-      && hook.async === true,
-  );
-}
-
-function readSettings(): Record<string, unknown> {
+function readSettings(): {
+  settings: Record<string, unknown>;
+  hooks: Record<string, unknown> | undefined;
+  sessionEnd: unknown[];
+} {
   if (!existsSync(CLAUDE_SETTINGS_PATH)) {
     throw new Error(
       "Claude Code settings not found. Is Claude Code installed?\n" +
@@ -55,7 +65,22 @@ function readSettings(): Record<string, unknown> {
     );
   }
   const raw = readFileSync(CLAUDE_SETTINGS_PATH, "utf-8");
-  return JSON.parse(raw) as Record<string, unknown>;
+  let settings: unknown;
+  try {
+    settings = JSON.parse(raw);
+  } catch (error) {
+    throw new Error(`Invalid JSON in ${CLAUDE_SETTINGS_PATH}: ${String(error)}`, { cause: error });
+  }
+  if (!isObject(settings)) throw new Error(`Expected an object in ${CLAUDE_SETTINGS_PATH}.`);
+  const { hooks } = settings;
+  if (hooks !== undefined && !isObject(hooks)) {
+    throw new Error(`Expected hooks to be an object in ${CLAUDE_SETTINGS_PATH}.`);
+  }
+  const sessionEnd = hooks?.SessionEnd;
+  if (sessionEnd !== undefined && !Array.isArray(sessionEnd)) {
+    throw new Error(`Expected hooks.SessionEnd to be an array in ${CLAUDE_SETTINGS_PATH}.`);
+  }
+  return { settings, hooks, sessionEnd: sessionEnd ?? [] };
 }
 
 function writeSettings(settings: Record<string, unknown>): void {
@@ -64,11 +89,11 @@ function writeSettings(settings: Record<string, unknown>): void {
   try {
     fd = openSync(temporary, "wx", 0o600);
     writeFileSync(fd, JSON.stringify(settings, null, 2) + "\n", "utf-8");
+    fchmodSync(fd, 0o600);
     fsyncSync(fd);
     closeSync(fd);
     fd = undefined;
     renameSync(temporary, CLAUDE_SETTINGS_PATH);
-    chmodSync(CLAUDE_SETTINGS_PATH, 0o600);
     try {
       const directory = openSync(dirname(CLAUDE_SETTINGS_PATH), "r");
       try {
@@ -98,110 +123,53 @@ function writeSettings(settings: Record<string, unknown>): void {
 }
 
 export function installClaudeCodeHook(): void {
-  const settings = readSettings();
-  const original = structuredClone(settings);
-  const hookCommand = exactBackgroundCommand();
-
-  // Ensure hooks object exists
-  if (!settings.hooks || typeof settings.hooks !== "object") {
-    settings.hooks = {};
-  }
-  const hooks = settings.hooks as Record<string, unknown>;
-
-  // Ensure SessionEnd array exists
-  if (!Array.isArray(hooks.SessionEnd)) {
-    hooks.SessionEnd = [];
-  }
-  const sessionEnd = hooks.SessionEnd as HookGroup[];
-
-  // Upgrade older hooks in place so background runs never trigger login.
-  const existing = sessionEnd.flatMap((group) => group.hooks)
-    .find(isOwnedHook);
-  if (existing) {
-    if (
-      existing.command === hookCommand
-      && existing.timeout === 300
-      && existing.async === true
-    ) {
-      return;
-    }
-    existing.command = hookCommand;
-    existing.timeout = 300;
-    existing.async = true;
-    writeSettings(settings);
-    if (!isExactClaudeCodeHookInstalled(hookCommand)) {
-      writeSettings(original);
-      throw new Error("Claude Code did not retain the upgraded Straude SessionEnd hook.");
-    }
-    return;
-  }
-
-  // Append our hook
-  sessionEnd.push({
-    hooks: [
-      {
-        type: "command",
-        command: hookCommand,
-        timeout: 300,
-        async: true,
-      },
-    ],
+  const { settings, hooks, sessionEnd } = readSettings();
+  const canonical = { type: "command", command: exactBackgroundCommand(), timeout: 300, async: true };
+  let found = false;
+  let changed = false;
+  const groups = sessionEnd.flatMap((group): unknown[] => {
+    const entries = groupHooks(group);
+    if (!isObject(group) || !entries.some(isOwnedHook)) return [group];
+    const retained = entries.flatMap((entry): unknown[] => {
+      if (!isOwnedHook(entry)) return [entry];
+      if (found) {
+        changed = true;
+        return [];
+      }
+      found = true;
+      if (entry.command === canonical.command && entry.timeout === 300 && entry.async === true
+        && Object.keys(entry).length === Object.keys(canonical).length) {
+        return [entry];
+      }
+      changed = true;
+      return [canonical];
+    });
+    return retained.length ? [{ ...group, hooks: retained }] : [];
   });
-
-  writeSettings(settings);
-  if (!isExactClaudeCodeHookInstalled(hookCommand)) {
-    writeSettings(original);
-    throw new Error("Claude Code did not retain the Straude SessionEnd hook.");
-  }
+  if (found && !changed) return;
+  if (!found) groups.push({ hooks: [canonical] });
+  writeSettings({ ...settings, hooks: { ...hooks, SessionEnd: groups } });
 }
 
 export function uninstallClaudeCodeHook(): void {
   if (!existsSync(CLAUDE_SETTINGS_PATH)) return;
-
-  const settings = readSettings();
-  const hooks = settings.hooks as Record<string, unknown> | undefined;
-  if (!hooks || !Array.isArray(hooks.SessionEnd)) return;
-
-  const sessionEnd = hooks.SessionEnd as HookGroup[];
-  if (!sessionEnd.some(isStraudeHook)) return;
-  const filtered = sessionEnd.flatMap((group) => {
-    if (!isStraudeHook(group)) return [group];
-    const hooks = group.hooks.filter((hook) => !isOwnedHook(hook));
-    return hooks.length ? [{ ...group, hooks }] : [];
+  const { settings, hooks, sessionEnd } = readSettings();
+  if (!hooks || !sessionEnd.some((group) => groupHooks(group).some(isOwnedHook))) return;
+  const groups = sessionEnd.flatMap((group): unknown[] => {
+    const entries = groupHooks(group);
+    if (!isObject(group) || !entries.some(isOwnedHook)) return [group];
+    const retained = entries.filter((entry) => !isOwnedHook(entry));
+    return retained.length ? [{ ...group, hooks: retained }] : [];
   });
-
-
-
-  if (filtered.length === 0) {
-    delete hooks.SessionEnd;
-  } else {
-    hooks.SessionEnd = filtered;
-  }
-
+  if (groups.length) hooks.SessionEnd = groups;
+  else delete hooks.SessionEnd;
   writeSettings(settings);
 }
 
 export function isClaudeCodeHookInstalled(): boolean {
   if (!existsSync(CLAUDE_SETTINGS_PATH)) return false;
-
   try {
-    const settings = readSettings();
-    const hooks = settings.hooks as Record<string, unknown> | undefined;
-    if (!hooks || !Array.isArray(hooks.SessionEnd)) return false;
-    return (hooks.SessionEnd as HookGroup[]).some(isStraudeHook);
-  } catch {
-    return false;
-  }
-}
-
-function isExactClaudeCodeHookInstalled(command: string): boolean {
-  if (!existsSync(CLAUDE_SETTINGS_PATH)) return false;
-  try {
-    const settings = readSettings();
-    const hooks = settings.hooks as Record<string, unknown> | undefined;
-    if (!hooks || !Array.isArray(hooks.SessionEnd)) return false;
-    return (hooks.SessionEnd as HookGroup[])
-      .some((group) => hasExactStraudeHook(group, command));
+    return readSettings().sessionEnd.some((group) => groupHooks(group).some(isOwnedHook));
   } catch {
     return false;
   }
