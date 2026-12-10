@@ -558,7 +558,8 @@ Fetch recap data for the authenticated user's usage summary card.
 - **Auth**: Session
 - **Query params**:
   - `period` — `week` (default) or `month`
-- **Response**: Recap data object (spend, tokens, streak, models, contribution strip, etc.)
+  - `review=false` — Return only card data for a weekly recap.
+- **Response**: Recap card data. Weekly responses include `personal_review` by default.
 
 ### `GET /api/recap/image`
 
@@ -618,6 +619,10 @@ The denominator is distinct accounts with a server-side `activation_completed` e
 The fourth week starts exactly 21 days after activation and ends just before day 28. A return requires the same account to open its own `/recap`, save an onboarding build note, save a post with a description, or post a threaded reply on straude.com. Several actions still count as one person. For build notes, only `build_note_saved` with `surface = onboarding` counts. The CLI sends the same event under its separate telemetry controls using a username or machine ID. The report excludes CLI-only notes, blocked telemetry, and activity after browser consent withdrawal. The result is a lower bound on deliberate returns among measured activations.
 
 A cohort closes 35 days after its Monday start so even a Sunday activation gets a full fourth week. Open cohorts, cohorts without consent-tagged activations, and cohorts without any observed return show a blank rate. Missing action telemetry and genuine inactivity look alike. A blank rate cannot establish zero retention.
+
+#### Weekly review returns
+
+The [weekly review query](analytics/weekly-review-returns.sql) uses consented first-sync confirmations and private recap pageviews. It reports review visits on days 21–27 after first sync and visits in multiple distinct UTC calendar weeks during the first 28 days. Each metric includes accounts with a full 28-day observation window. Visits measure when someone opened the review. Analytics opt-outs and blocking can reduce observed counts.
 
 ### `GET /api/admin/prompts`
 
