@@ -28,22 +28,24 @@ export async function GET(request: NextRequest) {
   }
 
   const periodParam = request.nextUrl.searchParams.get("period");
-  const period =
-    periodParam === "month" ? "month" : ("week" as "week" | "month");
+  const period = periodParam === "month" ? "month" : "week";
 
-  const data = await getRecapData(
-    supabase,
-    user.id,
-    profile.username ?? "Your account",
-    Boolean(profile.username && profile.is_public),
-    period,
-    undefined,
-    true
-  );
+  const [data, personalReview] = await Promise.all([
+    getRecapData(
+      supabase,
+      user.id,
+      profile.username ?? "Your account",
+      Boolean(profile.username && profile.is_public),
+      period,
+      undefined,
+      true
+    ),
+    period === "week"
+      ? Promise.resolve().then(() => loadPersonalWeeklyReview(getServiceClient(), user.id)).catch(() => null)
+      : null,
+  ]);
 
-  if (period === "week") {
-    data.personal_review = await loadPersonalWeeklyReview(getServiceClient(), user.id);
-  }
+  if (period === "week") data.personal_review = personalReview;
 
   return NextResponse.json(data, { headers: { "Cache-Control": "private, no-store" } });
 }
