@@ -6,6 +6,7 @@ import {
   openSync,
   readFileSync,
   renameSync,
+  statSync,
   unlinkSync,
   writeFileSync,
 } from "node:fs";
@@ -24,11 +25,6 @@ function groupHooks(group: unknown): unknown[] {
   return isObject(group) && Array.isArray(group.hooks) ? group.hooks : [];
 }
 
-function isStraudePath(path: string): boolean {
-  return /^(?:\/|[A-Za-z]:\/)/.test(path)
-    && /\/(?:straude(?:\.exe)?|(?:straude|packages\/cli)\/dist\/index\.js)$/.test(path);
-}
-
 function isOwnedHook(hook: unknown): hook is Record<string, unknown> {
   if (!isObject(hook) || hook.type !== "command" || typeof hook.command !== "string") return false;
   const { command } = hook;
@@ -38,7 +34,7 @@ function isOwnedHook(hook: unknown): hook is Record<string, unknown> {
   }
 
   // Accept shellQuote's single-quote escapes and simple quoted or bare paths.
-  const pathToken = String.raw`('(?:[^'\r\n]|'\\'')*'|"[^"$\`\\\r\n]+"|[^\s'"$&;|<>()\`]+)`;
+  const pathToken = String.raw`('(?:[^'\r\n]|'\\'')*'|"[^"$\`\r\n]+"|[^\s'"$&;|<>()\`]+)`;
   const match = command.match(new RegExp(`^${pathToken}(?: ${pathToken})? (?:push --non-interactive|'push' '--non-interactive')$`));
   if (!match) return false;
   const paths = match.slice(1).filter((token): token is string => token !== undefined)
@@ -47,13 +43,17 @@ function isOwnedHook(hook: unknown): hook is Record<string, unknown> {
       : token).replaceAll("\\", "/"));
   const [executable, script] = paths;
   if (!executable) return false;
-  if (!script) return isStraudePath(executable);
-  return /^(?:\/|[A-Za-z]:\/)/.test(executable)
-    && /^(?:node|bun)(?:\.exe)?$/.test(basename(executable))
-    && isStraudePath(script);
+  if (!/^(?:\/|[A-Za-z]:\/)/.test(executable)) return false;
+  const name = basename(executable);
+  if (!script) return /^straude(?:\.exe|\.cmd)?$/i.test(name);
+  return /^(?:node|bun)(?:\.exe)?$/i.test(name)
+    && /^(?:\/|[A-Za-z]:\/)/.test(script)
+    && /\/straude\/(?:packages\/cli\/)?dist\/index\.js$/i.test(script);
 }
 
 function readSettings(): {
+  raw: Buffer;
+  mode: number;
   settings: Record<string, unknown>;
   hooks: Record<string, unknown> | undefined;
   sessionEnd: unknown[];
@@ -64,10 +64,11 @@ function readSettings(): {
         `Expected: ${CLAUDE_SETTINGS_PATH}`,
     );
   }
-  const raw = readFileSync(CLAUDE_SETTINGS_PATH, "utf-8");
+  const raw = readFileSync(CLAUDE_SETTINGS_PATH);
+  const mode = statSync(CLAUDE_SETTINGS_PATH).mode & 0o7777;
   let settings: unknown;
   try {
-    settings = JSON.parse(raw);
+    settings = JSON.parse(raw.toString("utf8"));
   } catch (error) {
     throw new Error(`Invalid JSON in ${CLAUDE_SETTINGS_PATH}: ${String(error)}`, { cause: error });
   }
@@ -80,16 +81,16 @@ function readSettings(): {
   if (sessionEnd !== undefined && !Array.isArray(sessionEnd)) {
     throw new Error(`Expected hooks.SessionEnd to be an array in ${CLAUDE_SETTINGS_PATH}.`);
   }
-  return { settings, hooks, sessionEnd: sessionEnd ?? [] };
+  return { raw, mode, settings, hooks, sessionEnd: sessionEnd ?? [] };
 }
 
-function writeSettings(settings: Record<string, unknown>): void {
+function writeSettings(content: string | Buffer, mode: number): void {
   const temporary = `${CLAUDE_SETTINGS_PATH}.${process.pid}.${randomUUID()}.tmp`;
   let fd: number | undefined;
   try {
-    fd = openSync(temporary, "wx", 0o600);
-    writeFileSync(fd, JSON.stringify(settings, null, 2) + "\n", "utf-8");
-    fchmodSync(fd, 0o600);
+    fd = openSync(temporary, "wx", mode);
+    writeFileSync(fd, content);
+    fchmodSync(fd, mode);
     fsyncSync(fd);
     closeSync(fd);
     fd = undefined;
@@ -122,8 +123,8 @@ function writeSettings(settings: Record<string, unknown>): void {
   }
 }
 
-export function installClaudeCodeHook(): void {
-  const { settings, hooks, sessionEnd } = readSettings();
+export function installClaudeCodeHook(): () => void {
+  const { raw, mode, settings, hooks, sessionEnd } = readSettings();
   const canonical = { type: "command", command: exactBackgroundCommand(), timeout: 300, async: true };
   let found = false;
   let changed = false;
@@ -137,24 +138,24 @@ export function installClaudeCodeHook(): void {
         return [];
       }
       found = true;
-      if (entry.command === canonical.command && entry.timeout === 300 && entry.async === true
-        && Object.keys(entry).length === Object.keys(canonical).length) {
+      if (entry.command === canonical.command && entry.timeout === 300 && entry.async === true) {
         return [entry];
       }
       changed = true;
-      return [canonical];
+      return [{ ...entry, ...canonical }];
     });
     return retained.length ? [{ ...group, hooks: retained }] : [];
   });
-  if (found && !changed) return;
+  if (found && !changed) return () => {};
   if (!found) groups.push({ hooks: [canonical] });
-  writeSettings({ ...settings, hooks: { ...hooks, SessionEnd: groups } });
+  writeSettings(JSON.stringify({ ...settings, hooks: { ...hooks, SessionEnd: groups } }, null, 2) + "\n", 0o600);
+  return () => writeSettings(raw, mode);
 }
 
-export function uninstallClaudeCodeHook(): void {
-  if (!existsSync(CLAUDE_SETTINGS_PATH)) return;
-  const { settings, hooks, sessionEnd } = readSettings();
-  if (!hooks || !sessionEnd.some((group) => groupHooks(group).some(isOwnedHook))) return;
+export function uninstallClaudeCodeHook(): () => void {
+  if (!existsSync(CLAUDE_SETTINGS_PATH)) return () => {};
+  const { raw, mode, settings, hooks, sessionEnd } = readSettings();
+  if (!hooks || !sessionEnd.some((group) => groupHooks(group).some(isOwnedHook))) return () => {};
   const groups = sessionEnd.flatMap((group): unknown[] => {
     const entries = groupHooks(group);
     if (!isObject(group) || !entries.some(isOwnedHook)) return [group];
@@ -163,7 +164,8 @@ export function uninstallClaudeCodeHook(): void {
   });
   if (groups.length) hooks.SessionEnd = groups;
   else delete hooks.SessionEnd;
-  writeSettings(settings);
+  writeSettings(JSON.stringify(settings, null, 2) + "\n", 0o600);
+  return () => writeSettings(raw, mode);
 }
 
 export function isClaudeCodeHookInstalled(): boolean {

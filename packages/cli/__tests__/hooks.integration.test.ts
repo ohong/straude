@@ -53,7 +53,7 @@ test("deduplicates all owned hooks while preserving malformed entries and group 
   const user = command("echo straude push completed");
   const malformed = [null, "unexpected", { matcher: "x" }, { hooks: [null, user] }, { hooks: [] }];
   const first = { matcher: "clear", custom: true, hooks: [user, canonical] };
-  const durable = ["/opt/tools/node", "/home/O'Brien/packages/cli/dist/index.js", "push", "--non-interactive"]
+  const durable = ["/opt/tools/node", "/home/O'Brien/straude/packages/cli/dist/index.js", "push", "--non-interactive"]
     .map(shellQuote).join(" ");
   const settings = {
     hooks: {
@@ -88,6 +88,32 @@ test("deduplicates all owned hooks while preserving malformed entries and group 
     ...malformed, { ...first, hooks: [user] }, { matcher: "other", hooks: [user] },
   ]);
   expect(isClaudeCodeHookInstalled()).toBe(false);
+});
+
+test("upgrades a Windows Straude hook without changing its shell or an unrelated CLI hook", async () => {
+  const { installClaudeCodeHook, uninstallClaudeCodeHook, CLAUDE_SETTINGS_PATH } = await hookSettings();
+  const { exactBackgroundCommand } = await import("../src/lib/background-command.js");
+  const unrelated = { type: "command", command: "/usr/bin/node /work/other-project/packages/cli/dist/index.js push --non-interactive" };
+  const windows = {
+    type: "command",
+    command: String.raw`"C:\Program Files\nodejs\node.exe" "C:\Users\alice\AppData\Roaming\npm\node_modules\straude\dist\index.js" push --non-interactive`,
+    shell: "bash",
+  };
+  const group = { matcher: "clear", hooks: [unrelated, windows] };
+  writeFileSync(CLAUDE_SETTINGS_PATH, JSON.stringify({ hooks: { SessionEnd: [group] } }));
+  const groups = () => JSON.parse(readFileSync(CLAUDE_SETTINGS_PATH, "utf8")).hooks.SessionEnd;
+
+  installClaudeCodeHook();
+  expect(groups()).toEqual([{
+    ...group,
+    hooks: [unrelated, { ...windows, command: exactBackgroundCommand(), timeout: 300, async: true }],
+  }]);
+  uninstallClaudeCodeHook();
+  expect(groups()).toEqual([{ ...group, hooks: [unrelated] }]);
+
+  writeFileSync(CLAUDE_SETTINGS_PATH, JSON.stringify({ hooks: { SessionEnd: [group] } }));
+  uninstallClaudeCodeHook();
+  expect(groups()).toEqual([{ ...group, hooks: [unrelated] }]);
 });
 
 test.each([

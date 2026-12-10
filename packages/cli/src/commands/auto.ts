@@ -26,26 +26,16 @@ function schedulerDescription(scheduler: "launchd" | "cron"): string {
   return "cron (crontab)";
 }
 
-function disableExisting(config: StraudeConfig): void {
-  if (!config.auto_push?.enabled) return;
-  const mechanism = config.auto_push.mechanism ?? "scheduler";
-  if (mechanism === "hooks") {
-    uninstallClaudeCodeHook();
-  } else {
-    uninstallScheduler(config.auto_push.scheduler);
-  }
+function installConfiguredAutoPush(autoPush: NonNullable<StraudeConfig["auto_push"]>): () => void {
+  return autoPush.mechanism === "hooks"
+    ? installClaudeCodeHook()
+    : installScheduler(autoPush.time, autoPush.scheduler);
 }
 
-function installConfiguredAutoPush(autoPush: NonNullable<StraudeConfig["auto_push"]>): void {
-  const mechanism = autoPush.mechanism ?? "scheduler";
-  if (mechanism === "hooks") installClaudeCodeHook();
-  else installScheduler(autoPush.time, autoPush.scheduler);
-}
-
-function uninstallConfiguredAutoPush(autoPush: NonNullable<StraudeConfig["auto_push"]>): void {
-  const mechanism = autoPush.mechanism ?? "scheduler";
-  if (mechanism === "hooks") uninstallClaudeCodeHook();
-  else uninstallScheduler(autoPush.scheduler);
+function uninstallConfiguredAutoPush(autoPush: NonNullable<StraudeConfig["auto_push"]>): () => void {
+  return autoPush.mechanism === "hooks"
+    ? uninstallClaudeCodeHook()
+    : uninstallScheduler(autoPush.scheduler);
 }
 
 function persistAutoPush(
@@ -69,28 +59,19 @@ function configureAutoPush(
   const sameInstallation = previous !== undefined
     && previousMechanism === next.mechanism
     && (next.mechanism === "hooks" || previous.scheduler === next.scheduler);
-  // Both schedulers use the same wrapper. Removing the old one also removes that file.
-  if (previous && !sameInstallation) uninstallConfiguredAutoPush(previous);
-
-  let installed = false;
+  const rollbacks: (() => void)[] = [];
   try {
-    installConfiguredAutoPush(next);
-    installed = true;
+    // Both schedulers share the wrapper, which removing the old scheduler deletes.
+    if (previous && !sameInstallation) rollbacks.push(uninstallConfiguredAutoPush(previous));
+    rollbacks.push(installConfiguredAutoPush(next));
     persistAutoPush(config, next);
     config.auto_push = next;
   } catch (error) {
-    if (installed && !sameInstallation) {
+    for (const rollback of rollbacks.reverse()) {
       try {
-        uninstallConfiguredAutoPush(next);
+        rollback();
       } catch {
-        // Continue restoring the previous installation.
-      }
-    }
-    if (previous && (installed || !sameInstallation)) {
-      try {
-        installConfiguredAutoPush(previous);
-      } catch {
-        // Preserve the original installation or persistence error.
+        // Preserve the original error and continue restoring earlier changes.
       }
     }
     throw error;
@@ -163,14 +144,13 @@ export function disableAutoPush(config: StraudeConfig): void {
     return;
   }
 
-  const previous = config.auto_push;
-  disableExisting(config);
+  const rollback = uninstallConfiguredAutoPush(config.auto_push);
   try {
     persistAutoPush(config, undefined);
     delete config.auto_push;
   } catch (error) {
     try {
-      if (previous) installConfiguredAutoPush(previous);
+      rollback();
     } catch {
       // Preserve the configuration write failure.
     }

@@ -30,9 +30,18 @@ const fakeCron = `#!/bin/sh
 printf '%s\\n' "$1" >> "$FAKE_CALLS"
 case "$1" in
   -l)
-    if [ "$FAKE_READ_FAILURE" = 1 ]; then echo "permission denied" >&2; exit 1; fi
+    case "$FAKE_READ_FAILURE" in
+      1) echo "permission denied" >&2; exit 1 ;;
+      silent) exit 1 ;;
+      after-removal)
+        if [ ! -f "$FAKE_CRONTAB" ]; then echo "verification refused" >&2; exit 1; fi ;;
+    esac
     if [ -f "$FAKE_CRONTAB" ]; then cat "$FAKE_CRONTAB"; exit 0; fi
-    echo "no crontab for test" >&2
+    if [ "$FAKE_BUSYBOX" = 1 ]; then
+      echo "crontab: can't open '/var/spool/cron/crontabs/test': No such file or directory" >&2
+    else
+      echo "no crontab for test" >&2
+    fi
     exit 1 ;;
   -r) rm -f "$FAKE_CRONTAB" ;;
   -)
@@ -50,6 +59,7 @@ esac
 `;
 
 const fakeLaunchd = `#!/bin/sh
+printf '%s\\n' "$1" >> "$FAKE_CALLS"
 case "$1" in
   print)
     if [ -f "$FAKE_LOADED" ]; then exit 0; fi
@@ -91,6 +101,11 @@ describe.skipIf(process.platform === "win32")("scheduler transactions with POSIX
     vi.stubEnv("FAKE_CRONTAB", crontab);
     vi.stubEnv("FAKE_LOADED", loaded);
     vi.stubEnv("FAKE_CALLS", calls);
+    vi.stubEnv("FAKE_READ_FAILURE", undefined);
+    vi.stubEnv("FAKE_INSTALL_FAILURE", undefined);
+    vi.stubEnv("FAKE_ROLLBACK_FAILURE", undefined);
+    vi.stubEnv("FAKE_BOOTOUT_FAILURE", undefined);
+    vi.stubEnv("FAKE_BUSYBOX", undefined);
   });
 
   afterEach(() => {
@@ -107,6 +122,26 @@ describe.skipIf(process.platform === "win32")("scheduler transactions with POSIX
     expect(() => installScheduler("09:00", "cron")).toThrow("crontab -l failed: permission denied");
     expect(existsSync(wrapper)).toBe(false);
     expect(readFileSync(calls, "utf8")).toBe("-l\n");
+  });
+
+  test("a silent crontab read failure leaves the existing table and wrapper untouched", async () => {
+    const { installScheduler, wrapper } = await fixture();
+    writeFileSync(crontab, "# prior crontab\n");
+    vi.stubEnv("FAKE_READ_FAILURE", "silent");
+
+    expect(() => installScheduler("09:00", "cron")).toThrow("crontab -l failed");
+    expect(readFileSync(calls, "utf8")).toBe("-l\n");
+    expect(readFileSync(crontab, "utf8")).toBe("# prior crontab\n");
+    expect(existsSync(wrapper)).toBe(false);
+  });
+
+  test("installs cron when BusyBox reports a missing spool file", async () => {
+    const { installScheduler, isSchedulerInstalled, wrapper } = await fixture();
+    vi.stubEnv("FAKE_BUSYBOX", "1");
+
+    installScheduler("09:00", "cron");
+    expect(isSchedulerInstalled("cron")).toBe(true);
+    expect(existsSync(wrapper)).toBe(true);
   });
 
   test.each(["rename", "install", "rollback"])("preserves the cron snapshot on %s failure", async (failure) => {
@@ -161,11 +196,33 @@ describe.skipIf(process.platform === "win32")("scheduler transactions with POSIX
     expect(existsSync(wrapper)).toBe(false);
   });
 
+  test("restores cron when verification fails after removal", async () => {
+    const { installScheduler, uninstallScheduler, wrapper } = await fixture();
+    installScheduler("09:00", "cron");
+    const prior = readFileSync(crontab);
+    const original = readFileSync(wrapper);
+    vi.stubEnv("FAKE_READ_FAILURE", "after-removal");
+    writeFileSync(calls, "");
+
+    expect(() => uninstallScheduler("cron")).toThrow("crontab -l failed: verification refused");
+    expect(readFileSync(calls, "utf8")).toBe("-l\n-r\n-l\n-\n");
+    expect(readFileSync(crontab)).toEqual(prior);
+    expect(readFileSync(wrapper)).toEqual(original);
+  });
+
+  test("keeps a loaded launchd service when its plist is missing", async () => {
+    const { installScheduler, plist, wrapper } = await fixture();
+    writeFileSync(loaded, "");
+
+    expect(() => installScheduler("10:00", "launchd")).toThrow("service is loaded but its plist is missing");
+    expect(readFileSync(calls, "utf8")).toBe("print\n");
+    expect(existsSync(loaded)).toBe(true);
+    expect(existsSync(plist)).toBe(false);
+    expect(existsSync(wrapper)).toBe(false);
+  });
+
   test("escapes plist paths and keeps files until launchd unloads the job", async () => {
     const { installScheduler, uninstallScheduler, isSchedulerInstalled, plist, wrapper } = await fixture();
-    writeFileSync(loaded, "");
-    expect(existsSync(plist)).toBe(false);
-    expect(isSchedulerInstalled("launchd")).toBe(true);
     installScheduler("10:00", "launchd");
     const xml = readFileSync(plist, "utf8");
     expect(xml).toContain(`<string>${wrapper.replaceAll("&", "&amp;")}</string>`);
@@ -185,6 +242,27 @@ describe.skipIf(process.platform === "win32")("scheduler transactions with POSIX
     expect(isSchedulerInstalled("launchd")).toBe(false);
     expect(existsSync(plist)).toBe(false);
     expect(existsSync(wrapper)).toBe(false);
+  });
+
+  test.each([true, false])("restores launchd files and prior loaded state: %s", async (active) => {
+    const { installScheduler, isSchedulerInstalled, plist, wrapper } = await fixture();
+    installScheduler("09:00", "launchd");
+    const priorPlist = readFileSync(plist);
+    const original = Buffer.from([0, 255, 42]);
+    writeFileSync(wrapper, original);
+    chmodSync(wrapper, 0o710);
+    chmodSync(plist, 0o640);
+    if (!active) rmSync(loaded);
+
+    const rollback = installScheduler("12:00", "launchd");
+    expect(isSchedulerInstalled("launchd")).toBe(true);
+    rollback();
+
+    expect(isSchedulerInstalled("launchd")).toBe(active);
+    expect(readFileSync(plist)).toEqual(priorPlist);
+    expect(statSync(plist).mode & 0o777).toBe(0o640);
+    expect(readFileSync(wrapper)).toEqual(original);
+    expect(statSync(wrapper).mode & 0o777).toBe(0o710);
   });
 
   test("keeps the prior job after the inner cron install rolls back", async () => {
@@ -216,5 +294,48 @@ describe.skipIf(process.platform === "win32")("scheduler transactions with POSIX
     expect(isSchedulerInstalled("cron")).toBe(true);
     if (failRestore) expect(readFileSync(crontab, "utf8")).toMatch(/^0 12 /);
     else expect(readFileSync(crontab)).toEqual(prior);
+  });
+
+  test.each([true, false])("restores the exact cron installation on config failure, with prior config: %s", async (configured) => {
+    const { installScheduler, configPath, wrapper } = await fixture();
+    const { enableAutoPush } = await import("../src/commands/auto.js");
+    Object.defineProperty(process, "platform", { value: "linux" });
+    const config = autoConfig();
+    if (!configured) delete config.auto_push;
+    installScheduler("09:00", "cron");
+    const prior = readFileSync(crontab);
+    const original = Buffer.from([0, 255, 42]);
+    writeFileSync(wrapper, original);
+    chmodSync(wrapper, 0o710);
+    fault.renamePath = configPath;
+
+    expect(() => enableAutoPush(config, "12:00")).toThrow(fault.error);
+    expect(readFileSync(crontab)).toEqual(prior);
+    expect(readFileSync(wrapper)).toEqual(original);
+    expect(statSync(wrapper).mode & 0o777).toBe(0o710);
+  });
+
+  test("restores both installations when config fails during a switch from hooks to cron", async () => {
+    const { installScheduler, configPath, wrapper } = await fixture();
+    const { CLAUDE_SETTINGS_PATH } = await import("../src/lib/hooks.js");
+    const { enableAutoPush } = await import("../src/commands/auto.js");
+    Object.defineProperty(process, "platform", { value: "linux" });
+    const config = autoConfig();
+    config.auto_push!.mechanism = "hooks";
+    mkdirSync(dirname(CLAUDE_SETTINGS_PATH), { recursive: true });
+    const settings = Buffer.from('  {"hooks":{"SessionEnd":[{"matcher":"clear","hooks":[{"type":"command","command":"straude push","shell":"bash"}]}]}}\r\n');
+    writeFileSync(CLAUDE_SETTINGS_PATH, settings);
+    chmodSync(CLAUDE_SETTINGS_PATH, 0o640);
+    installScheduler("09:00", "cron");
+    const prior = readFileSync(crontab);
+    const original = readFileSync(wrapper);
+    fault.renamePath = configPath;
+
+    expect(() => enableAutoPush(config, "12:00")).toThrow(fault.error);
+    expect(config.auto_push?.mechanism).toBe("hooks");
+    expect(readFileSync(CLAUDE_SETTINGS_PATH)).toEqual(settings);
+    expect(statSync(CLAUDE_SETTINGS_PATH).mode & 0o777).toBe(0o640);
+    expect(readFileSync(crontab)).toEqual(prior);
+    expect(readFileSync(wrapper)).toEqual(original);
   });
 });

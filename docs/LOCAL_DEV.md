@@ -4,6 +4,9 @@ Run Straude locally without production Supabase credentials.
 
 ## Quick Start
 
+The native Supabase runtime requires macOS on Apple Silicon or Linux on x64 or
+arm64. On Windows or an Intel Mac, use the [Docker alternative](#docker-alternative).
+
 From the repo root, with Bun installed:
 
 ```bash
