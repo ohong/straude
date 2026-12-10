@@ -1,4 +1,4 @@
-import { LEGACY_TOOL, type UsageMetric, type UsageSummary } from "@/lib/usage-view";
+import { LEGACY_TOOL, fromMicrodollars, toMicrodollars, type UsageMetric, type UsageSummary } from "@/lib/usage-view";
 
 const TOOL_LABELS: Record<string, string> = {
   claude: "Claude Code",
@@ -28,8 +28,20 @@ export function toolLabels(rankedTools: readonly string[]): Map<string, string> 
     labels.set(tool, label);
     counts.set(label, (counts.get(label) ?? 0) + 1);
   }
+  const controlLabel = "All tools";
+  const used = new Set([controlLabel]);
+  for (const [label, count] of counts) {
+    if (count === 1) used.add(label);
+  }
   for (const [tool, label] of labels) {
-    if (counts.get(label)! > 1) labels.set(tool, `${label} (${tool})`);
+    if (label !== controlLabel && counts.get(label) === 1) continue;
+    const base = `${label} (${tool})`;
+    let candidate = base;
+    for (let suffix = 2; used.has(candidate); suffix += 1) {
+      candidate = `${base} #${suffix}`;
+    }
+    labels.set(tool, candidate);
+    used.add(candidate);
   }
   return labels;
 }
@@ -65,29 +77,27 @@ export function toolColors(rankedTools: readonly string[]): Map<string, string> 
 }
 
 const HALF_CENT_MICRODOLLARS = 5_000;
-const toMicrodollars = (usd: number) => Math.round(usd * 1_000_000);
 
 export function modelTableRows(summary: UsageSummary, metric: UsageMetric) {
   const rows: (Omit<UsageSummary["models"][number], "tool"> & { tool: string | null })[] = [];
-  let remainder = 0;
+  let remainderMicro = 0;
   for (const model of summary.models) {
-    const cost = toMicrodollars(model.cost);
-    if (model.model === "" && model.totalTokens === 0 && cost < HALF_CENT_MICRODOLLARS) {
-      remainder += model.cost;
+    const costMicro = toMicrodollars(model.cost);
+    if (model.model === "" && model.totalTokens === 0 && costMicro < HALF_CENT_MICRODOLLARS) {
+      remainderMicro += costMicro;
     } else {
-      rows.push({ ...model, cost: cost / 1_000_000 });
+      rows.push({ ...model, cost: fromMicrodollars(costMicro) });
     }
   }
 
-  const remainderMicrodollars = toMicrodollars(remainder);
-  if (remainderMicrodollars >= HALF_CENT_MICRODOLLARS) {
-    const cost = remainderMicrodollars / 1_000_000;
+  if (remainderMicro >= HALF_CENT_MICRODOLLARS) {
+    const summaryCostMicro = toMicrodollars(summary.cost);
     rows.push({
       tool: null,
       model: "",
-      cost,
+      cost: fromMicrodollars(remainderMicro),
       totalTokens: 0,
-      costShare: cost / summary.cost,
+      costShare: summaryCostMicro > 0 ? remainderMicro / summaryCostMicro : 0,
       tokenShare: 0,
     });
     rows.sort((a, b) => metric === "cost"

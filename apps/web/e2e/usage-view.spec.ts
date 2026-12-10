@@ -132,7 +132,7 @@ test("usage view aggregates spend and tokens by tool, model and day", { tag: "@c
       },
     });
     expect((await db.auth.signInWithPassword({ email, password })).error).toBeNull();
-    context = await browser.newContext({ baseURL });
+    context = await browser.newContext({ baseURL, hasTouch: true });
     await context.addCookies([...jar].map(([name, value]) => ({ name, value, url: baseURL!, sameSite: "Lax" })));
 
     const page = await context.newPage();
@@ -158,6 +158,27 @@ test("usage view aggregates spend and tokens by tool, model and day", { tag: "@c
     await expect(totals).toContainText("8.0k");
     await expect(totals).toContainText("2.0k");
     await expect(totals).toContainText("75.2%");
+
+    const plot = page.getByRole("group", { name: /^Inspect daily values by date/ });
+    const tooltip = plot.getByRole("status");
+    await plot.focus();
+    await plot.press("End");
+    await expect(tooltip).toContainText(dayLabel(today));
+    await expect(tooltip).toContainText("$12.50");
+    await plot.press("ArrowLeft");
+    await expect(tooltip).toContainText(dayLabel(shift(today, -1)));
+    await expect(tooltip).toContainText("$30.00");
+    await plot.press("ArrowRight");
+    await expect(tooltip).toContainText(dayLabel(today));
+    await plot.press("Home");
+    await expect(tooltip).toContainText(dayLabel(shift(today, -29)));
+    await plot.press("Escape");
+    await expect(tooltip).toBeEmpty();
+    const plotBounds = await plot.boundingBox();
+    expect(plotBounds).not.toBeNull();
+    await plot.tap({ position: { x: Math.floor(plotBounds!.width) - 2, y: 40 } });
+    await expect(tooltip).toContainText(dayLabel(today));
+    await expect(tooltip).toContainText("$12.50");
 
     const modelTable = page.getByRole("table");
     const firstModelRow = modelTable.getByRole("row").nth(1);

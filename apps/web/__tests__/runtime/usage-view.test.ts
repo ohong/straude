@@ -306,6 +306,48 @@ describe("summarizeUsage and rankTools", () => {
     expect(formatCurrency(remainder!.cost)).toBe("0.01");
   });
 
+  it("allocates every microdollar of sub-half-cent spend to its five models", () => {
+    const rows = buildUsageViewRows([makeRecord({
+      cost_usd: "0.004999",
+      model_breakdown: [0.001, 0.001, 0.001, 0.001, 0.000999].map((cost_usd, index) => ({
+        model: `model-${index}`, cost_usd,
+      })),
+    })]);
+    expect(rows).toHaveLength(5);
+    expect(rows.some((row) => row.model === "")).toBe(false);
+
+    const summary = summarizeUsage(rows, { start: "2026-11-20", end: "2026-11-20", metric: "cost" });
+    expect(summary.cost).toBe(0.004999);
+    expect(formatCurrency(summary.cost)).toBe("0.00");
+  });
+
+  it("rounds a half cent identically in the headline and model table across devices", () => {
+    const options = { start: "2026-11-20", end: "2026-11-20", metric: "cost" } as const;
+    const devices = [0.000004, 0.004996].map((cost_usd) => makeRecord({
+      cost_usd,
+      model_breakdown: [{ model: "shared-model", cost_usd }],
+    }));
+    const summary = summarizeUsage(buildUsageViewRows(devices), options);
+    const [row] = modelTableRows(summary, "cost");
+    expect(row?.cost).toBe(0.005);
+    expect(formatCurrency(row!.cost)).toBe("0.01");
+
+    const separateRows = devices.map((device, index) => ({
+      ...device,
+      agent: index === 0 ? "claude" : "codex",
+      model_breakdown: null,
+    }));
+    const combined = summarizeUsage(buildUsageViewRows(separateRows), options);
+    expect(modelTableRows(combined, "cost")).toEqual([
+      { tool: null, model: "", cost: 0.005, totalTokens: 0, costShare: 1, tokenShare: 0 },
+    ]);
+    for (const result of [summary, combined]) {
+      expect(result.cost).toBe(0.005);
+      expect(result.days[0]?.cost).toBe(0.005);
+      expect(formatCurrency(result.cost)).toBe("0.01");
+    }
+  });
+
   it("sorts tied tools and models by code unit", () => {
     const rows = buildUsageViewRows(["Ångström", "Zeta"].map((name) =>
       makeRecord({ agent: name, cost_usd: 1, model_breakdown: [{ model: name, cost_usd: 1 }] }),
@@ -391,27 +433,52 @@ describe("loadUsageView", () => {
     updated: ReturnType<typeof deviceRow>[],
     expected: ReturnType<typeof deviceRow>[],
     queryCount: number,
+    { writeAtRequest = 2, repeatWrite = false } = {},
   ) {
+    const db = mockUsageDb(initial, updated, writeAtRequest, repeatWrite);
+    const result = await readUsage(db.client);
+    expect(db.fetch).toHaveBeenCalledTimes(queryCount);
+    expect(result.rows).toEqual(buildUsageViewRows(expected));
+    return result;
+  }
+
+  function mockUsageDb(
+    initial: ReturnType<typeof deviceRow>[],
+    updated: ReturnType<typeof deviceRow>[],
+    writeAtRequest: number,
+    repeatWrite: boolean,
+  ) {
+    let request = 0;
+    let version = 0;
     const fetch = vi.fn(async (input: RequestInfo | URL) => {
       const url = new URL(String(input));
-      expect(url.pathname).toBe("/rest/v1/usage_agent_daily");
+      request += 1;
+      if (request === writeAtRequest || (repeatWrite && url.searchParams.has("device_id"))) version += 1;
       expect(url.searchParams.getAll("user_id")).toEqual(["eq.user-1"]);
+      if (url.pathname === "/rest/v1/daily_usage") {
+        expect([`eq.${earlierDate}`, `eq.${boundaryDate}`]).toContain(url.searchParams.get("date"));
+        expect(url.searchParams.get("select")).toBe("updated_at");
+        return Response.json([{ updated_at: new Date(Date.UTC(2026, 10, 25, 12, 0, version)).toISOString() }]);
+      }
+      expect(url.pathname).toBe("/rest/v1/usage_agent_daily");
       expect(url.searchParams.has("offset")).toBe(false);
       expect(url.searchParams.get("limit")).toBe("500");
       expect(url.searchParams.get("select")?.split(",")).toContain("device_id");
 
-      const snapshot = fetch.mock.calls.length === 1 ? initial : updated;
+      const snapshot = version === 0 ? initial : updated;
       const filters = [...url.searchParams.entries()].filter(([key]) =>
         key === "date" || key === "device_id" || key === "agent");
       const order = url.searchParams.get("order")!.split(",").map((clause) =>
         clause.split(".")[0] as "date" | "device_id" | "agent");
       const rows = snapshot.filter((row) => filters.every(([key, filter]) => {
-        const [operator, value] = filter.split(".");
+        const dot = filter.indexOf(".");
+        const operator = filter.slice(0, dot);
+        const value = filter.slice(dot + 1);
         const field = row[key as "date" | "device_id" | "agent"];
         if (operator === "eq") return field === value;
-        if (operator === "gte") return field >= value!;
+        if (operator === "gte") return field >= value;
         expect(operator).toBe("gt");
-        return field > value!;
+        return field > value;
       })).sort((a, b) => {
         for (const key of order) {
           if (a[key] !== b[key]) return a[key] < b[key] ? -1 : 1;
@@ -420,18 +487,18 @@ describe("loadUsageView", () => {
       });
       return Response.json(rows.slice(0, 500));
     });
-    const db = createClient("http://localhost:54321", "test-key", {
+    const client = createClient("http://localhost:54321", "test-key", {
       auth: { persistSession: false, autoRefreshToken: false },
       global: { fetch },
     });
+    return { client, fetch };
+  }
 
+  async function readUsage(db: SupabaseClient) {
     vi.useFakeTimers({ toFake: ["Date"] });
     try {
       vi.setSystemTime(new Date("2026-11-25T12:00:00Z"));
-      const result = await loadUsageView(db, "user-1", "UTC");
-      expect(fetch).toHaveBeenCalledTimes(queryCount);
-      expect(result.rows).toEqual(buildUsageViewRows(expected));
-      return result;
+      return await loadUsageView(db, "user-1", "UTC");
     } finally {
       vi.useRealTimers();
     }
@@ -456,32 +523,54 @@ describe("loadUsageView", () => {
     const initial = [...devices(earlierDate, 499), ...devices(boundaryDate, 2)];
     const updated = [...initial, deviceRow(earlierDate, "backfill")];
     await loadAcrossWrite(initial, updated, initial, 2);
-    await loadAcrossWrite(updated, updated, updated, 3);
+    await loadAcrossWrite(updated, updated, updated, 6, { writeAtRequest: Infinity });
   });
 
-  it("keeps the final device when an earlier device is deleted between pages", async () => {
+  it("re-reads page one after a device is deleted before the day version check", async () => {
     const initial = devices(boundaryDate, 501);
-    await loadAcrossWrite(initial, initial.slice(1), initial, 3);
+    const updated = initial.slice(1);
+    await loadAcrossWrite(initial, updated, updated, 6);
   });
 
-  it("keeps the final device and replaces the boundary device after an earlier insert", async () => {
+  it("re-reads page one after an earlier insert and a boundary device replacement", async () => {
     const initial = devices(boundaryDate, 501);
     initial[499] = deviceRow(boundaryDate, "499", LEGACY_TOOL);
-    const expected = devices(boundaryDate, 501);
-    const updated = [...expected, deviceRow(boundaryDate, "000-extra")];
-    const result = await loadAcrossWrite(initial, updated, expected, 3);
-    expect(result.rows.filter((row) => row.model === "499").map((row) => row.tool)).toEqual(["claude"]);
-    expect(result.rows.some((row) => row.model === "500")).toBe(true);
+    const updated = [...devices(boundaryDate, 501), deviceRow(boundaryDate, "000-extra")];
+    await loadAcrossWrite(initial, updated, updated, 6);
   });
 
-  it("drains agents for one device before continuing to the next device and date", async () => {
+  it("retries when reconciliation moves an already-read row ahead of the device cursor", async () => {
+    const initial = devices(boundaryDate, 501);
+    const updated = [...initial.slice(1), deviceRow(boundaryDate, "501")];
+    const result = await loadAcrossWrite(initial, updated, updated, 10, { writeAtRequest: 4 });
+    expect(result.rows).toHaveLength(501);
+  });
+
+  it("retries when an authoritative correction replaces 501 agents with two", async () => {
+    const initial = Array.from({ length: 501 }, (_, index) =>
+      deviceRow(boundaryDate, "000", String(index).padStart(3, "0")));
+    const updated = [deviceRow(boundaryDate, "000", "claude"), deviceRow(boundaryDate, "000", "codex")];
+    const result = await loadAcrossWrite(initial, updated, updated, 10, { writeAtRequest: 4 });
+    expect(result.rows).toHaveLength(2);
+  });
+
+  it("rejects the read after three attempts with persistent writes", async () => {
+    const rows = devices(boundaryDate, 501);
+    const { client, fetch } = mockUsageDb(rows, rows, Infinity, true);
+    await expect(readUsage(client)).rejects.toThrow("Unable to load usage view (concurrent usage update)");
+    expect(fetch).toHaveBeenCalledTimes(13);
+  });
+
+  it("drains a dotted Unicode agent boundary before the next device and date", async () => {
     const rows = [
-      ...Array.from({ length: 501 }, (_, index) =>
+      ...Array.from({ length: 499 }, (_, index) =>
         deviceRow(boundaryDate, "000", String(index).padStart(3, "0"))),
+      deviceRow(boundaryDate, "000", "499.foo,bar (Å)"),
+      deviceRow(boundaryDate, "000", "500"),
       deviceRow(boundaryDate, "001"),
       deviceRow(nextDate, "000"),
     ];
-    await loadAcrossWrite(rows, rows, rows, 4);
+    await loadAcrossWrite(rows, rows, rows, 7, { writeAtRequest: Infinity });
   });
 
   it("throws when Supabase returns an error", async () => {
@@ -507,6 +596,14 @@ describe("usage-tools and formatPercent", () => {
       ["Codex", "Codex (Codex)"],
       ["claude", "Claude Code"],
     ]));
+  });
+
+  it("reserves the All tools control and literal labels before disambiguating", () => {
+    const labels = toolLabels(["codex", "Codex", "Codex (codex)", "All tools"]);
+    expect(new Set(labels.values()).size).toBe(4);
+    expect([...labels.values()]).not.toContain("All tools");
+    expect(labels.get("Codex (codex)")).toBe("Codex (codex)");
+    expect(labels.get("codex")).toBe("Codex (codex) #2");
   });
 
   it("maps known tool labels and assigns stable colors", () => {

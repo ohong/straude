@@ -57,7 +57,6 @@ export interface AgentDailyRecord {
 }
 
 const TOKEN_KEYS = ["input", "cacheRead", "cacheWrite", "output", "reasoning", "other"] as const;
-const COST_EPSILON = 1e-9;
 const DAY_MS = 86_400_000;
 const compareText = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
@@ -76,6 +75,15 @@ const count = (value: unknown) => {
   const parsed = Number(value ?? 0);
   return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
 };
+
+export function toMicrodollars(value: unknown): number {
+  const parsed = Number(value ?? 0);
+  return Number.isFinite(parsed) && parsed > 0 ? Math.round(parsed * 1_000_000) : 0;
+}
+
+export function fromMicrodollars(microdollars: number): number {
+  return microdollars / 1_000_000;
+}
 
 function readTokens(source: Record<string, unknown>, legacy: boolean): UsageTokens {
   const reasoning = count(source.reasoning_output_tokens);
@@ -110,12 +118,12 @@ export function windowStart(end: string, days: number): string {
  * not account for lands in a cell with model "", so sums always match the row.
  */
 export function buildUsageViewRows(records: readonly AgentDailyRecord[]): UsageViewRow[] {
-  const cells = new Map<string, UsageViewRow>();
+  const cells = new Map<string, Omit<UsageViewRow, "cost"> & { costMicro: number }>();
   const cell = (date: string, tool: string, model: string) => {
     const key = `${date}\u0000${tool}\u0000${model}`;
     let row = cells.get(key);
     if (!row) {
-      row = { date, tool, model, cost: 0, tokens: emptyTokens() };
+      row = { date, tool, model, costMicro: 0, tokens: emptyTokens() };
       cells.set(key, row);
     }
     return row;
@@ -124,7 +132,7 @@ export function buildUsageViewRows(records: readonly AgentDailyRecord[]): UsageV
   for (const record of records) {
     const legacy = record.agent === LEGACY_TOOL;
     const remaining = readTokens(record as unknown as Record<string, unknown>, legacy);
-    let remainingCost = count(record.cost_usd);
+    let remainingCostMicro = toMicrodollars(record.cost_usd);
 
     for (const entry of record.model_breakdown ?? []) {
       if (!entry || typeof entry !== "object") continue;
@@ -135,23 +143,24 @@ export function buildUsageViewRows(records: readonly AgentDailyRecord[]): UsageV
         tokens[key] = Math.min(tokens[key], remaining[key]);
         remaining[key] -= tokens[key];
       }
-      const cost = Math.min(count(entry.cost_usd), remainingCost);
-      remainingCost = Math.round((remainingCost - cost) * 1_000_000) / 1_000_000;
-      if (cost <= COST_EPSILON && totalTokens(tokens) === 0) continue;
+      const costMicro = Math.min(toMicrodollars(entry.cost_usd), remainingCostMicro);
+      remainingCostMicro -= costMicro;
+      if (costMicro === 0 && totalTokens(tokens) === 0) continue;
       const target = cell(record.date, record.agent, model);
-      target.cost += cost;
+      target.costMicro += costMicro;
       addTokens(target.tokens, tokens);
     }
 
-    if (remainingCost > COST_EPSILON || totalTokens(remaining) > 0) {
+    if (remainingCostMicro > 0 || totalTokens(remaining) > 0) {
       const target = cell(record.date, record.agent, "");
-      target.cost += remainingCost > COST_EPSILON ? remainingCost : 0;
+      target.costMicro += remainingCostMicro;
       addTokens(target.tokens, remaining);
     }
   }
 
-  return [...cells.values()].sort((a, b) =>
-    compareText(a.date, b.date) || compareText(a.tool, b.tool) || compareText(a.model, b.model));
+  return [...cells.values()]
+    .sort((a, b) => compareText(a.date, b.date) || compareText(a.tool, b.tool) || compareText(a.model, b.model))
+    .map(({ costMicro, ...row }) => ({ ...row, cost: fromMicrodollars(costMicro) }));
 }
 
 interface UsageToolTotals {
@@ -194,96 +203,111 @@ export interface UsageSummary {
   days: UsageDayTotals[];
 }
 
+interface UsageMicroTotals {
+  costMicro: number;
+  totalTokens: number;
+}
+
+function usageTotalsInDollars({ costMicro, totalTokens }: UsageMicroTotals) {
+  return { cost: fromMicrodollars(costMicro), totalTokens };
+}
+
 export function summarizeUsage(
   rows: readonly UsageViewRow[],
   options: { start: string; end: string; metric: UsageMetric; tool?: string | null },
 ): UsageSummary {
   const { start, end, metric, tool = null } = options;
-  const days = new Map<string, UsageDayTotals>(
-    enumerateDates(start, end).map((date) => [date, { date, cost: 0, totalTokens: 0, byTool: new Map() }]),
+  const days = new Map<string, UsageMicroTotals & { date: string; byTool: Map<string, UsageMicroTotals> }>(
+    enumerateDates(start, end).map((date) => [date, { date, costMicro: 0, totalTokens: 0, byTool: new Map() }]),
   );
   const tokens = emptyTokens();
-  const tools = new Map<string, { cost: number; totalTokens: number; dates: Set<string> }>();
-  const models = new Map<string, { tool: string; model: string; cost: number; totalTokens: number }>();
+  const tools = new Map<string, UsageMicroTotals & { dates: Set<string> }>();
+  const models = new Map<string, UsageMicroTotals & { tool: string; model: string }>();
   const activeDates = new Set<string>();
-  let cost = 0;
+  let costMicro = 0;
 
   for (const row of rows) {
     const day = days.get(row.date);
     if (!day || (tool !== null && row.tool !== tool)) continue;
     const rowTokens = totalTokens(row.tokens);
-    if (row.cost <= 0 && rowTokens <= 0) continue;
+    const rowCostMicro = toMicrodollars(row.cost);
+    if (rowCostMicro === 0 && rowTokens <= 0) continue;
 
-    cost += row.cost;
+    costMicro += rowCostMicro;
     addTokens(tokens, row.tokens);
     activeDates.add(row.date);
 
-    day.cost += row.cost;
+    day.costMicro += rowCostMicro;
     day.totalTokens += rowTokens;
     const dayTool = day.byTool.get(row.tool);
     day.byTool.set(row.tool, {
-      cost: (dayTool?.cost ?? 0) + row.cost,
+      costMicro: (dayTool?.costMicro ?? 0) + rowCostMicro,
       totalTokens: (dayTool?.totalTokens ?? 0) + rowTokens,
     });
 
     let toolTotals = tools.get(row.tool);
     if (!toolTotals) {
-      toolTotals = { cost: 0, totalTokens: 0, dates: new Set() };
+      toolTotals = { costMicro: 0, totalTokens: 0, dates: new Set() };
       tools.set(row.tool, toolTotals);
     }
-    toolTotals.cost += row.cost;
+    toolTotals.costMicro += rowCostMicro;
     toolTotals.totalTokens += rowTokens;
     toolTotals.dates.add(row.date);
 
     const modelKey = `${row.tool}\u0000${row.model}`;
     let modelTotals = models.get(modelKey);
     if (!modelTotals) {
-      modelTotals = { tool: row.tool, model: row.model, cost: 0, totalTokens: 0 };
+      modelTotals = { tool: row.tool, model: row.model, costMicro: 0, totalTokens: 0 };
       models.set(modelKey, modelTotals);
     }
-    modelTotals.cost += row.cost;
+    modelTotals.costMicro += rowCostMicro;
     modelTotals.totalTokens += rowTokens;
   }
 
   const allTokens = totalTokens(tokens);
   const share = (value: number, whole: number) => (whole > 0 ? value / whole : 0);
-  const byMetric = <T extends { cost: number; totalTokens: number }>(a: T, b: T) =>
+  const byMetric = (a: UsageMicroTotals, b: UsageMicroTotals) =>
     metric === "cost"
-      ? b.cost - a.cost || b.totalTokens - a.totalTokens
-      : b.totalTokens - a.totalTokens || b.cost - a.cost;
+      ? b.costMicro - a.costMicro || b.totalTokens - a.totalTokens
+      : b.totalTokens - a.totalTokens || b.costMicro - a.costMicro;
   const allInput = tokens.input + tokens.cacheRead + tokens.cacheWrite;
 
   return {
-    cost,
+    cost: fromMicrodollars(costMicro),
     totalTokens: allTokens,
     tokens,
     activeDays: activeDates.size,
     cacheHitRate: allInput > 0 ? tokens.cacheRead / allInput : null,
     tools: [...tools]
+      .sort(([a, left], [b, right]) => byMetric(left, right) || compareText(a, b))
       .map(([name, totals]) => ({
         tool: name,
-        cost: totals.cost,
-        totalTokens: totals.totalTokens,
-        costShare: share(totals.cost, cost),
+        ...usageTotalsInDollars(totals),
+        costShare: share(totals.costMicro, costMicro),
         tokenShare: share(totals.totalTokens, allTokens),
         activeDays: totals.dates.size,
-      }))
-      .sort((a, b) => byMetric(a, b) || compareText(a.tool, b.tool)),
+      })),
     models: [...models.values()]
+      .sort((a, b) => byMetric(a, b) || compareText(a.model, b.model) || compareText(a.tool, b.tool))
       .map((totals) => ({
-        ...totals,
-        costShare: share(totals.cost, cost),
+        tool: totals.tool,
+        model: totals.model,
+        ...usageTotalsInDollars(totals),
+        costShare: share(totals.costMicro, costMicro),
         tokenShare: share(totals.totalTokens, allTokens),
-      }))
-      .sort((a, b) => byMetric(a, b) || compareText(a.model, b.model) || compareText(a.tool, b.tool)),
-    days: [...days.values()],
+      })),
+    days: [...days.values()].map((day) => ({
+      date: day.date,
+      ...usageTotalsInDollars(day),
+      byTool: new Map([...day.byTool].map(([name, totals]) => [name, usageTotalsInDollars(totals)])),
+    })),
   };
 }
 
 /** Tools ranked by cost over every loaded row, so a tool keeps its colour across windows and metrics. */
 export function rankTools(rows: readonly UsageViewRow[]): string[] {
   const costs = new Map<string, number>();
-  for (const row of rows) costs.set(row.tool, (costs.get(row.tool) ?? 0) + row.cost);
+  for (const row of rows) costs.set(row.tool, (costs.get(row.tool) ?? 0) + toMicrodollars(row.cost));
   return [...costs]
     .sort((a, b) => b[1] - a[1] || compareText(a[0], b[0]))
     .map(([tool]) => tool);

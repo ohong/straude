@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
-import type { UsageDayTotals, UsageMetric } from "@/lib/usage-view";
+import { fromMicrodollars, toMicrodollars, type UsageDayTotals, type UsageMetric } from "@/lib/usage-view";
 import { toolLabel } from "./usage-tools";
 
 const VIEW_WIDTH = 960;
@@ -178,9 +178,9 @@ export function UsageChart({
     for (const tool of tools) {
       const value = valueFor(day, tool);
       values.set(tool, value);
-      total += value;
+      total += metric === "cost" ? toMicrodollars(value) : value;
     }
-    return { date, values, total };
+    return { date, values, total: metric === "cost" ? fromMicrodollars(total) : total };
   });
 
   const series: ChartSeries[] = tools
@@ -211,7 +211,7 @@ export function UsageChart({
 
   return (
     <div
-      role="img"
+      role="group"
       aria-label={`Daily ${metricLabel} by tool${range}`}
       className="flex flex-col gap-1"
     >
@@ -385,7 +385,7 @@ function UsageChartPlot({
     return () => observer.disconnect();
   }, [hoverIndex, positionTooltip]);
 
-  const handleMove = (event: React.MouseEvent<HTMLDivElement>) => {
+  const selectPointerDate = (event: React.PointerEvent<HTMLDivElement>) => {
     const plot = plotRef.current;
     if (plot === null || periods.length === 0) return;
     const bounds = plot.getBoundingClientRect();
@@ -399,18 +399,61 @@ function UsageChartPlot({
     setHoverIndex(Math.min(periods.length - 1, Math.max(0, index)));
   };
 
+  const clearSelection = () => {
+    hoverPositionRef.current = null;
+    setHoverIndex(null);
+  };
+
+  const handleKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    const lastIndex = periods.length - 1;
+    if (lastIndex < 0) return;
+    let index: number;
+    switch (event.key) {
+      case "ArrowLeft": index = Math.max(0, (hoverIndex ?? lastIndex + 1) - 1); break;
+      case "ArrowRight": index = Math.min(lastIndex, (hoverIndex ?? -1) + 1); break;
+      case "Home": index = 0; break;
+      case "End": index = lastIndex; break;
+      case "Escape":
+        if (hoverIndex === null) return;
+        event.preventDefault();
+        event.stopPropagation();
+        clearSelection();
+        return;
+      default: return;
+    }
+
+    event.preventDefault();
+    const plot = event.currentTarget;
+    hoverPositionRef.current = {
+      x: plot.clientWidth * (lastIndex === 0 ? 0.5 : index / lastIndex),
+      y: plot.clientHeight / 2,
+    };
+    positionTooltip();
+    setHoverIndex(index);
+  };
+
   const hoveredPeriod = hoverIndex === null ? undefined : periods[hoverIndex];
   const hoveredColumn = hoverIndex === null ? undefined : columns[hoverIndex];
 
   return (
     <div
       ref={plotRef}
-      className="relative h-56 flex-1"
-      onMouseMove={handleMove}
-      onMouseLeave={() => {
-        hoverPositionRef.current = null;
-        setHoverIndex(null);
+      role="group"
+      aria-label="Inspect daily values by date; use Left and Right arrow keys"
+      tabIndex={0}
+      className="relative h-56 flex-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+      onKeyDown={handleKeyDown}
+      onBlur={clearSelection}
+      onPointerMove={(event) => {
+        if (event.pointerType !== "touch") selectPointerDate(event);
       }}
+      onPointerLeave={(event) => {
+        if (event.pointerType !== "touch") clearSelection();
+      }}
+      onPointerDown={(event) => {
+        if (event.pointerType === "touch") selectPointerDate(event);
+      }}
+      onPointerCancel={clearSelection}
     >
       <svg
         className="h-full w-full"
@@ -433,44 +476,46 @@ function UsageChartPlot({
         )}
       </svg>
 
-      {hoverIndex === null || hoveredPeriod === undefined ? null : (
-        <div
-          ref={tooltipRef}
-          className="pointer-events-none absolute z-10 min-w-36 max-w-full rounded border border-border bg-background px-2.5 py-2 text-xs shadow-lg"
-          style={{
-            left: "var(--usage-tooltip-left, 0px)",
-            top: "var(--usage-tooltip-top, 0px)",
-          }}
-        >
-          <div className="mb-1 text-muted">{formatUsageDay(hoveredPeriod)}</div>
-          {tools.map((tool) => (
-            <div key={tool} className="flex items-center justify-between gap-3">
-              <span className="flex items-center gap-1.5 text-muted">
-                <span
-                  aria-hidden
-                  className="size-2 shrink-0 rounded-full"
-                  style={{
-                    backgroundColor:
-                      colors.get(tool) ?? "var(--color-foreground)",
-                  }}
-                />
-                {labels.get(tool) ?? toolLabel(tool)}
-              </span>
-              <span className="tabular-nums text-foreground">
-                {formatValue(hoveredColumn?.values.get(tool) ?? 0)}
-              </span>
-            </div>
-          ))}
-          {tools.length !== 1 ? (
-            <div className="mt-1 flex items-center justify-between gap-3 border-t border-border pt-1">
-              <span className="text-muted">Total</span>
-              <span className="tabular-nums text-foreground">
-                {formatValue(hoveredColumn?.total ?? 0)}
-              </span>
-            </div>
-          ) : null}
-        </div>
-      )}
+      <div role="status">
+        {hoverIndex === null || hoveredPeriod === undefined ? null : (
+          <div
+            ref={tooltipRef}
+            className="pointer-events-none absolute z-10 min-w-36 max-w-full rounded border border-border bg-background px-2.5 py-2 text-xs shadow-lg"
+            style={{
+              left: "var(--usage-tooltip-left, 0px)",
+              top: "var(--usage-tooltip-top, 0px)",
+            }}
+          >
+            <div className="mb-1 text-muted">{formatUsageDay(hoveredPeriod)}</div>
+            {tools.map((tool) => (
+              <div key={tool} className="flex items-center justify-between gap-3">
+                <span className="flex items-center gap-1.5 text-muted">
+                  <span
+                    aria-hidden
+                    className="size-2 shrink-0 rounded-full"
+                    style={{
+                      backgroundColor:
+                        colors.get(tool) ?? "var(--color-foreground)",
+                    }}
+                  />
+                  {labels.get(tool) ?? toolLabel(tool)}
+                </span>
+                <span className="tabular-nums text-foreground">
+                  {formatValue(hoveredColumn?.values.get(tool) ?? 0)}
+                </span>
+              </div>
+            ))}
+            {tools.length !== 1 ? (
+              <div className="mt-1 flex items-center justify-between gap-3 border-t border-border pt-1">
+                <span className="text-muted">Total</span>
+                <span className="tabular-nums text-foreground">
+                  {formatValue(hoveredColumn?.total ?? 0)}
+                </span>
+              </div>
+            ) : null}
+          </div>
+        )}
+      </div>
     </div>
   );
 }
