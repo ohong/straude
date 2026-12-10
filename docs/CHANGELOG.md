@@ -8,6 +8,7 @@ Published CLI 0.3.0 includes private workspace sync and requires ccusage 20.0.26
 
 ### Added
 
+- **Personal weekly review.** Open the review from Usage to compare active days, estimated API value, tools, and models across the same elapsed weekdays. See received coverage and the latest personal usage receipt alongside the comparison.
 - **Deterministic static analysis and safety invariant checks.** Added `knip` (`bun run knip`) across all workspaces (replacing the apps/web-only `depcheck` wrapper in CI), enforced ESLint server-only component import boundaries and legacy Supabase key bans, extended `typecheck` to cover all `__tests__` suites across `@straude/shared`, `@straude/web`, and `packages/cli`, promoted `scripts/check-usage-migrations.mjs` into the fast `web-checks` CI job, and added zero-mock protocol/accounting/security/structural invariant tests (`packages/shared/__tests__/protocol-invariants.test.ts`, `apps/web/__tests__/runtime/safety-invariants.test.ts`, `packages/cli/__tests__/accounting-invariants.test.ts`).
 - **Optional build note after CLI sync.** When the latest synced day creates a post, the CLI offers a one-line title in an interactive terminal. Press Enter to skip. If saving the title fails, usage stays synced and the CLI prints a link to edit the post.
 - **Personal Usage page at `/usage`.** Spend and tokens by tool, model and day over 7, 30 or 90-day windows, with a daily cost/token chart, totals, share breakdowns and model/day tables.
