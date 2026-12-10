@@ -1,6 +1,6 @@
 import { formatPercent } from "@/lib/utils/format";
 
-export interface UsageShareSegment {
+interface UsageShareSegment {
   label: string;
   value: number;
   color: string;

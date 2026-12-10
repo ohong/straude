@@ -1,4 +1,4 @@
-import { LEGACY_TOOL } from "@/lib/usage-view";
+import { LEGACY_TOOL, type UsageMetric, type UsageSummary } from "@/lib/usage-view";
 
 const TOOL_LABELS: Record<string, string> = {
   claude: "Claude Code",
@@ -17,7 +17,7 @@ const TOOL_LABELS: Record<string, string> = {
 };
 
 export function toolLabel(tool: string): string {
-  return TOOL_LABELS[tool] ?? tool;
+  return Object.hasOwn(TOOL_LABELS, tool) ? TOOL_LABELS[tool]! : tool;
 }
 
 export function inkColor(percent: number): string {
@@ -33,19 +33,46 @@ const FALLBACK_COLORS = [
 ];
 
 /** Colours keyed off the all-time ranking so a tool keeps its colour across windows and metrics. */
-export function toolColors(rankedTools: readonly string[]): Record<string, string> {
-  const colors: Record<string, string> = {};
+export function toolColors(rankedTools: readonly string[]): Map<string, string> {
+  const colors = new Map<string, string>();
   let fallbackIndex = 0;
   for (const tool of rankedTools) {
     if (tool === "claude") {
-      colors[tool] = "var(--color-accent)";
+      colors.set(tool, "var(--color-accent)");
     } else if (tool === "codex") {
-      colors[tool] = "var(--color-foreground)";
+      colors.set(tool, "var(--color-foreground)");
     } else if (tool === LEGACY_TOOL) {
-      colors[tool] = inkColor(45);
+      colors.set(tool, inkColor(45));
     } else {
-      colors[tool] = FALLBACK_COLORS[fallbackIndex++ % FALLBACK_COLORS.length];
+      colors.set(tool, FALLBACK_COLORS[fallbackIndex++ % FALLBACK_COLORS.length]);
     }
   }
   return colors;
+}
+
+export function modelTableRows(summary: UsageSummary, metric: UsageMetric) {
+  const rows: (Omit<UsageSummary["models"][number], "tool"> & { tool: string | null })[] = [];
+  let remainder = 0;
+  for (const model of summary.models) {
+    if (model.model === "" && model.totalTokens === 0 && model.cost < 0.005) {
+      remainder += model.cost;
+    } else {
+      rows.push(model);
+    }
+  }
+
+  if (remainder >= 0.005) {
+    rows.push({
+      tool: null,
+      model: "",
+      cost: remainder,
+      totalTokens: 0,
+      costShare: remainder / summary.cost,
+      tokenShare: 0,
+    });
+    rows.sort((a, b) => metric === "cost"
+      ? b.cost - a.cost || b.totalTokens - a.totalTokens
+      : b.totalTokens - a.totalTokens || b.cost - a.cost);
+  }
+  return rows;
 }

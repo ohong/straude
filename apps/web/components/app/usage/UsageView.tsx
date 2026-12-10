@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useMemo, useState } from "react";
 import { cn } from "@/lib/utils/cn";
 import {
@@ -16,10 +17,9 @@ import {
   type UsageViewData,
   type UsageWindowDays,
 } from "@/lib/usage-view";
-import { FirstSyncCommandCard } from "@/components/app/activation/FirstSyncCommandCard";
 import { UsageChart, formatUsageDay } from "./UsageChart";
 import { UsageShareBar } from "./UsageShareBar";
-import { inkColor, toolColors, toolLabel } from "./usage-tools";
+import { inkColor, modelTableRows, toolColors, toolLabel } from "./usage-tools";
 
 const WINDOW_OPTIONS = USAGE_WINDOW_DAYS.map((days) => ({
   value: days,
@@ -105,11 +105,15 @@ export function UsageView({
 
   const selectWindow = (days: UsageWindowDays) => {
     setWindowDays(days);
-    window.history.replaceState(null, "", `?range=${days}&metric=${metric}`);
+    const url = new URL(window.location.href);
+    url.searchParams.set("range", String(days));
+    window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`);
   };
   const selectMetric = (next: UsageMetric) => {
     setMetric(next);
-    window.history.replaceState(null, "", `?range=${windowDays}&metric=${next}`);
+    const url = new URL(window.location.href);
+    url.searchParams.set("metric", next);
+    window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`);
   };
 
   const end = data?.end;
@@ -174,9 +178,11 @@ export function UsageView({
               Unable to load usage. Refresh to try again.
             </p>
           ) : data.rows.length === 0 ? (
-            <div className="pt-6">
-              <FirstSyncCommandCard surface="feed" />
-            </div>
+            <section className="space-y-2 py-6">
+              <h2 className="text-base font-semibold">No usage in the last 90 days</h2>
+              <p className="text-sm text-muted">Daily usage synced by the CLI in this window will appear here.</p>
+              <Link href="/cli" className="inline-block text-sm underline">CLI setup guide</Link>
+            </section>
           ) : (
             <div className="flex flex-col gap-8 pt-6 pb-10">
               <section className="grid gap-6 @3xl:grid-cols-[minmax(0,18rem)_minmax(0,1fr)]">
@@ -203,7 +209,7 @@ export function UsageView({
                             className="size-2 shrink-0 rounded-full"
                             style={{
                               backgroundColor:
-                                colors[entry.tool] ?? "var(--color-foreground)",
+                                colors.get(entry.tool) ?? "var(--color-foreground)",
                             }}
                           />
                           <span className="flex min-w-0 items-baseline gap-1.5">
@@ -289,7 +295,7 @@ export function UsageView({
                       value:
                         metric === "cost" ? entry.cost : entry.totalTokens,
                       color:
-                        colors[entry.tool] ?? "var(--color-foreground)",
+                        colors.get(entry.tool) ?? "var(--color-foreground)",
                     }))}
                     format={formatValue}
                   />
@@ -345,7 +351,7 @@ export function UsageView({
 
                 {breakdown === "model" ? (
                   <ModelBreakdownTable
-                    models={summary.models}
+                    models={modelTableRows(summary, metric)}
                     metric={metric}
                     colors={colors}
                   />
@@ -370,9 +376,9 @@ function ModelBreakdownTable({
   metric,
   colors,
 }: {
-  models: ReturnType<typeof summarizeUsage>["models"];
+  models: ReturnType<typeof modelTableRows>;
   metric: UsageMetric;
-  colors: Record<string, string>;
+  colors: ReadonlyMap<string, string>;
 }) {
   const peak = models.reduce(
     (max, model) =>
@@ -418,11 +424,12 @@ function ModelBreakdownTable({
             const share =
               metric === "cost" ? model.costShare : model.tokenShare;
             const hasBar = value > 0 && peak > 0;
-            const color =
-              colors[model.tool] ?? "var(--color-foreground)";
+            const color = model.tool === null
+              ? inkColor(45)
+              : colors.get(model.tool) ?? "var(--color-foreground)";
             return (
               <tr
-                key={`${model.tool}:${model.model}`}
+                key={JSON.stringify([model.tool, model.model])}
                 className="border-b border-border/50 text-right whitespace-nowrap text-muted tabular-nums"
               >
                 <td className="py-2.5 pr-3 pl-2 text-left text-xs">
@@ -546,7 +553,7 @@ function DayBreakdownTable({
                   {formatUsageDay(day.date)}
                 </td>
                 {tools.map((entry) => {
-                  const cell = day.byTool[entry.tool];
+                  const cell = day.byTool.get(entry.tool);
                   const value = cell ? metricValue(cell) : 0;
                   return (
                     <td

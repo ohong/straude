@@ -56,6 +56,7 @@ test("usage view aggregates spend and tokens by tool, model and day", { tag: "@c
   });
 
   const userId = randomUUID();
+  const otherUserId = randomUUID();
   const deviceId = randomUUID();
   const email = `usage-${userId}@example.test`;
   const password = randomUUID();
@@ -67,6 +68,14 @@ test("usage view aggregates spend and tokens by tool, model and day", { tag: "@c
     expect((await admin.from("users").upsert({
       id: userId, username, display_name: "Usage Test", is_public: false,
       onboarding_completed: true, timezone: "UTC",
+    })).error).toBeNull();
+
+    expect((await admin.auth.admin.createUser({
+      id: otherUserId, email: `usage-${otherUserId}@example.test`, password, email_confirm: true,
+    })).error).toBeNull();
+    expect((await admin.from("users").upsert({
+      id: otherUserId, username: `usage_${otherUserId.slice(0, 8)}`, display_name: "Other Usage Test",
+      is_public: false, onboarding_completed: true, timezone: "UTC",
     })).error).toBeNull();
 
     const claudeTokens = tokens(1000, 500, 0, 200, 8300);
@@ -98,6 +107,12 @@ test("usage view aggregates spend and tokens by tool, model and day", { tag: "@c
         model_breakdown: [{ model: "claude-sonnet-5", cost_usd: 4 }],
         content_hash: hash("usage-view-legacy"), collector: {},
       },
+      {
+        user_id: otherUserId, date: today, device_id: randomUUID(), agent: "opencode",
+        models: ["other-member-model"], ...claudeTokens, cost_usd: 999,
+        model_breakdown: [breakdownEntry("other-member-model", claudeTokens, 999)],
+        content_hash: hash("usage-view-other-member"), collector: {},
+      },
     ];
     expect((await admin.from("usage_agent_daily").insert(rows)).error).toBeNull();
 
@@ -120,6 +135,10 @@ test("usage view aggregates spend and tokens by tool, model and day", { tag: "@c
 
     const hero = page.locator("p.text-4xl");
     await expect(hero).toHaveText("$49.75");
+    await expect(page.getByText("OpenCode", { exact: true })).toHaveCount(0);
+    await expect(page.getByText("other-member-model", { exact: true })).toHaveCount(0);
+    const toolSelect = page.getByRole("combobox", { name: "Tool", exact: true });
+    await expect(toolSelect.locator("option")).toHaveText(["All tools", "Codex", "Claude Code", "Earlier syncs"]);
     await expect(page.getByText(/3 active days/)).toBeVisible();
 
     const codexRow = page.locator("dl").filter({ hasText: "Codex" });
@@ -169,6 +188,17 @@ test("usage view aggregates spend and tokens by tool, model and day", { tag: "@c
       dayRegion.getByRole("row").filter({ hasText: dayLabel(shift(today, -1)) }),
     ).toBeVisible();
 
+    await page.goto("/usage?range=7&metric=tokens&ref=bookmark#top");
+    await expect(page.getByRole("button", { name: "7 days", exact: true })).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByRole("button", { name: "Tokens", exact: true })).toHaveAttribute("aria-pressed", "true");
+    await expect(hero).toHaveText("30.0k");
+    await page.getByRole("button", { name: "30 days", exact: true }).click();
+    await expect(page).toHaveURL(/range=30&metric=tokens&ref=bookmark#top$/);
+    await expect(hero).toHaveText("35.0k");
+    await page.getByRole("button", { name: "Cost", exact: true }).click();
+    await expect(page).toHaveURL(/range=30&metric=cost&ref=bookmark#top$/);
+    await expect(hero).toHaveText("$49.75");
+
     const anonContext = await browser.newContext({ baseURL });
     try {
       const anonPage = await anonContext.newPage();
@@ -178,7 +208,12 @@ test("usage view aggregates spend and tokens by tool, model and day", { tag: "@c
       await anonContext.close();
     }
   } finally {
-    await context?.close();
-    expect((await admin.auth.admin.deleteUser(userId)).error).toBeNull();
+    const cleanup = await Promise.allSettled([
+      context?.close(),
+      ...[userId, otherUserId].map(async (id) => {
+        expect((await admin.auth.admin.deleteUser(id)).error).toBeNull();
+      }),
+    ]);
+    expect(cleanup.every((result) => result.status === "fulfilled"), JSON.stringify(cleanup)).toBe(true);
   }
 });

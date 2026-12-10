@@ -187,12 +187,12 @@ jobs:
           pattern: straude-runtime-evidence-*
           path: benchmark-evidence
 
-      - name: Require all 70 browser cases to pass on their first attempt
+      - name: Require all 71 browser cases to pass on their first attempt
         if: inputs.benchmark
         run: |
           set -euo pipefail
           mapfile -t reports < <(find benchmark-evidence -name runtime-summary.evidence.json)
           (( ${#reports[@]} == 3 ))
-          jq -es 'map(.tests[]) | length == 70
-            and (map(.id) | unique | length == 70)
+          jq -es 'map(.tests[]) | length == 71
+            and (map(.id) | unique | length == 71)
             and all(.[]; .outcome == "expected" and (.attempts | length == 1 and .[0].retry == 0 and .[0].status == "passed"))' "${reports[@]}"

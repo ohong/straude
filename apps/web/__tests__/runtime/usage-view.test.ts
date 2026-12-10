@@ -13,8 +13,8 @@ import {
   type AgentDailyRecord,
 } from "@/lib/usage-view";
 import { loadUsageView } from "@/lib/data/usage-view";
-import { toolColors, toolLabel } from "@/components/app/usage/usage-tools";
-import { formatPercent } from "@/lib/utils/format";
+import { modelTableRows, toolColors, toolLabel } from "@/components/app/usage/usage-tools";
+import { formatCurrency, formatPercent } from "@/lib/utils/format";
 
 function makeRecord(overrides: Partial<AgentDailyRecord> = {}): AgentDailyRecord {
   return {
@@ -217,7 +217,7 @@ describe("summarizeUsage and rankTools", () => {
     }),
   ]);
 
-  it("computes totals, cache hit rate, tool/model shares, and hides sub-half-cent unattributed rows", () => {
+  it("computes totals, cache hit rate, tool/model shares, and retains sub-half-cent unattributed costs", () => {
     const summary = summarizeUsage(sampleRows, {
       start: "2026-11-23",
       end: "2026-11-25",
@@ -230,12 +230,72 @@ describe("summarizeUsage and rankTools", () => {
     // cacheRead = 8300 + 16500 = 24800; allInput = 3000 + 24800 + 200 = 28000
     expect(summary.cacheHitRate).toBeCloseTo(24_800 / 28_000, 6);
     expect(summary.days.map((d) => d.date)).toEqual(["2026-11-23", "2026-11-24", "2026-11-25"]);
-    expect(summary.days[0]).toEqual({ date: "2026-11-23", cost: 0, totalTokens: 0, byTool: {} });
+    expect(summary.days[0]).toEqual({ date: "2026-11-23", cost: 0, totalTokens: 0, byTool: new Map() });
 
-    // Sub-half-cent ($0.003) unattributed remainder on codex stays in headline cost, omitted from models table.
-    expect(summary.models.map((m) => m.model)).toEqual(["gpt-6.2-sol", "claude-opus-5-5"]);
+    expect(summary.models.map((m) => m.model)).toEqual(["gpt-6.2-sol", "claude-opus-5-5", ""]);
+    expect(summary.models[2]?.cost).toBeCloseTo(0.003, 6);
+    expect(modelTableRows(summary, "cost").map((m) => m.model)).toEqual(["gpt-6.2-sol", "claude-opus-5-5"]);
     expect(summary.tools.map((t) => t.tool)).toEqual(["codex", "claude"]);
     expect(summary.tools[0]?.costShare).toBeCloseTo(30 / 42.5, 6);
+  });
+
+  it("conserves stored costs and tokens across tools, days, and models", () => {
+    const records = [
+      makeRecord({ cost_usd: "0.000001" }),
+      makeRecord({
+        input_tokens: 14,
+        cost_usd: 1.25,
+        model_breakdown: [{ model: "opus", input_tokens: 10, cost_usd: 1 }],
+      }),
+      makeRecord({ agent: "codex", output_tokens: 5, cost_usd: 2 }),
+      makeRecord({
+        date: "2026-11-21", agent: LEGACY_TOOL, reasoning_output_tokens: 7, cost_usd: 4,
+      }),
+    ];
+    const rows = buildUsageViewRows(records);
+    expect(buildUsageViewRows(records.slice(0, 1))).toEqual([
+      expect.objectContaining({ model: "", cost: 0.000001 }),
+    ]);
+    const summary = summarizeUsage(rows, { start: "2026-11-20", end: "2026-11-21", metric: "cost" });
+    const storedCost = records.reduce((sum, row) => sum + Number(row.cost_usd), 0);
+    const storedTokens = records.reduce((sum, row) =>
+      sum + Number(row.input_tokens) + Number(row.output_tokens) + Number(row.reasoning_output_tokens), 0);
+
+    for (const group of [[summary], summary.tools, summary.days, summary.models]) {
+      expect(group.reduce((sum, row) => sum + row.cost, 0)).toBeCloseTo(storedCost, 9);
+      expect(group.reduce((sum, row) => sum + row.totalTokens, 0)).toBe(storedTokens);
+    }
+  });
+
+  it("combines cost-only remainders across tools when they reach half a cent", () => {
+    const rows = buildUsageViewRows([
+      makeRecord({ cost_usd: 0.998, model_breakdown: [{ model: "opus", cost_usd: 0.994 }] }),
+      makeRecord({ agent: "codex", cost_usd: 1.002, model_breakdown: [{ model: "gpt", cost_usd: 0.998 }] }),
+    ]);
+    const summary = summarizeUsage(rows, { start: "2026-11-20", end: "2026-11-20", metric: "cost" });
+    const visible = modelTableRows(summary, "cost");
+    expect(visible.map((row) => row.model)).toEqual(["gpt", "opus", ""]);
+    expect(visible[2]).toMatchObject({ tool: null, totalTokens: 0 });
+    expect(visible[2]?.cost).toBeCloseTo(0.008, 9);
+    expect(visible[2]?.costShare).toBeCloseTo(0.004, 9);
+    expect(visible.reduce((sum, row) => sum + Number(formatCurrency(row.cost)), 0)).toBe(2);
+  });
+
+  it("treats inherited property names as custom tools", () => {
+    const tools = ["toString", "constructor", "__proto__", "valueOf"];
+    const rows = buildUsageViewRows(tools.map((agent) => makeRecord({ agent, cost_usd: 1, input_tokens: 2 })));
+    const summary = summarizeUsage(rows, { start: "2026-11-20", end: "2026-11-20", metric: "cost" });
+    const colors = toolColors(tools);
+    for (const tool of tools) {
+      expect(toolLabel(tool)).toBe(tool);
+      expect(colors.get(tool)).toEqual(expect.any(String));
+      expect(rows).toContainEqual(expect.objectContaining({ tool, cost: 1 }));
+      expect(summary.days[0]?.byTool.get(tool)).toEqual({ cost: 1, totalTokens: 2 });
+    }
+    expect(summary.tools).toHaveLength(4);
+    expect(summary.models).toHaveLength(4);
+    expect(summary.cost).toBe(4);
+    expect(summary.totalTokens).toBe(8);
   });
 
   it("filters by tool and returns null cacheHitRate when there is no input", () => {
@@ -292,24 +352,37 @@ describe("loadUsageView", () => {
         }),
       ];
 
-      const ranges: Array<[number, number]> = [];
+      const queries: unknown[][] = [];
       const chain = {
         select: () => chain,
-        eq: () => chain,
-        gte: () => chain,
+        eq: (...args: unknown[]) => {
+          queries.push(["eq", ...args]);
+          return chain;
+        },
+        gte: (...args: unknown[]) => {
+          queries.push(["gte", ...args]);
+          return chain;
+        },
         order: () => chain,
         range: async (from: number, to: number) => {
-          ranges.push([from, to]);
+          queries.push(["range", from, to]);
           return { data: from === 0 ? firstPage : secondPage, error: null };
         },
       };
-      const db = { from: () => chain } as unknown as SupabaseClient;
+      const db = {
+        from: (table: string) => {
+          queries.push(["from", table]);
+          return chain;
+        },
+      } as unknown as SupabaseClient;
 
       const result = await loadUsageView(db, "user-1", "UTC");
-      expect(ranges).toEqual([
-        [0, 499],
-        [500, 999],
-      ]);
+      expect(queries).toEqual([0, 500].flatMap((offset) => [
+        ["from", "usage_agent_daily"],
+        ["eq", "user_id", "user-1"],
+        ["gte", "date", "2026-08-28"],
+        ["range", offset, offset + 499],
+      ]));
       expect(result.end).toBe("2026-11-26");
       expect(result.rows).toHaveLength(501);
     } finally {
@@ -340,10 +413,10 @@ describe("usage-tools and formatPercent", () => {
     expect(toolLabel("custom-tool")).toBe("custom-tool");
 
     const colors = toolColors(["claude", "codex", LEGACY_TOOL, "pi"]);
-    expect(colors.claude).toBe("var(--color-accent)");
-    expect(colors.codex).toBe("var(--color-foreground)");
-    expect(colors[LEGACY_TOOL]).toContain("color-mix");
-    expect(colors.pi).toBe("var(--color-secondary-blue)");
+    expect(colors.get("claude")).toBe("var(--color-accent)");
+    expect(colors.get("codex")).toBe("var(--color-foreground)");
+    expect(colors.get(LEGACY_TOOL)).toContain("color-mix");
+    expect(colors.get("pi")).toBe("var(--color-secondary-blue)");
   });
 
   it("formats percentages cleanly", () => {

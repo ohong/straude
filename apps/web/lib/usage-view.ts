@@ -44,10 +44,10 @@ export interface AgentDailyRecord {
 }
 
 const TOKEN_KEYS = ["input", "cacheRead", "cacheWrite", "output", "reasoning", "other"] as const;
-const COST_EPSILON = 0.000001;
+const COST_EPSILON = 1e-9;
 const DAY_MS = 86_400_000;
 
-export const emptyTokens = (): UsageTokens => ({
+const emptyTokens = (): UsageTokens => ({
   input: 0, cacheRead: 0, cacheWrite: 0, output: 0, reasoning: 0, other: 0,
 });
 
@@ -139,7 +139,7 @@ export function buildUsageViewRows(records: readonly AgentDailyRecord[]): UsageV
     a.date.localeCompare(b.date) || a.tool.localeCompare(b.tool) || a.model.localeCompare(b.model));
 }
 
-export interface UsageToolTotals {
+interface UsageToolTotals {
   tool: string;
   cost: number;
   totalTokens: number;
@@ -148,7 +148,7 @@ export interface UsageToolTotals {
   activeDays: number;
 }
 
-export interface UsageModelTotals {
+interface UsageModelTotals {
   tool: string;
   model: string;
   cost: number;
@@ -161,7 +161,7 @@ export interface UsageDayTotals {
   date: string;
   cost: number;
   totalTokens: number;
-  byTool: Record<string, { cost: number; totalTokens: number }>;
+  byTool: Map<string, { cost: number; totalTokens: number }>;
 }
 
 export interface UsageSummary {
@@ -185,7 +185,7 @@ export function summarizeUsage(
 ): UsageSummary {
   const { start, end, metric, tool = null } = options;
   const days = new Map<string, UsageDayTotals>(
-    enumerateDates(start, end).map((date) => [date, { date, cost: 0, totalTokens: 0, byTool: {} }]),
+    enumerateDates(start, end).map((date) => [date, { date, cost: 0, totalTokens: 0, byTool: new Map() }]),
   );
   const tokens = emptyTokens();
   const tools = new Map<string, { cost: number; totalTokens: number; dates: Set<string> }>();
@@ -205,9 +205,11 @@ export function summarizeUsage(
 
     day.cost += row.cost;
     day.totalTokens += rowTokens;
-    const dayTool = (day.byTool[row.tool] ??= { cost: 0, totalTokens: 0 });
-    dayTool.cost += row.cost;
-    dayTool.totalTokens += rowTokens;
+    const dayTool = day.byTool.get(row.tool);
+    day.byTool.set(row.tool, {
+      cost: (dayTool?.cost ?? 0) + row.cost,
+      totalTokens: (dayTool?.totalTokens ?? 0) + rowTokens,
+    });
 
     let toolTotals = tools.get(row.tool);
     if (!toolTotals) {
@@ -253,8 +255,6 @@ export function summarizeUsage(
       }))
       .sort((a, b) => byMetric(a, b) || a.tool.localeCompare(b.tool)),
     models: [...models.values()]
-      // Sub-cent rounding remainders stay in the totals but are not worth a table row.
-      .filter((totals) => totals.model !== "" || totals.totalTokens > 0 || totals.cost >= 0.005)
       .map((totals) => ({
         ...totals,
         costShare: share(totals.cost, cost),

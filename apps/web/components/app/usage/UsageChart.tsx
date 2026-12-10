@@ -146,14 +146,14 @@ export function UsageChart({
 }: {
   days: readonly UsageDayTotals[];
   tools: readonly string[];
-  colors: Record<string, string>;
+  colors: ReadonlyMap<string, string>;
   metric: UsageMetric;
   formatValue: (value: number) => string;
 }) {
   const periods = days.map((day) => day.date);
   const byDate = new Map(days.map((day) => [day.date, day]));
   const valueFor = (day: UsageDayTotals | undefined, tool: string) => {
-    const entry = day?.byTool[tool];
+    const entry = day?.byTool.get(tool);
     if (!entry) return 0;
     return metric === "cost" ? entry.cost : entry.totalTokens;
   };
@@ -257,7 +257,7 @@ export function UsageChart({
             <path
               key={tool}
               d={area}
-              fill={colors[tool] ?? "var(--color-foreground)"}
+              fill={colors.get(tool) ?? "var(--color-foreground)"}
               fillOpacity={0.12}
             />
           ))}
@@ -266,7 +266,7 @@ export function UsageChart({
               key={tool}
               d={line}
               fill="none"
-              stroke={colors[tool] ?? "var(--color-foreground)"}
+              stroke={colors.get(tool) ?? "var(--color-foreground)"}
               strokeWidth={2}
               vectorEffect="non-scaling-stroke"
             />
@@ -281,7 +281,7 @@ export function UsageChart({
                     cx={point.x}
                     cy={point.y}
                     r={4}
-                    fill={colors[tool] ?? "var(--color-foreground)"}
+                    fill={colors.get(tool) ?? "var(--color-foreground)"}
                   />
                 );
               })
@@ -322,7 +322,7 @@ function UsageChartPlot({
   columns: readonly ChartColumn[];
   stepX: number;
   tools: readonly string[];
-  colors: Record<string, string>;
+  colors: ReadonlyMap<string, string>;
   formatValue: (value: number) => string;
   children: React.ReactNode;
 }) {
@@ -442,7 +442,7 @@ function UsageChartPlot({
                   className="size-2 shrink-0 rounded-full"
                   style={{
                     backgroundColor:
-                      colors[tool] ?? "var(--color-foreground)",
+                      colors.get(tool) ?? "var(--color-foreground)",
                   }}
                 />
                 {toolLabel(tool)}
