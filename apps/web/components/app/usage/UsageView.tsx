@@ -22,7 +22,7 @@ import {
 } from "@/lib/usage-view";
 import { UsageChart, formatUsageDay } from "./UsageChart";
 import { UsageShareBar } from "./UsageShareBar";
-import { inkColor, modelTableRows, toolColors, toolLabel } from "./usage-tools";
+import { inkColor, modelTableRows, toolColors, toolLabel, toolLabels } from "./usage-tools";
 
 const WINDOW_OPTIONS = USAGE_WINDOW_DAYS.map((days) => ({
   value: days,
@@ -105,6 +105,7 @@ export function UsageView({
   const [breakdown, setBreakdown] = useState<"model" | "day">("model");
 
   const rankedTools = useMemo(() => (data ? rankTools(data.rows) : []), [data]);
+  const labels = useMemo(() => toolLabels(rankedTools), [rankedTools]);
   const colors = useMemo(() => toolColors(rankedTools), [rankedTools]);
 
   const selectWindow = (days: UsageWindowDays) => {
@@ -147,7 +148,7 @@ export function UsageView({
             <option value="">All tools</option>
             {rankedTools.map((name) => (
               <option key={name} value={name}>
-                {toolLabel(name)}
+                {labels.get(name) ?? toolLabel(name)}
               </option>
             ))}
           </select>
@@ -216,7 +217,7 @@ export function UsageView({
                           />
                           <span className="flex min-w-0 items-baseline gap-1.5">
                             <span className="truncate">
-                              {toolLabel(entry.tool)}
+                              {labels.get(entry.tool) ?? toolLabel(entry.tool)}
                             </span>
                             <span className="shrink-0 whitespace-nowrap text-xs text-muted tabular-nums">
                               {dayCount(entry.activeDays)}
@@ -248,6 +249,7 @@ export function UsageView({
                     days={summary.days}
                     tools={summary.tools.map((entry) => entry.tool)}
                     colors={colors}
+                    labels={labels}
                     metric={metric}
                     formatValue={formatValue}
                   />
@@ -294,7 +296,7 @@ export function UsageView({
                     }
                     segments={summary.tools.map((entry) => ({
                       key: entry.tool,
-                      label: toolLabel(entry.tool),
+                      label: labels.get(entry.tool) ?? toolLabel(entry.tool),
                       value:
                         metric === "cost" ? entry.cost : entry.totalTokens,
                       color:
@@ -357,11 +359,13 @@ export function UsageView({
                     models={modelTableRows(summary, metric)}
                     metric={metric}
                     colors={colors}
+                    labels={labels}
                   />
                 ) : (
                   <DayBreakdownTable
                     days={summary.days}
                     tools={summary.tools}
+                    labels={labels}
                     metric={metric}
                   />
                 )}
@@ -378,10 +382,12 @@ function ModelBreakdownTable({
   models,
   metric,
   colors,
+  labels,
 }: {
   models: ReturnType<typeof modelTableRows>;
   metric: UsageMetric;
   colors: ReadonlyMap<string, string>;
+  labels: ReadonlyMap<string, string>;
 }) {
   const peak = models.reduce(
     (max, model) =>
@@ -449,7 +455,7 @@ function ModelBreakdownTable({
                       {model.model === "" ? "Unattributed" : model.model}
                     </span>
                     {model.tool !== null && (
-                      <span className="shrink-0 text-xs text-muted">{toolLabel(model.tool)}</span>
+                      <span className="shrink-0 text-xs text-muted">{labels.get(model.tool) ?? toolLabel(model.tool)}</span>
                     )}
                   </span>
                   {hasBar ? (
@@ -487,10 +493,12 @@ function ModelBreakdownTable({
 function DayBreakdownTable({
   days,
   tools,
+  labels,
   metric,
 }: {
   days: ReturnType<typeof summarizeUsage>["days"];
   tools: ReturnType<typeof summarizeUsage>["tools"];
+  labels: ReadonlyMap<string, string>;
   metric: UsageMetric;
 }) {
   const rows = days
@@ -528,7 +536,7 @@ function DayBreakdownTable({
                 scope="col"
                 className="py-2 pl-4 text-right font-normal"
               >
-                {toolLabel(entry.tool)}
+                {labels.get(entry.tool) ?? toolLabel(entry.tool)}
               </th>
             ))}
             <th scope="col" className="py-2 pl-4 text-right font-normal">

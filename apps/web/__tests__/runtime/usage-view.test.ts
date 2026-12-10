@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import type { SupabaseClient } from "@supabase/supabase-js";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import {
   LEGACY_TOOL,
   buildUsageViewRows,
@@ -13,7 +13,7 @@ import {
   type AgentDailyRecord,
 } from "@/lib/usage-view";
 import { loadUsageView } from "@/lib/data/usage-view";
-import { modelTableRows, toolColors, toolLabel } from "@/components/app/usage/usage-tools";
+import { modelTableRows, toolColors, toolLabel, toolLabels } from "@/components/app/usage/usage-tools";
 import { formatCurrency, formatPercent } from "@/lib/utils/format";
 
 function makeRecord(overrides: Partial<AgentDailyRecord> = {}): AgentDailyRecord {
@@ -302,7 +302,8 @@ describe("summarizeUsage and rankTools", () => {
     });
     const remainder = modelTableRows(summary, "cost").find((row) => row.model === "");
     expect(remainder).toMatchObject({ tool });
-    expect(remainder?.cost).toBeCloseTo(0.005, 9);
+    expect(remainder?.cost).toBe(0.005);
+    expect(formatCurrency(remainder!.cost)).toBe("0.01");
   });
 
   it("sorts tied tools and models by code unit", () => {
@@ -366,69 +367,121 @@ describe("summarizeUsage and rankTools", () => {
 });
 
 describe("loadUsageView", () => {
-  it.each([false, true])("paginates across a backfill (same date: %s)", async (sameDate) => {
-    vi.useFakeTimers();
+  const earlierDate = "2026-11-24";
+  const boundaryDate = "2026-11-25";
+  const nextDate = "2026-11-26";
+
+  function deviceRow(date: string, device_id: string, agent = "claude") {
+    return {
+      ...makeRecord({
+        date, agent, cost_usd: 1, input_tokens: 10,
+        model_breakdown: [{ model: device_id, cost_usd: 1, input_tokens: 10 }],
+      }),
+      device_id,
+    };
+  }
+
+  function devices(date: string, count: number) {
+    return Array.from({ length: count }, (_, index) =>
+      deviceRow(date, String(index).padStart(3, "0")));
+  }
+
+  async function loadAcrossWrite(
+    initial: ReturnType<typeof deviceRow>[],
+    updated: ReturnType<typeof deviceRow>[],
+    expected: ReturnType<typeof deviceRow>[],
+    queryCount: number,
+  ) {
+    const fetch = vi.fn(async (input: RequestInfo | URL) => {
+      const url = new URL(String(input));
+      expect(url.pathname).toBe("/rest/v1/usage_agent_daily");
+      expect(url.searchParams.getAll("user_id")).toEqual(["eq.user-1"]);
+      expect(url.searchParams.has("offset")).toBe(false);
+      expect(url.searchParams.get("limit")).toBe("500");
+      expect(url.searchParams.get("select")?.split(",")).toContain("device_id");
+
+      const snapshot = fetch.mock.calls.length === 1 ? initial : updated;
+      const filters = [...url.searchParams.entries()].filter(([key]) =>
+        key === "date" || key === "device_id" || key === "agent");
+      const order = url.searchParams.get("order")!.split(",").map((clause) =>
+        clause.split(".")[0] as "date" | "device_id" | "agent");
+      const rows = snapshot.filter((row) => filters.every(([key, filter]) => {
+        const [operator, value] = filter.split(".");
+        const field = row[key as "date" | "device_id" | "agent"];
+        if (operator === "eq") return field === value;
+        if (operator === "gte") return field >= value!;
+        expect(operator).toBe("gt");
+        return field > value!;
+      })).sort((a, b) => {
+        for (const key of order) {
+          if (a[key] !== b[key]) return a[key] < b[key] ? -1 : 1;
+        }
+        return 0;
+      });
+      return Response.json(rows.slice(0, 500));
+    });
+    const db = createClient("http://localhost:54321", "test-key", {
+      auth: { persistSession: false, autoRefreshToken: false },
+      global: { fetch },
+    });
+
+    vi.useFakeTimers({ toFake: ["Date"] });
     try {
       vi.setSystemTime(new Date("2026-11-25T12:00:00Z"));
-      const boundaryDate = "2026-11-25";
-      const earlierDate = "2026-11-24";
-      const makeDeviceRow = (date: string, device_id: string) => ({
-        ...makeRecord({ date, cost_usd: 1, model_breakdown: [{ model: device_id, cost_usd: 1 }] }),
-        device_id,
-      });
-      const initial = Array.from({ length: 501 }, (_, i) =>
-        makeDeviceRow(i < 499 ? earlierDate : boundaryDate, String(i).padStart(3, "0")),
-      );
-      initial[500]!.date = "2026-11-26";
-      const backfill = makeDeviceRow(sameDate ? boundaryDate : earlierDate, "backfill");
-      let rows = initial;
-      let cursorDate = "";
-      const queries: unknown[][] = [];
-      const chain = {
-        select: () => chain,
-        eq: (...args: unknown[]) => {
-          queries.push(["eq", ...args]);
-          return chain;
-        },
-        gte: (column: string, date: string) => {
-          queries.push(["gte", column, date]);
-          cursorDate = date;
-          return chain;
-        },
-        order: () => chain,
-        range: async (from: number, to: number) => {
-          queries.push(["range", from, to]);
-          const data = rows.filter((row) => row.date >= cursorDate).slice(from, to + 1);
-          rows = [...initial.slice(0, 499), backfill, ...initial.slice(499)].sort((a, b) => {
-            const left = a.date + a.device_id;
-            const right = b.date + b.device_id;
-            return left < right ? -1 : left > right ? 1 : 0;
-          });
-          return { data, error: null };
-        },
-      };
-      const db = {
-        from: (table: string) => {
-          queries.push(["from", table]);
-          return chain;
-        },
-      } as unknown as SupabaseClient;
-
       const result = await loadUsageView(db, "user-1", "UTC");
-      expect(queries).toEqual(["2026-08-28", boundaryDate].flatMap((date) => [
-        ["from", "usage_agent_daily"],
-        ["eq", "user_id", "user-1"],
-        ["gte", "date", date],
-        ["range", 0, 499],
-      ]));
-      expect(result.end).toBe("2026-11-26");
-      const expected = sameDate ? [...initial, backfill] : initial;
-      expect(result.rows.map(({ model, cost }) => [model, cost]).sort()).toEqual(
-        expected.map(({ device_id }) => [device_id, 1]).sort(),
-      );
+      expect(fetch).toHaveBeenCalledTimes(queryCount);
+      expect(result.rows).toEqual(buildUsageViewRows(expected));
+      return result;
     } finally {
       vi.useRealTimers();
     }
+  }
+
+  it("reads a trusted sync replacement from one snapshot on the boundary date", async () => {
+    const earlier = devices(earlierDate, 499);
+    const tomorrow = deviceRow(nextDate, "500");
+    const legacy = deviceRow(boundaryDate, "499", LEGACY_TOOL);
+    const replacement = deviceRow(boundaryDate, "499");
+    const updated = [...earlier, replacement, tomorrow];
+    const result = await loadAcrossWrite([...earlier, legacy, tomorrow], updated, updated, 2);
+
+    const boundary = result.rows.filter((row) => row.date === boundaryDate);
+    expect(boundary.map((row) => row.tool)).toEqual(["claude"]);
+    expect(boundary.reduce((sum, row) => sum + row.cost, 0)).toBe(1);
+    expect(boundary.reduce((sum, row) => sum + totalTokens(row.tokens), 0)).toBe(10);
+    expect(result.end).toBe(nextDate);
+  });
+
+  it("preserves the complete earlier snapshot when a backfill lands behind the date cursor", async () => {
+    const initial = [...devices(earlierDate, 499), ...devices(boundaryDate, 2)];
+    const updated = [...initial, deviceRow(earlierDate, "backfill")];
+    await loadAcrossWrite(initial, updated, initial, 2);
+    await loadAcrossWrite(updated, updated, updated, 3);
+  });
+
+  it("keeps the final device when an earlier device is deleted between pages", async () => {
+    const initial = devices(boundaryDate, 501);
+    await loadAcrossWrite(initial, initial.slice(1), initial, 3);
+  });
+
+  it("keeps the final device and replaces the boundary device after an earlier insert", async () => {
+    const initial = devices(boundaryDate, 501);
+    initial[499] = deviceRow(boundaryDate, "499", LEGACY_TOOL);
+    const expected = devices(boundaryDate, 501);
+    const updated = [...expected, deviceRow(boundaryDate, "000-extra")];
+    const result = await loadAcrossWrite(initial, updated, expected, 3);
+    expect(result.rows.filter((row) => row.model === "499").map((row) => row.tool)).toEqual(["claude"]);
+    expect(result.rows.some((row) => row.model === "500")).toBe(true);
+  });
+
+  it("drains agents for one device before continuing to the next device and date", async () => {
+    const rows = [
+      ...Array.from({ length: 501 }, (_, index) =>
+        deviceRow(boundaryDate, "000", String(index).padStart(3, "0"))),
+      deviceRow(boundaryDate, "001"),
+      deviceRow(nextDate, "000"),
+    ];
+    await loadAcrossWrite(rows, rows, rows, 4);
   });
 
   it("throws when Supabase returns an error", async () => {
@@ -437,7 +490,7 @@ describe("loadUsageView", () => {
       eq: () => chain,
       gte: () => chain,
       order: () => chain,
-      range: async () => ({ data: null, error: { message: "boom" } }),
+      limit: async () => ({ data: null, error: { message: "boom" } }),
     };
     const db = { from: () => chain } as unknown as SupabaseClient;
 
@@ -448,6 +501,14 @@ describe("loadUsageView", () => {
 });
 
 describe("usage-tools and formatPercent", () => {
+  it("disambiguates distinct tool IDs with a shared display label", () => {
+    expect(toolLabels(["codex", "Codex", "claude"])).toEqual(new Map([
+      ["codex", "Codex (codex)"],
+      ["Codex", "Codex (Codex)"],
+      ["claude", "Claude Code"],
+    ]));
+  });
+
   it("maps known tool labels and assigns stable colors", () => {
     expect(toolLabel("claude")).toBe("Claude Code");
     expect(toolLabel(LEGACY_TOOL)).toBe("Earlier syncs");

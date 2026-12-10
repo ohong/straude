@@ -20,6 +20,20 @@ export function toolLabel(tool: string): string {
   return Object.hasOwn(TOOL_LABELS, tool) ? TOOL_LABELS[tool]! : tool;
 }
 
+export function toolLabels(rankedTools: readonly string[]): Map<string, string> {
+  const labels = new Map<string, string>();
+  const counts = new Map<string, number>();
+  for (const tool of new Set(rankedTools)) {
+    const label = toolLabel(tool);
+    labels.set(tool, label);
+    counts.set(label, (counts.get(label) ?? 0) + 1);
+  }
+  for (const [tool, label] of labels) {
+    if (counts.get(label)! > 1) labels.set(tool, `${label} (${tool})`);
+  }
+  return labels;
+}
+
 export function inkColor(percent: number): string {
   return `color-mix(in oklab, var(--color-foreground) ${percent}%, var(--color-background))`;
 }
@@ -57,20 +71,23 @@ export function modelTableRows(summary: UsageSummary, metric: UsageMetric) {
   const rows: (Omit<UsageSummary["models"][number], "tool"> & { tool: string | null })[] = [];
   let remainder = 0;
   for (const model of summary.models) {
-    if (model.model === "" && model.totalTokens === 0 && toMicrodollars(model.cost) < HALF_CENT_MICRODOLLARS) {
+    const cost = toMicrodollars(model.cost);
+    if (model.model === "" && model.totalTokens === 0 && cost < HALF_CENT_MICRODOLLARS) {
       remainder += model.cost;
     } else {
-      rows.push(model);
+      rows.push({ ...model, cost: cost / 1_000_000 });
     }
   }
 
-  if (toMicrodollars(remainder) >= HALF_CENT_MICRODOLLARS) {
+  const remainderMicrodollars = toMicrodollars(remainder);
+  if (remainderMicrodollars >= HALF_CENT_MICRODOLLARS) {
+    const cost = remainderMicrodollars / 1_000_000;
     rows.push({
       tool: null,
       model: "",
-      cost: remainder,
+      cost,
       totalTokens: 0,
-      costShare: remainder / summary.cost,
+      costShare: cost / summary.cost,
       tokenShare: 0,
     });
     rows.sort((a, b) => metric === "cost"

@@ -136,7 +136,7 @@ export function buildUsageViewRows(records: readonly AgentDailyRecord[]): UsageV
         remaining[key] -= tokens[key];
       }
       const cost = Math.min(count(entry.cost_usd), remainingCost);
-      remainingCost -= cost;
+      remainingCost = Math.round((remainingCost - cost) * 1_000_000) / 1_000_000;
       if (cost <= COST_EPSILON && totalTokens(tokens) === 0) continue;
       const target = cell(record.date, record.agent, model);
       target.cost += cost;

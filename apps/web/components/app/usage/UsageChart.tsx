@@ -141,12 +141,14 @@ export function UsageChart({
   days,
   tools,
   colors,
+  labels,
   metric,
   formatValue,
 }: {
   days: readonly UsageDayTotals[];
   tools: readonly string[];
   colors: ReadonlyMap<string, string>;
+  labels: ReadonlyMap<string, string>;
   metric: UsageMetric;
   formatValue: (value: number) => string;
 }) {
@@ -204,10 +206,8 @@ export function UsageChart({
   const toY = (value: number) => valueToY(value, scale.max);
   const singleDay = periods.length === 1;
   const metricLabel = metric === "cost" ? "cost" : "processed tokens";
-  const range =
-    periods.length > 0
-      ? `, ${formatUsageDay(periods[0]!)} to ${formatUsageDay(periods[periods.length - 1]!)}`
-      : "";
+  let range = periods.length > 0 ? `, ${formatUsageDay(periods[0]!)}` : "";
+  if (periods.length > 1) range += ` to ${formatUsageDay(periods[periods.length - 1]!)}`;
 
   return (
     <div
@@ -234,6 +234,7 @@ export function UsageChart({
           stepX={stepX}
           tools={tools}
           colors={colors}
+          labels={labels}
           formatValue={formatValue}
         >
           {scale.ticks.map((tick) => {
@@ -321,6 +322,7 @@ function UsageChartPlot({
   stepX,
   tools,
   colors,
+  labels,
   formatValue,
   children,
 }: {
@@ -329,6 +331,7 @@ function UsageChartPlot({
   stepX: number;
   tools: readonly string[];
   colors: ReadonlyMap<string, string>;
+  labels: ReadonlyMap<string, string>;
   formatValue: (value: number) => string;
   children: React.ReactNode;
 }) {
@@ -451,7 +454,7 @@ function UsageChartPlot({
                       colors.get(tool) ?? "var(--color-foreground)",
                   }}
                 />
-                {toolLabel(tool)}
+                {labels.get(tool) ?? toolLabel(tool)}
               </span>
               <span className="tabular-nums text-foreground">
                 {formatValue(hoveredColumn?.values.get(tool) ?? 0)}

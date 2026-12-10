@@ -61,6 +61,7 @@ test("usage view aggregates spend and tokens by tool, model and day", { tag: "@c
   const email = `usage-${userId}@example.test`;
   const password = randomUUID();
   const username = `usage_${userId.slice(0, 8)}`;
+  let anonContext: Awaited<ReturnType<typeof browser.newContext>> | null = null;
   let context: Awaited<ReturnType<typeof browser.newContext>> | null = null;
 
   const createdUserIds: string[] = [];
@@ -230,20 +231,17 @@ test("usage view aggregates spend and tokens by tool, model and day", { tag: "@c
     await expect(usageLink).toBeVisible();
     await expect(usageLink).toHaveAttribute("href", "/usage");
 
-    const anonContext = await browser.newContext({ baseURL });
-    try {
-      const anonPage = await anonContext.newPage();
-      await anonPage.goto("/usage");
-      await expect(anonPage).toHaveURL(/\/login/);
-    } finally {
-      await anonContext.close();
-    }
+    anonContext = await browser.newContext({ baseURL });
+    const anonPage = await anonContext.newPage();
+    await anonPage.goto("/usage");
+    await expect(anonPage).toHaveURL(/\/login/);
   } catch (error) {
     testFailed = true;
     throw error;
   } finally {
     const cleanup = await Promise.allSettled([
       context?.close(),
+      anonContext?.close(),
       ...createdUserIds.map(async (id) => {
         expect((await admin.auth.admin.deleteUser(id)).error).toBeNull();
       }),
