@@ -237,6 +237,28 @@ function walkFiles(dir: string, predicate: (name: string) => boolean, out: strin
 }
 
 describe("structural repository invariants", () => {
+  it("keeps local commands on existing workspace scripts and the running Bun executable", () => {
+    const rootPackage = JSON.parse(readFileSync(path.join(REPO_ROOT, "package.json"), "utf8")) as {
+      scripts: Record<string, string>;
+    };
+    for (const [rootScript, command] of Object.entries(rootPackage.scripts)) {
+      for (const match of command.matchAll(/\bbun(?:\s+run)?\s+--cwd\s+([^\s&]+)\s+([^\s&]+)/g)) {
+        const [, workspace, target] = match;
+        if (target!.startsWith(".")) continue;
+        const workspacePackage = JSON.parse(
+          readFileSync(path.join(REPO_ROOT, workspace!, "package.json"), "utf8"),
+        ) as { scripts?: Record<string, string> };
+        expect(workspacePackage.scripts?.[target!], `${rootScript} -> ${workspace}:${target}`).toBeTypeOf("string");
+      }
+    }
+
+    const stackScript = readFileSync(path.join(REPO_ROOT, "scripts", "local-supabase-stack.mjs"), "utf8");
+    const statusScript = readFileSync(path.join(WEB_ROOT, "scripts", "local-supabase-status.mjs"), "utf8");
+    expect(stackScript).toContain('[process.execPath, "x", "supabase@3.4.0"');
+    expect(statusScript).toContain('execFileSync(process.execPath, ["x", "supabase@2.75.0"');
+    expect(`${stackScript}\n${statusScript}`).not.toMatch(/bunx[\s\S]{0,30}--package/);
+  });
+
   it("uses Next.js 16 proxy.ts rather than middleware.ts", () => {
     for (const filename of ["middleware.ts", "middleware.js", "middleware.mjs"]) {
       expect(existsSync(path.join(WEB_ROOT, filename)), `${filename} must not exist`).toBe(false);

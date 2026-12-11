@@ -29,6 +29,8 @@ Published CLI 0.3.0 includes private workspace sync and requires ccusage 20.0.26
 
 ### Fixed
 
+- **Documented local-development commands run on the supported Bun toolchain.** The worktree Supabase stack and legacy status lookup now use the Bun executable already running the script, and `dev:local` targets the web workspace's existing `dev` script.
+
 - **Cookie consent parser fails closed on malformed percent-encoding.** `parseCookieConsent` now catches `URIError` from `decodeURIComponent` and returns `null` directly instead of relying on callers to wrap it in `try/catch`.
 
 - **Account deletion clears team affiliation and prevents stale profile saves.** Anonymizing a deleted profile removes both its team URL and cached favicon URL. A durable deletion marker prevents an already authenticated profile save from restoring personal fields after deletion; a migration marks previously anonymized, banned accounts and clears any remaining team fields.

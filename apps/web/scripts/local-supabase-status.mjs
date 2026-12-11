@@ -10,7 +10,7 @@ export function parseEnv(raw) {
 }
 
 export function readLegacyStatus(repoRoot) {
-  return execFileSync("bunx", ["--package", "supabase@2.75.0", "supabase", "status", "-o", "env"], {
+  return execFileSync(process.execPath, ["x", "supabase@2.75.0", "status", "-o", "env"], {
     cwd: repoRoot,
     encoding: "utf8",
     stdio: ["ignore", "pipe", "pipe"],
