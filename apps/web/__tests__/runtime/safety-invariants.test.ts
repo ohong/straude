@@ -237,6 +237,15 @@ function walkFiles(dir: string, predicate: (name: string) => boolean, out: strin
 }
 
 describe("structural repository invariants", () => {
+  it("labels the admin cost concentration surface as usage value, never revenue", () => {
+    const component = readFileSync(
+      path.join(WEB_ROOT, "app", "admin", "components", "UsageValueConcentration.tsx"),
+      "utf8",
+    );
+    expect(component).toContain("Usage Value Concentration");
+    expect(component).not.toMatch(/revenue/i);
+  });
+
   it("uses Next.js 16 proxy.ts rather than middleware.ts", () => {
     for (const filename of ["middleware.ts", "middleware.js", "middleware.mjs"]) {
       expect(existsSync(path.join(WEB_ROOT, filename)), `${filename} must not exist`).toBe(false);

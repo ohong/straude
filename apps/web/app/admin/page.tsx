@@ -12,7 +12,7 @@ import { CohortRetention } from "./components/CohortRetention";
 import { ModelUsageChart } from "./components/ModelUsageChart";
 import { ModelShareChart } from "./components/ModelShareChart";
 import { CodexGrowthCharts } from "./components/CodexGrowthCharts";
-import { RevenueConcentration } from "./components/RevenueConcentration";
+import { UsageValueConcentration } from "./components/UsageValueConcentration";
 import { TimeToFirstSync } from "./components/TimeToFirstSync";
 import { PromptInbox } from "./components/PromptInbox";
 import { UsersByCountry } from "./components/UsersByCountry";
@@ -258,9 +258,9 @@ export default async function AdminPage() {
       {/* Cohort Retention — loads client-side */}
       <CohortRetention />
 
-      {/* Revenue Concentration + Time to First Sync — load client-side */}
+      {/* Usage Value Concentration + Time to First Sync — load client-side */}
       <div className="grid gap-3 lg:grid-cols-2">
-        <RevenueConcentration />
+        <UsageValueConcentration />
         <TimeToFirstSync />
       </div>
 
