@@ -36,7 +36,7 @@ env.SUPABASE_EXPERIMENTAL_STACK = "1";
 
 function cli(command, { capture = false, format = "text" } = {}) {
   const result = Bun.spawnSync(
-    ["bunx", "--package", "supabase@3.4.0", "supabase", ...command,
+    [process.execPath, "x", "supabase@3.4.0", ...command,
       "--workdir", workdir, "--output-format", format],
     { cwd: root, env, stdin: "inherit", stderr: "inherit", stdout: capture ? "pipe" : "inherit" },
   );
