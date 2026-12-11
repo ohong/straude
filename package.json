@@ -5,7 +5,7 @@
   "workspaces": ["apps/*", "packages/*"],
   "scripts": {
     "dev": "turbo dev",
-    "dev:local": "bun run local:env && bun --cwd apps/web dev:plain",
+    "dev:local": "bun --cwd apps/web dev",
     "build": "turbo build",
     "perf": "bun run --cwd apps/web perf",
     "perf:check": "bun run --cwd apps/web perf:check",
