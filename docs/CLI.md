@@ -75,13 +75,13 @@ straude push --dry-run        # Collect usage without submitting it
 | `--date` specified | That single date |
 | `--days N` specified | Last N days (capped at 30) |
 | Previously pushed today | Today only (re-sync) |
-| Previously pushed before today | Next uncommitted date through at most 7 contiguous days |
+| Previously pushed before today | Last sync date through at most 7 contiguous days |
 | No previous push | Last 3 days |
 
 The CLI does not automatically run a 30-day migration backfill. Use
 `straude push --days 30` when you deliberately want the full server window.
 When more than seven dates are pending, repeated normal runs advance the
-committed watermark in contiguous chunks instead of skipping ahead.
+sync position in contiguous chunks.
 
 ### `straude status`
 
@@ -182,7 +182,7 @@ Auth tokens and sync state are stored in `~/.straude/config.json` with `0o600` p
 | `token` | CLI JWT token from login |
 | `username` | Username at time of login |
 | `api_url` | API base URL (default: `https://straude.com`) |
-| `last_push_date` | Last contiguous committed date (the smart-sync watermark) |
+| `last_push_date` | Last date processed by automatic sync |
 | `usage_protocol_v2_migration_completed_at` | Marks completion of the bounded v2 migration sync |
 
 ## Multi-Device Support
@@ -197,10 +197,15 @@ one machine does not transfer or collide with the first account's usage. Legacy
 
 Pending v2 requests are durably stored in `~/.straude/pending-sync.json` before
 submission. A sync lock prevents overlapping writers, and dates requested by a
-second automatic run are queued for the lock holder. Committed outcomes advance
-the watermark; retryable or unresolved dates remain in the outbox with the same
-request ID and content hash. Permanently rejected dates are removed from the
-retry queue, while the contiguous watermark stays behind the failed date.
+second automatic run are queued for the lock holder. Retryable or unresolved
+dates remain in the outbox with the same request ID and content hash.
+
+If Straude rejects a smaller local snapshot for a past date,
+incremental sync and collector upgrades warn and continue. Straude keeps the
+stored date and excludes it from the sync totals. Restore complete logs and
+run `straude push --date YYYY-MM-DD` to retry it. A smaller snapshot still
+fails for today, explicit ranges, first sync and migration. Other permanent
+errors still block automatic progress.
 
 ## Troubleshooting
 

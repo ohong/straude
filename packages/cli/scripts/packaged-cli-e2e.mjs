@@ -83,6 +83,7 @@ let httpRequests = 0;
 let submitRequests = 0;
 let transientDashboardFailure = false;
 let rejectAuthentication = false;
+let regressionDate;
 const acceptedRequestIds = [];
 const rejectedRequests = [];
 let authInitRequests = 0;
@@ -100,7 +101,7 @@ const report = {
   cwd: process.cwd(),
   boundary: "Installed tarball, synthetic native Codex logs, real collector and filesystem, controlled loopback API. No real authentication or database acceptance is claimed.",
   dashboard_delay_ms: dashboardDelayMs,
-  planned_scenarios: ["default-slow-dashboard", "days-slow-dashboard", "date-slow-dashboard", "default-transient-dashboard", "synthetic-401-pending-recovery", "fresh-dry-run-and-empty-scan", "installed-background-hook-invocation", "unsupported-pending-native-recollection"],
+  planned_scenarios: ["default-slow-dashboard", "days-slow-dashboard", "date-slow-dashboard", "default-transient-dashboard", "synthetic-401-pending-recovery", "fresh-dry-run-and-empty-scan", "installed-background-hook-invocation", "unsupported-pending-native-recollection", "historical-usage-regression"],
   scenarios: [],
 };
 async function saveReport() {
@@ -230,10 +231,13 @@ try {
           `Expected installed ccusage ${installedCcusage.version}, got ${submission.collector?.version}`,
         );
       }
-      acceptedRequestIds.push(submission.request_id);
-      response.end(JSON.stringify({
-        request_id: submission.request_id,
-        outcomes: submission.entries.map((entry) => ({
+      const outcomes = submission.entries.map((entry) => entry.date === regressionDate
+        ? {
+          date: entry.date,
+          status: "permanent_error",
+          error: { code: "usage_regression_rejected", message: "Smaller snapshot" },
+        }
+        : {
           date: entry.date,
           status: "committed",
           result: {
@@ -242,8 +246,11 @@ try {
             post_url: "http://straude.test/post/post-e2e",
             action: "created",
           },
-        })),
-      }));
+        });
+      const rejected = outcomes.filter(outcome => outcome.status === "permanent_error").length;
+      if (rejected < outcomes.length) acceptedRequestIds.push(submission.request_id);
+      response.writeHead(rejected === 0 ? 200 : rejected === outcomes.length ? 400 : 207);
+      response.end(JSON.stringify({ request_id: submission.request_id, outcomes }));
       return;
     }
 
@@ -523,8 +530,8 @@ try {
   const recollectionEnvironment = { ...childEnvironment, HOME: recollectionHome,
     USERPROFILE: recollectionHome, CLAUDE_CONFIG_DIR: join(recollectionHome, ".claude") };
   const recollectionRuns = [];
-  async function runRecollection(name, environment = {}) {
-    const command = [cli, "push", "--non-interactive"];
+  async function runRecollection(name, environment = {}, args = []) {
+    const command = [cli, "push", "--non-interactive", ...args];
     const started = performance.now();
     let result;
     try {
@@ -615,6 +622,51 @@ try {
     observed_submissions: observedSubmissions, runs: recollectionRuns });
   await saveReport();
   console.log("unsupported-pending-native-recollection passed (complete native recollection, durable replacement, source/account preservation, replay once)");
+  activeScenario = "historical-usage-regression";
+  const runStart = recollectionRuns.length;
+  const previousLog = join(sessionsDir, "gpt-5.6.jsonl");
+  await writeFile(previousLog, (await readFile(previousLog, "utf8")).replaceAll(date, emptyDate));
+  await writeFile(recollectionConfigPath, unchangedConfig);
+  regressionDate = emptyDate;
+  const submittedDates = [];
+  submissionObserver = submission => submittedDates.push(submission.entries.map(entry => entry.date));
+  const mixed = await runRecollection("keep yesterday and accept today");
+  assert.equal(mixed.exit_code, 0, mixed.stderr);
+  assert.deepEqual(submittedDates.at(-1)?.sort(), [emptyDate, date]);
+  assert.ok(mixed.stderr.includes(emptyDate));
+  assert.match(mixed.stdout, /Synced 1 day\b/);
+  assert.equal(JSON.parse(await readFile(recollectionConfigPath, "utf8")).last_push_date, date);
+  assert.deepEqual(JSON.parse(await readFile(recollectionOutboxPath, "utf8")).batches, [otherAccount]);
+  const next = await runRecollection("next automatic scan starts today");
+  assert.equal(next.exit_code, 0);
+  assert.deepEqual(submittedDates.at(-1), [date]);
+  const explicit = await runRecollection("manual retry stays strict", {}, ["--date", emptyDate]);
+  assert.equal(explicit.exit_code, 1);
+  assert.ok(explicit.stderr.includes("usage_regression_rejected"));
+  regressionDate = date;
+  const current = await runRecollection("current day stays strict");
+  assert.equal(current.exit_code, 1);
+  assert.ok(current.stderr.includes("usage_regression_rejected"));
+
+  await cp(previousLog, join(missingLogs, "sessions", "gpt-5.6.jsonl"));
+  await writeFile(recollectionConfigPath, unchangedConfig);
+  const healthFile = join(recollectionHome, ".straude", "sync-health.json");
+  const previousSuccess = JSON.parse(await readFile(healthFile, "utf8")).last_success_at;
+  const historicalOnly = { CODEX_HOME: missingLogs };
+  rejectAuthentication = true;
+  assert.equal((await runRecollection("save yesterday for replay", historicalOnly)).exit_code, 2);
+  rejectAuthentication = false;
+  regressionDate = emptyDate;
+  const replay = await runRecollection("skip historical replay without claiming success", historicalOnly);
+  assert.equal(replay.exit_code, 0, replay.stderr);
+  assert.ok(replay.stderr.includes(emptyDate));
+  assert.doesNotMatch(replay.stdout, /Synced \d+ day/);
+  assert.equal(JSON.parse(await readFile(healthFile, "utf8")).last_success_at, previousSuccess);
+  assert.equal(JSON.parse(await readFile(recollectionConfigPath, "utf8")).last_push_date, date);
+  assert.deepEqual(JSON.parse(await readFile(recollectionOutboxPath, "utf8")).batches, [otherAccount]);
+  report.scenarios.push({ name: activeScenario, passed: true, submittedDates, runs: recollectionRuns.slice(runStart) });
+  await saveReport();
+  console.log("historical-usage-regression passed");
   console.log(`straude v${packageJson.version} with ccusage ${installedCcusage.version}; report: ${reportPath}`);
 } catch (error) {
   if (!report.scenarios.some(scenario => scenario.name === activeScenario && scenario.passed === false)) {
