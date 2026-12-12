@@ -1,5 +1,11 @@
 # Changelog
 
+## CLI 0.4.1 — 2026-12-11
+
+### Fixed
+
+- Automatic catch-up now warns and continues when Straude rejects a smaller snapshot for a past date. Skipped dates stay out of sync totals. Explicit retries and today's sync still report rejections.
+
 ## Unreleased
 
 ### Release context

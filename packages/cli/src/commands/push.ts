@@ -104,6 +104,7 @@ interface SubmitBatchResult {
   complete: boolean;
   exitCode: number;
   results: DatedUsageResult[];
+  skippedDates: Set<string>;
   identityConflict: boolean;
   retryCount: number;
 }
@@ -409,6 +410,9 @@ async function submitBatch(
 ): Promise<SubmitBatchResult> {
   const submitDeadline = Date.now() + SUBMIT_DEADLINE_MS;
   const terminal = new Map<string, UsageOutcomeV2>();
+  const skippedDates = new Set<string>();
+  const catchUp = batch.range_mode === "incremental" || batch.range_mode === "collector_upgrade";
+  const today = localDateToCalendarDate(new Date());
   let retryable = [...batch.request.entries];
   let remaining = [...batch.request.entries];
   let lastAttempt = 0;
@@ -454,20 +458,24 @@ async function submitBatch(
         throw new Error("Usage response did not include exactly one outcome per submitted date.");
       }
 
-      for (const outcome of parsed.value.outcomes) terminal.set(outcome.date, outcome);
-      const successfulDates = new Set(
-        [...terminal.values()]
-          .filter((outcome) => outcome.status === "committed" || outcome.status === "unchanged")
-          .map((outcome) => outcome.date),
-      );
-      remaining = batch.request.entries.filter((entry) => !successfulDates.has(entry.date));
+      for (const outcome of parsed.value.outcomes) {
+        terminal.set(outcome.date, outcome);
+        if (catchUp && outcome.date < today && outcome.status === "permanent_error"
+          && outcome.error?.code === "usage_regression_rejected") {
+          skippedDates.add(outcome.date);
+        }
+      }
+      remaining = batch.request.entries.filter(({ date }) => {
+        const status = terminal.get(date)?.status;
+        return status !== "committed" && status !== "unchanged" && !skippedDates.has(date);
+      });
       const queued = batch.request.entries.filter((entry) => {
         const status = terminal.get(entry.date)?.status;
         return status === "retryable_error" || status === "identity_conflict";
       });
       const permanentDates = new Set(
         [...terminal.values()]
-          .filter((outcome) => outcome.status === "permanent_error")
+          .filter((outcome) => outcome.status === "permanent_error" && !skippedDates.has(outcome.date))
           .map((outcome) => outcome.date),
       );
       if (queued.length > 0) {
@@ -531,6 +539,7 @@ async function submitBatch(
         complete: false,
         exitCode,
         results: [],
+        skippedDates,
         identityConflict: false,
         retryCount: attempt,
       };
@@ -562,6 +571,7 @@ async function submitBatch(
       complete: true,
       exitCode: CLI_EXIT.OK,
       results,
+      skippedDates,
       identityConflict: false,
       retryCount: lastAttempt,
     };
@@ -570,6 +580,7 @@ async function submitBatch(
     complete: false,
     exitCode: exitCode === CLI_EXIT.OK ? CLI_EXIT.TEMPORARY : exitCode,
     results,
+    skippedDates,
     identityConflict: outcomes.some((outcome) => outcome.status === "identity_conflict"),
     retryCount: lastAttempt,
   };
@@ -782,6 +793,15 @@ export async function pushCommand(
     : undefined;
   const isMigrationBatch = resolution.mode === "first_sync"
     || resolution.mode === "migration";
+  const warnedDates = new Set<string>();
+  function printSkippedDates(dates: Set<string>): void {
+    for (const date of dates) {
+      if (warnedDates.has(date)) continue;
+      warnedDates.add(date);
+      console.warn(`${date}: Straude kept the stored usage because the local snapshot was smaller. After restoring logs, retry with straude push --date ${date}`);
+    }
+  }
+
   let noteTarget: DatedUsageResult | undefined;
   const lease = options.dryRun ? { queuedDates: [], acknowledgeQueuedDates() {}, release() {} } : await acquireSyncLease({
     dates: requestedDates,
@@ -827,6 +847,7 @@ export async function pushCommand(
         }
       }
       const pendingResult = await submitBatch(config, pending, !nonInteractive);
+      printSkippedDates(pendingResult.skippedDates);
       if (!pendingResult.complete) {
         console.error(
           pendingResult.identityConflict
@@ -839,7 +860,9 @@ export async function pushCommand(
       }
       advanceCompletedBatch(pending);
       removePendingBatch(pending.request.request_id);
-      recordSyncHealth(config, "success");
+      if (pendingResult.skippedDates.size < pending.request.entries.length) {
+        recordSyncHealth(config, "success");
+      }
     }
 
     const effectiveSince = requestedDates[0]!;
@@ -972,6 +995,7 @@ export async function pushCommand(
     } finally {
       syncSpinner.stop();
     }
+    printSkippedDates(submitted.skippedDates);
     if (!submitted.complete) {
       console.error(
         submitted.identityConflict
@@ -989,8 +1013,10 @@ export async function pushCommand(
     const updatedConfig = advanceCompletedBatch(batch);
     removePendingBatch(batch.request.request_id);
     lease.acknowledgeQueuedDates(queuedDatesToConsume);
+    const synced = entries.filter((entry) => !submitted.skippedDates.has(entry.date));
+    if (synced.length === 0) return CLI_EXIT.OK;
     recordSyncHealth(config, "success");
-    printSubmitSuccess(entries, submitted.results);
+    printSubmitSuccess(synced, submitted.results);
     const dashboard = await renderDashboard(updatedConfig, submitted.results);
     timings.dashboard_ms = dashboard.durationMs;
 
@@ -999,11 +1025,11 @@ export async function pushCommand(
       event: "usage_pushed",
       properties: {
         protocol_version: 2,
-        days_pushed: entries.length,
+        days_pushed: synced.length,
         dates_created: submitted.results.filter((result) => result.action === "created").length,
         dates_updated: submitted.results.filter((result) => result.action === "updated").length,
-        total_cost_usd: entries.reduce((sum, entry) => sum + entry.costUSD, 0),
-        total_tokens: entries.reduce((sum, entry) => sum + entry.totalTokens, 0),
+        total_cost_usd: synced.reduce((sum, entry) => sum + entry.costUSD, 0),
+        total_tokens: synced.reduce((sum, entry) => sum + entry.totalTokens, 0),
         dashboard_rendered: dashboard.rendered,
         ...telemetryProperties({
           timings,

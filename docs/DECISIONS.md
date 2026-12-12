@@ -1,5 +1,11 @@
 # Architecture & Design Decisions
 
+## Keep stored usage during automatic catch-up (2026-12-11)
+
+A smaller snapshot can block every subsequent seven-day sync when the local logs no longer cover a past date. Overwriting the stored day would risk losing usage. Retrying the same snapshot indefinitely would hold back later days.
+
+During incremental sync and collector upgrades, the CLI advances past a historical `usage_regression_rejected` with a warning. The server still rejects the whole date, so the CLI excludes it from totals and only records a successful submission if another date succeeded. Explicit pushes stay strict so users can verify recovery after restoring their logs.
+
 ## Enforce codebase hygiene and safety invariants deterministically (2026-12-08)
 
 **Decision:** Move recurring codebase rules from prose guidelines into fast deterministic checks run locally and in CI:
