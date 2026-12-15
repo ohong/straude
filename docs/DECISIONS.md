@@ -481,7 +481,7 @@ Pricing the new-logic numbers at gpt-5.5 rates: $228.68 — matches what OpenAI 
 - **SEO/GEO priority** — This page exists to be cited by LLMs and indexed by search engines. Server-rendered HTML with structured data (FAQPage + BreadcrumbList JSON-LD) maximizes discoverability. No hydration means the full content is in the initial HTML response.
 - **Single file over component extraction** — The page has no reusable patterns worth extracting. `StatCard` is defined inline. Keeping everything in one file makes the data flow obvious and avoids prop-drilling fetched stats through component boundaries.
 - **Model normalization duplicated from CLI** — The `prettifyModel()` function is ported from `packages/cli/src/components/ModelPalette.tsx` rather than shared. The CLI uses Ink (terminal) and the web uses React DOM — sharing a utility across these would require a shared package for a 20-line function. Not worth the dependency.
-- **Revenue concentration via RPC** — Uses `admin_revenue_concentration` database function rather than computing percentiles in JS. The RPC already handles test-user exclusion and segment bucketing. Keeps the page component focused on presentation.
+- **Usage value concentration via RPC** — Uses `admin_usage_value_concentration` database function rather than computing percentiles in JS. The RPC handles test-user exclusion and segment bucketing. Keeps the page component focused on presentation.
 
 **Alternatives considered:**
 1. **Client component with `useEffect` fetching** — Worse for SEO. Search engines and LLMs need the stats in the initial HTML.
@@ -731,9 +731,9 @@ Pricing the new-logic numbers at gpt-5.5 rates: $228.68 — matches what OpenAI 
 1. **UTC + generous grace period (2 days)** — the previous approach. Simple but semantically wrong: a user in PST pushing at 11pm on Feb 27 gets `CURRENT_DATE` = Feb 28 (UTC), making the streak logic think they haven't pushed "today." The 2-day buffer papered over this but was fragile and confusing.
 2. **User-timezone-aware calculation** (chosen) — reads the existing `users.timezone` column (IANA format, e.g., `America/Los_Angeles`). Grace reduced from 2 days to 1 day since timezone drift is no longer an issue. Date display in sidebar and feed also updated to use `daily_usage.date` instead of `posts.created_at` (UTC).
 
-## Admin Revenue Concentration: Non-Overlapping Segments (2026-02-27)
+## Admin Usage Value Concentration: Non-Overlapping Segments (2026-02-27)
 
-**Decision:** The `admin_revenue_concentration` RPC returns non-overlapping segments (top_1, top_2–5, top_6–10, rest) rather than cumulative ranges. The client component accumulates segments to display cumulative percentages (Top 5 = top_1 + top_2–5).
+**Decision:** The RPC now named `admin_usage_value_concentration` returns non-overlapping segments (top_1, top_2–5, top_6–10, rest) rather than cumulative ranges. The client component accumulates segments to display cumulative percentages (Top 5 = top_1 + top_2–5).
 
 **Alternatives considered:**
 1. **Cumulative ranges in SQL** — simpler client code but overlapping data makes the stacked bar visualization incorrect (segments would sum to >100%).
