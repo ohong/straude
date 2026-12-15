@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 interface Segment {
   segment: string;
   user_count: number;
-  total_spend: number;
+  total_usage_value: number;
   pct_of_total: number;
 }
 
@@ -35,7 +35,7 @@ function Skeleton() {
           className="text-sm font-semibold"
           style={{ color: "var(--admin-fg)" }}
         >
-          Revenue Concentration
+          Usage Value Concentration
         </h2>
       </div>
       <div className="space-y-3 px-5 pb-5">
@@ -57,12 +57,12 @@ function Skeleton() {
   );
 }
 
-export function RevenueConcentration() {
+export function UsageValueConcentration() {
   const [data, setData] = useState<Segment[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    fetch("/api/admin/revenue-concentration")
+    fetch("/api/admin/usage-value-concentration")
       .then((res) => {
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         return res.json();
@@ -76,7 +76,7 @@ export function RevenueConcentration() {
       <div className="admin-card">
         <div className="px-5 py-4">
           <p className="text-sm" style={{ color: "var(--admin-fg-muted)" }}>
-            Failed to load revenue concentration
+            Failed to load usage value concentration
           </p>
         </div>
       </div>
@@ -94,7 +94,7 @@ export function RevenueConcentration() {
   ];
 
   const segmentMap = new Map(data.map((d) => [d.segment, d]));
-  const grandTotal = data.reduce((sum, d) => sum + d.total_spend, 0);
+  const grandTotal = data.reduce((sum, d) => sum + d.total_usage_value, 0);
 
   return (
     <div className="admin-card">
@@ -103,7 +103,7 @@ export function RevenueConcentration() {
           className="text-sm font-semibold"
           style={{ color: "var(--admin-fg)" }}
         >
-          Revenue Concentration
+          Usage Value Concentration
         </h2>
       </div>
       <div className="space-y-4 px-5 pb-5">
@@ -121,7 +121,7 @@ export function RevenueConcentration() {
                 backgroundColor: "var(--admin-accent)",
                 opacity: SEGMENT_OPACITIES[seg.segment] ?? 0.2,
               }}
-              title={`${SEGMENT_LABELS[seg.segment] ?? seg.segment}: ${formatUsd(seg.total_spend)} (${seg.pct_of_total}%)`}
+              title={`${SEGMENT_LABELS[seg.segment] ?? seg.segment}: ${formatUsd(seg.total_usage_value)} (${seg.pct_of_total}%)`}
             />
           ))}
         </div>
@@ -129,8 +129,8 @@ export function RevenueConcentration() {
         {/* Cumulative breakdown */}
         <div className="grid grid-cols-3 gap-3">
           {cumulativeSegments.map(({ label, segments }) => {
-            const spend = segments.reduce(
-              (sum, s) => sum + (segmentMap.get(s)?.total_spend ?? 0),
+            const usageValue = segments.reduce(
+              (sum, s) => sum + (segmentMap.get(s)?.total_usage_value ?? 0),
               0
             );
             const users = segments.reduce(
@@ -139,7 +139,7 @@ export function RevenueConcentration() {
             );
             const pct =
               grandTotal > 0
-                ? Math.round((spend / grandTotal) * 100)
+                ? Math.round((usageValue / grandTotal) * 100)
                 : 0;
             return (
               <div key={label} className="text-center">
@@ -159,7 +159,7 @@ export function RevenueConcentration() {
                   className="mt-0.5 text-xs font-mono tabular-nums"
                   style={{ color: "var(--admin-fg-muted)" }}
                 >
-                  {formatUsd(spend)}
+                  {formatUsd(usageValue)}
                 </p>
               </div>
             );
@@ -184,7 +184,7 @@ export function RevenueConcentration() {
                   className="font-mono tabular-nums"
                   style={{ color: "var(--admin-fg-secondary)" }}
                 >
-                  {formatUsd(seg.total_spend)}
+                  {formatUsd(seg.total_usage_value)}
                 </span>
                 <span
                   className="font-mono tabular-nums"

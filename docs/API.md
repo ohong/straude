@@ -640,11 +640,11 @@ Update a prompt submission's status or admin metadata.
   - `pr_url` — string (max 500 chars)
 - **Response**: `{ prompt: Prompt }`
 
-### `GET /api/admin/revenue-concentration`
+### `GET /api/admin/usage-value-concentration`
 
-Revenue concentration by user segment (top 1/5/10 user spend share).
+Estimated API-equivalent usage value concentration by user segment (top 1/5/10 user share).
 
-- **Response**: Array of `{ segment, user_count, total_spend, pct_of_total }`
+- **Response**: Array of `{ segment, user_count, total_usage_value, pct_of_total }`
 
 ### `GET /api/admin/time-to-first-sync`
 
