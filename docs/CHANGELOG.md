@@ -29,6 +29,8 @@ Published CLI 0.3.0 includes private workspace sync and requires ccusage 20.0.26
 
 ### Fixed
 
+- **Documented local-development commands run on the supported Bun toolchain.** The worktree Supabase stack and legacy status lookup reuse the running Bun executable. Under Node, the legacy lookup finds `bun` on `PATH`. `dev:local` writes the local Supabase environment before starting the web app.
+
 - **Admin usage value is no longer labeled as revenue.** The concentration card, API, and database function now describe the `daily_usage.cost_usd` aggregate as estimated API-equivalent usage value rather than customer payments.
 
 - **Cookie consent parser fails closed on malformed percent-encoding.** `parseCookieConsent` now catches `URIError` from `decodeURIComponent` and returns `null` directly instead of relying on callers to wrap it in `try/catch`.
