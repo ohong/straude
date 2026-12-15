@@ -237,10 +237,11 @@ function walkFiles(dir: string, predicate: (name: string) => boolean, out: strin
 }
 
 describe("structural repository invariants", () => {
-  it("keeps local commands on existing workspace scripts and the running Bun executable", () => {
+  it("uses existing workspace scripts and runs Supabase with Bun even under Node", () => {
     const rootPackage = JSON.parse(readFileSync(path.join(REPO_ROOT, "package.json"), "utf8")) as {
       scripts: Record<string, string>;
     };
+    expect(rootPackage.scripts["dev:local"]).toBe("bun run local:env && bun --cwd apps/web dev");
     for (const [rootScript, command] of Object.entries(rootPackage.scripts)) {
       for (const match of command.matchAll(/\bbun(?:\s+run)?\s+--cwd\s+([^\s&]+)\s+([^\s&]+)/g)) {
         const [, workspace, target] = match;
@@ -255,7 +256,8 @@ describe("structural repository invariants", () => {
     const stackScript = readFileSync(path.join(REPO_ROOT, "scripts", "local-supabase-stack.mjs"), "utf8");
     const statusScript = readFileSync(path.join(WEB_ROOT, "scripts", "local-supabase-status.mjs"), "utf8");
     expect(stackScript).toContain('[process.execPath, "x", "supabase@3.4.0"');
-    expect(statusScript).toContain('execFileSync(process.execPath, ["x", "supabase@2.75.0"');
+    expect(statusScript).toContain('const bunBinary = process.versions.bun ? process.execPath : "bun"');
+    expect(statusScript).toContain('execFileSync(bunBinary, ["x", "supabase@2.75.0"');
     expect(`${stackScript}\n${statusScript}`).not.toMatch(/bunx[\s\S]{0,30}--package/);
   });
 
