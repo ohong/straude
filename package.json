@@ -1,6 +1,7 @@
 {
   "name": "straude-monorepo",
   "private": true,
+  "license": "MIT",
   "packageManager": "bun@1.3.3",
   "workspaces": ["apps/*", "packages/*"],
   "scripts": {
