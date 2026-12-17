@@ -1,5 +1,11 @@
 # Architecture & Design Decisions
 
+## Keep the private weekly review independent of the recap card (2026-12-10)
+
+The private recap page renders the review before the sharing tools. Each section loads on its own. A separate review route would split the existing recap journey. Embedding the review in Usage would add its database reads to the explorer.
+
+The review compares matching elapsed weekdays in UTC. It uses the personal daily totals and attributes estimated value to tools and models within each day's recorded total. Missing days and unrecorded attribution stay visible. A timestamp from the submission ledger confirms that Straude received at least one day of personal usage. Older histories can fall back to the latest recorded usage date.
+
 ## Enforce codebase hygiene and safety invariants deterministically (2026-12-08)
 
 **Decision:** Move recurring codebase rules from prose guidelines into fast deterministic checks run locally and in CI:

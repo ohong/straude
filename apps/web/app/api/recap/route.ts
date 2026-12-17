@@ -29,6 +29,7 @@ export async function GET(request: NextRequest) {
 
   const periodParam = request.nextUrl.searchParams.get("period");
   const period = periodParam === "month" ? "month" : "week";
+  const includePersonalReview = period === "week" && request.nextUrl.searchParams.get("review") !== "false";
 
   const [data, personalReview] = await Promise.all([
     getRecapData(
@@ -40,12 +41,12 @@ export async function GET(request: NextRequest) {
       undefined,
       true
     ),
-    period === "week"
+    includePersonalReview
       ? Promise.resolve().then(() => loadPersonalWeeklyReview(getServiceClient(), user.id)).catch(() => null)
       : null,
   ]);
 
-  if (period === "week") data.personal_review = personalReview;
+  if (includePersonalReview) data.personal_review = personalReview;
 
   return NextResponse.json(data, { headers: { "Cache-Control": "private, no-store" } });
 }
