@@ -29,6 +29,8 @@ Published CLI 0.3.0 includes private workspace sync and requires ccusage 20.0.26
 
 ### Fixed
 
+- **Patched web dependencies.** Updated Sharp and DOMPurify, which process team favicons, and brought the PostCSS override up to the version requested by Next.js.
+
 - **Documented local-development commands run on the supported Bun toolchain.** The worktree Supabase stack and legacy status lookup reuse the running Bun executable. Under Node, the legacy lookup finds `bun` on `PATH`. `dev:local` writes the local Supabase environment before starting the web app.
 
 - **Admin usage value is no longer labeled as revenue.** The concentration card, API, and database function now describe the `daily_usage.cost_usd` aggregate as estimated API-equivalent usage value rather than customer payments.
