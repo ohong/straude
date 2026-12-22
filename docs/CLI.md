@@ -17,7 +17,7 @@ bunx straude
 npm install -g straude
 ```
 
-**Requirements**: Node.js >= 20
+**Requirements**: Node.js `^20.20.0 || >=22.22.0`
 
 ## Quick Start
 
@@ -96,7 +96,8 @@ Output:
 ```
 @username
   Streak: 12 days
-  This week: $48.20 · 2.5M tokens
+  This week: $48.20
+  2.5M lifetime output tokens
   Global rank: #7
 
 Last push: 2026-03-11 (today)

@@ -168,8 +168,8 @@ try {
       `Packed CLI must declare ccusage ${expectedCcusageRange}, got ${packageJson.dependencies?.ccusage}`,
     );
   }
-  if (packageJson.engines?.node !== ">=20") {
-    throw new Error(`Packed CLI must require Node >=20, got ${packageJson.engines?.node}`);
+  if (packageJson.engines?.node !== "^20.20.0 || >=22.22.0") {
+    throw new Error(`Packed CLI must require Node ^20.20.0 || >=22.22.0, got ${packageJson.engines?.node}`);
   }
   const installedCcusage = JSON.parse(
     await readFile(join(installDir, "node_modules", "ccusage", "package.json"), "utf8"),
@@ -321,6 +321,7 @@ try {
     const output = `${stdout}\n${stderr}`;
     const passed = output.includes("Synced 1 day")
       && output.includes("@packaged-e2e")
+      && output.includes("5.0M lifetime output tokens")
       && output.includes("$12.50 this week")
       && !output.includes("dashboard unavailable")
       && submitRequests === 1

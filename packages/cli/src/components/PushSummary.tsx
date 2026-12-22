@@ -48,7 +48,6 @@ export function PushSummary({ dashboard, postUrl }: PushSummaryProps) {
 
   return (
     <Box flexDirection="column" paddingX={1} paddingY={1}>
-      {/* Header: straude · @username · Lv N · 🔥 Xd · 42.3M tokens */}
       <Box>
         <Text color={theme.accent} bold>straude</Text>
         <Text color={theme.muted}> · </Text>
@@ -66,7 +65,7 @@ export function PushSummary({ dashboard, postUrl }: PushSummaryProps) {
         {dashboard.total_output_tokens != null && dashboard.total_output_tokens > 0 && (
           <>
             <Text color={theme.muted}> · </Text>
-            <Text color={theme.text}>{formatTokens(dashboard.total_output_tokens)} tokens</Text>
+            <Text color={theme.text}>{formatTokens(dashboard.total_output_tokens)} lifetime output tokens</Text>
           </>
         )}
       </Box>

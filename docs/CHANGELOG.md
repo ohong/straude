@@ -15,6 +15,7 @@ Published CLI 0.3.0 includes private workspace sync and requires ccusage 20.0.26
 
 ### Changed
 
+- The CLI requires Node.js `^20.20.0 || >=22.22.0` and labels lifetime output tokens in summaries.
 - **Device reconciliation compares tokens, not cost or collector.** `resolve_usage_device_candidate` now treats rows as duplicates when the per-agent token counts match, instead of requiring identical cost, models and collector, which blocked merges whenever two collector versions priced the same tokens differently. The surviving canonical row keeps its own cost and collector. `GET /api/usage/devices` returns `divergent_dates`, and `straude devices` prints `N matching days, M differing days` for each candidate.
 - **Usage from ccusage older than 20.0.26 is rejected.** The minimum lives in `@straude/shared` as `CCUSAGE_MIN_VERSION` and is enforced by both the CLI and `POST /api/usage/submit`. A `source: "cli"` request (protocol v1 or v2) whose collector version is missing, unparseable, a prerelease or below the floor gets HTTP 426 with `code: "collector_outdated"` and `update_command: "npx straude@latest"`. Older releases double-counted Codex fork/subagent history and Claude requests copied across sessions. The `ccusage` dependency is now `>=20.0.26` (lockfile updated). Web JSON imports are exempt because pasted ccusage output carries no version.
 - **Claude 5.x model labels.** `claude-sonnet-*` and `claude-haiku-*` ids now label as Claude Sonnet / Claude Haiku regardless of major version (shared models, recap and post card image).
@@ -29,6 +30,7 @@ Published CLI 0.3.0 includes private workspace sync and requires ccusage 20.0.26
 
 ### Fixed
 
+- The CLI rejects `--dry-run --auto` before changing any settings.
 - **CLI sign-in.** Login prompts stay visible for the full ten-minute code lifetime. Sync gets a fresh timeout after browser sign-in, and a missing token triggers an immediate error.
 - **CLI sync errors.** The CLI reports the cause and distinguishes a partial sync from a failed sync. Authentication failures return exit code 2.
 - **CLI server selection.** Status, workspace status and device commands reject `--api-url` when saved credentials belong to another server.
