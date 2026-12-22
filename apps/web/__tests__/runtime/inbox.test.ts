@@ -86,8 +86,13 @@ it("refreshes on return without dropping history, a draft or a pending reply", a
   });
   const conversation = { counterpart, current_user_id: "me", has_more: true };
   const started = Promise.withResolvers<void>();
+  const receipts: string[] = [];
   let latest = "First return";
   vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+    if (init.method === "PATCH") {
+      receipts.push(JSON.parse(String(init.body)).with);
+      return Response.json({});
+    }
     if (init.method === "POST") {
       started.resolve();
       return new Promise(() => {});
@@ -100,7 +105,7 @@ it("refreshes on return without dropping history, a draft or a pending reply", a
       return Response.json({ ...conversation, messages: [message("First return"), message("Between pages")] });
     }
     const first = latest === "First return" ? "Overlap" : "New page";
-    return Response.json({ ...conversation, messages: [message(first), message(latest)] });
+    return Response.json({ ...conversation, messages: [message(first), { ...message(latest), read_at: null }] });
   });
   const scroll = vi.fn();
   HTMLElement.prototype.scrollIntoView = scroll;
@@ -143,6 +148,10 @@ it("refreshes on return without dropping history, a draft or a pending reply", a
     expect(host.textContent).toContain("Sending now");
     expect(host.querySelector("textarea")?.value).toBe("Next draft");
     expect(scroll).not.toHaveBeenCalled();
+    expect(receipts).toEqual([]);
+    history.scrollTop = 1000;
+    history.dispatchEvent(new Event("scroll"));
+    await vi.waitFor(() => expect(receipts).toEqual(["alice"]));
   } finally {
     root.unmount();
     client.clear();
@@ -150,3 +159,64 @@ it("refreshes on return without dropping history, a draft or a pending reply", a
     vi.unstubAllGlobals();
   }
 });
+
+async function phoneInbox(run: (host: HTMLElement, scroll: ReturnType<typeof vi.fn>, refresh: () => void) => Promise<void>) {
+  vi.stubGlobal("innerWidth", 390);
+  const created = "2026-12-21T12:00:00Z";
+  let latest = "Original";
+  const threads = () => [{
+    counterpart_id: "alice", counterpart_username: "alice", counterpart_avatar_url: null, counterpart_display_name: null,
+    last_message_id: latest, last_message_content: latest, last_message_created_at: created,
+    last_message_sender_id: "alice", last_message_is_from_me: false, last_message_has_attachment: false, unread_count: 0,
+  }];
+  vi.stubGlobal("fetch", async (url: string) => url.endsWith("/threads")
+    ? Response.json({ threads: threads(), unread_count: 0 })
+    : Response.json({
+        counterpart: { id: "alice", username: "alice", display_name: null, avatar_url: null },
+        current_user_id: "me",
+        messages: [{ id: latest, content: latest, sender_id: "alice", recipient_id: "me",
+          attachments: [], created_at: created, read_at: created }],
+      }));
+  const scroll = vi.fn();
+  HTMLElement.prototype.scrollIntoView = scroll;
+  const client = new QueryClient();
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  try {
+    root.render(createElement(QueryClientProvider, { client }, createElement(MessagesInbox, {
+      initialUsername: null, initialThreads: { threads: threads(), unread_count: 0 },
+    })));
+    await vi.waitFor(() => expect(host.querySelector("aside button")).toBeTruthy());
+    await vi.waitFor(() => expect(client.isFetching()).toBe(0));
+    await run(host, scroll, () => {
+      latest = "Updated";
+      window.dispatchEvent(new Event("focus"));
+    });
+  } finally {
+    root.unmount();
+    client.clear();
+    host.remove();
+    vi.unstubAllGlobals();
+  }
+}
+
+it("opens prefetched history at the refreshed preview", () => phoneInbox(async (host, _, refresh) => {
+  refresh();
+  await vi.waitFor(() => expect(host.querySelector("aside")?.textContent).toContain("Updated"));
+  host.querySelector<HTMLButtonElement>("aside button")!.click();
+  await vi.waitFor(() => expect(host.querySelector("section")?.textContent).toContain("Updated"));
+}));
+
+it("scrolls to the latest message when reopening the same thread on a phone", () => phoneInbox(async (host, scroll) => {
+  host.querySelector<HTMLButtonElement>("aside button")!.click();
+  await vi.waitFor(() => expect(scroll).toHaveBeenCalled());
+  const history = host.querySelector<HTMLElement>("section .overflow-y-auto")!;
+  Object.defineProperty(history, "scrollHeight", { value: 1000 });
+  history.dispatchEvent(new Event("scroll"));
+  host.querySelector<HTMLButtonElement>('[data-testid="messages-back-button"]')!.click();
+  await vi.waitFor(() => expect(host.querySelector("textarea")).toBeNull());
+  scroll.mockClear();
+  host.querySelector<HTMLButtonElement>("aside button")!.click();
+  await vi.waitFor(() => expect(scroll).toHaveBeenCalled());
+}));

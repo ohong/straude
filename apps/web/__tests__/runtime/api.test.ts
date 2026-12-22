@@ -183,7 +183,12 @@ it("redacts removed members in the workspace roster and invitation history", asy
       { email: "former@example.test", removed_at: "2026-01-01" },
       { email: "active@example.test", removed_at: null },
     ],
-    invites: [{ email: "Former@example.test" }, { email: "pending@example.test" }],
+    invites: [
+      { email: "Former@example.test", created_at: "2025-12-31" },
+      { email: "former@example.test", created_at: "2026-01-01" },
+      { email: "former@example.test", created_at: "2026-01-02" },
+      { email: "pending@example.test", created_at: "2025-12-31" },
+    ],
   }));
   const response = await workspaceDetail(new Request("https://example.test/api/workspaces/" + viewer), {
     params: Promise.resolve({ id: viewer }),
@@ -193,7 +198,9 @@ it("redacts removed members in the workspace roster and invitation history", asy
     { email: null, removed_at: "2026-01-01" },
     { email: "active@example.test", removed_at: null },
   ]);
-  expect(detail.invites).toEqual([{ email: null }, { email: "pending@example.test" }]);
+  expect(detail.invites.map((invite: { email: string | null }) => invite.email)).toEqual([
+    null, null, "former@example.test", "pending@example.test",
+  ]);
 });
 
 it.each([84, 365])("gives each of %i calendar dates its own heatmap cell", (rangeDays) => {

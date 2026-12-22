@@ -3,15 +3,18 @@ type Context = { params: Promise<{ id: string }> };
 export async function GET(request: Request, context: Context) {
   return workspaceResponse(request, async (auth) => {
     const detail = await workspaceRpc(auth.userId, 'detail', workspaceUuid((await context.params).id));
-    const removedEmails = new Set<string>();
+    const removals = new Map<string, number>();
     for (const member of detail.members as { removed_at: string | null; email: string | null }[]) {
       if (member.removed_at && member.email) {
-        removedEmails.add(member.email.toLowerCase());
+        const email = member.email.toLowerCase();
+        removals.set(email, Math.max(removals.get(email) ?? 0, Date.parse(member.removed_at)));
         member.email = null;
       }
     }
-    for (const invite of detail.invites as { email: string | null }[]) {
-      if (invite.email && removedEmails.has(invite.email.toLowerCase())) invite.email = null;
+    for (const invite of detail.invites as { email: string | null; created_at: string }[]) {
+      if (!invite.email) continue;
+      const removedAt = removals.get(invite.email.toLowerCase());
+      if (removedAt !== undefined && Date.parse(invite.created_at) <= removedAt) invite.email = null;
     }
     return detail;
   });
