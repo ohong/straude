@@ -52,6 +52,10 @@ Published CLI 0.3.0 includes private workspace sync and requires ccusage 20.0.26
 - **Recovery.** Partial imports show saved posts and identify failed dates. Workspace loading and creation errors appear separately. Failed social actions and clipboard operations give clearer feedback.
 - **Navigation and accessibility.** Fixed keyboard access to contribution details, country selection, dialogs and public page content. Restored missing avatars and sitemap entries beyond the first 1,000 profiles.
 - **Reporting.** Admin charts load the full history and flag incomplete reads. Lifetime spend includes sessions already logged for the next UTC date. Corrected admin activity counts, chart ranges, model labels and activation percentages. Incomplete usage results no longer trigger inactivity reminders.
+- Private levels and achievements are visible only to their owners and approved followers. Direct database reads can no longer reveal anonymous prompt authors.
+- New accounts are provisioned once. Deleting an account blocks late syncs and level updates, disconnects workspace sources and revokes outstanding invitations for the memberships removed.
+- Automatic device merges respect devices you chose to keep separate, even through a third device. Repairs clear resolved pairs so they no longer block sync. Merges leave unrelated days and post titles alone.
+- Overlapping repairs can be undone in reverse order across time zones. Rollbacks stop if the repair history is incomplete or a later sync or edit changed the data.
 
 - **Pin web deployments to Node.js 24.** The Vercel web project no longer inherits the default Node.js major.
 
