@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import ProfilePage from "@/app/(app)/u/[username]/page";
 import AdminPage from "@/app/admin/page";
 import { GET as modelUsage } from "@/app/api/admin/model-usage/route";
+import { loadReferralSpend } from "@/app/(landing)/join/[username]/spend";
 import { GET as dashboard } from "@/app/api/cli/dashboard/route";
 import { createCliToken } from "@/lib/api/cli-auth";
 import { PATCH as updateProfile } from "@/app/api/users/me/route";
@@ -269,11 +270,25 @@ it("shows the local New Year contribution and versions the card from the latest 
   expect(html).toContain("/api/stats/sam/image?v=" + encodeURIComponent(updated));
 });
 
+it("labels and bounds referral spending by the referrer's local New Year", async () => {
+  vi.setSystemTime(new Date("2026-12-31T16:00:00Z"));
+  database((_, params) => Response.json(params.has("date") ? [] : [
+    { date: "2026-12-25", cost_usd: 1 },
+    { date: "2026-12-26", cost_usd: 2 },
+    { date: "2027-01-01", cost_usd: 4 },
+    { date: "2027-01-02", cost_usd: 8 },
+  ]));
+  expect(await loadReferralSpend(viewer, "Asia/Tokyo")).toEqual({
+    monthName: "January", weeklySpend: 6, monthlySpend: 4, totalSpend: 15,
+  });
+});
+
 it("includes the local New Year in both CLI windows and compares the preceding week", async () => {
   vi.setSystemTime(new Date("2026-12-31T16:00:00Z"));
   vi.stubEnv("CLI_JWT_SECRET", "test");
   database((table, params) => {
     if (table === viewer) return Response.json({ id: viewer });
+    if (table === "leaderboard_weekly" && params.get("user_id")) return Response.json([{ total_cost: "1" }]);
     if (table === "users") return Response.json({ username: "sam", timezone: "Asia/Tokyo" });
     if (table === "get_user_usage_totals") return Response.json({ total_output_tokens: 12 });
     if (table !== "daily_usage") return Response.json([]);
@@ -286,7 +301,7 @@ it("includes the local New Year in both CLI windows and compares the preceding w
     headers: { authorization: "Bearer " + createCliToken(viewer, "sam") },
   }));
   const data = await response.json();
-  expect(data).toMatchObject({ week_cost: 2, prev_week_cost: 1, model_breakdown: [{ cost_usd: 2 }] });
+  expect(data).toMatchObject({ week_cost: 2, prev_week_cost: 1, leaderboard: { cost: 1 }, model_breakdown: [{ cost_usd: 2 }] });
   expect(data.daily.map((day: { date: string }) => day.date)).toEqual([
     "2026-12-05", "2026-12-19", "2026-12-26", "2027-01-01",
   ]);
@@ -344,14 +359,18 @@ it("counts only the first seven signup dates for Ship Week", async () => {
   expect(earned).toContain("ship-week");
 });
 
-it("awards Coach when crew spend crosses the threshold beyond the first page", async () => {
+it.each([0.5, 2])("counts each crew row once with $%s beyond the first page", async (extra) => {
+  const usage = Array.from({ length: 1000 }, (_, i) => ({ id: String(i + 1000), cost_usd: "0.999" }));
+  usage.push({ id: "2000", cost_usd: String(extra) });
   const earned: string[] = [];
   database((table, params, init) => {
     if (table === "users") return countResponse(2);
     if (table === "daily_usage") {
+      const cursor = params.get("id")?.slice(3) ?? "";
       const offset = Number(params.get("offset"));
-      if (!offset) return Response.json(Array.from({ length: 1000 }, () => ({ cost_usd: "0.999" })));
-      return Response.json(offset === 1000 ? [{ cost_usd: "2" }] : []);
+      const page = usage.filter(row => row.id > cursor).slice(offset, offset + 1000);
+      if (usage.length === 1001) usage.unshift({ id: "0999", cost_usd: "0.01" });
+      return Response.json(page);
     }
     if (table === "user_achievements" && init?.body) {
       for (const row of JSON.parse(String(init.body))) earned.push(row.achievement_slug);
@@ -359,5 +378,5 @@ it("awards Coach when crew spend crosses the threshold beyond the first page", a
     return Response.json([]);
   });
   await checkAndAwardAchievements(viewer, "referral");
-  expect(earned).toContain("crew-spend-1k");
+  expect(earned.includes("crew-spend-1k")).toBe(extra >= 1);
 });

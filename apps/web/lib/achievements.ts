@@ -1,4 +1,3 @@
-import { loadAllPages } from "@/lib/data/all-pages";
 import { fromMicrodollars, shiftDate, todayInTimezone, toMicrodollars } from "@/lib/usage-view";
 import { getServiceClient } from "@/lib/supabase/service";
 
@@ -413,15 +412,20 @@ export async function checkAndAwardAchievements(
         .eq("referred_by", userId);
       if (countError) throw countError;
       if (!count || earnedSlugs.has("crew-spend-1k")) return { crewSize: count ?? 0, crewTotalSpend: 0 };
-      const { data, error } = await loadAllPages((start, end) =>
-        db.from("daily_usage")
-          .select("cost_usd, users!inner()")
+      let total = 0;
+      let lastId: string | undefined;
+      while (true) {
+        const query = db.from("daily_usage")
+          .select("id, cost_usd, users!inner()")
           .eq("users.referred_by", userId)
           .order("id")
-          .range(start, end),
-      );
-      if (error) throw error;
-      const total = data.reduce((sum, row) => sum + toMicrodollars(row.cost_usd), 0);
+          .limit(1_000);
+        const { data, error } = await (lastId ? query.gt("id", lastId) : query);
+        if (error) throw error;
+        if (!data.length) break;
+        for (const row of data) total += toMicrodollars(row.cost_usd);
+        lastId = data.at(-1)!.id;
+      }
       return { crewSize: count, crewTotalSpend: fromMicrodollars(total) };
     }),
   ]);

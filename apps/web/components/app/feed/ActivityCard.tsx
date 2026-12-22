@@ -470,7 +470,7 @@ export function ActivityCard({ post, userId, hideShareMenu }: { post: Post; user
           <MessageCircle size={16} aria-hidden="true" />
           {commentCount} {commentCount === 1 ? "comment" : "comments"}
         </Link>
-        {!hideShareMenu && <ShareMenu post={post} />}
+        {!hideShareMenu && (isOwn || user?.is_public) && <ShareMenu post={post} />}
       </div>
 
       {kudosError && <p role="alert" className="text-sm text-error">Couldn’t update kudos. Try again.</p>}

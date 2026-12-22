@@ -20,7 +20,7 @@ export default async function Image({
 
   const { data: referrer } = await supabase
     .from("users")
-    .select("id, username, avatar_url, is_public")
+    .select("id, username, avatar_url, is_public, timezone")
     .eq("username", username)
     .single();
 
@@ -33,7 +33,7 @@ export default async function Image({
 
   const [{ monthName, monthlySpend, weeklySpend, totalSpend }, streakResult] =
     await Promise.all([
-      loadReferralSpend(referrer.id),
+      loadReferralSpend(referrer.id, referrer.timezone),
       supabase.rpc("calculate_user_streak", {
         p_user_id: referrer.id,
         p_freeze_days: 0,

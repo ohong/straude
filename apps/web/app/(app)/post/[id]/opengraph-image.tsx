@@ -22,14 +22,15 @@ export default async function Image({
     .select(
       `
       id, title, description, images,
-      user:users!posts_user_id_fkey(username, avatar_url, display_name),
+      user:users!posts_user_id_fkey(username, avatar_url, display_name, is_public),
       daily_usage:daily_usage!posts_daily_usage_id_fkey(cost_usd, input_tokens, output_tokens, models, is_verified)
     `
     )
     .eq("id", id)
     .single();
 
-  if (!post) {
+  const userRow = Array.isArray(post?.user) ? post.user[0] : post?.user;
+  if (!post || !userRow?.is_public) {
     return new ImageResponse(
       (
         <div
@@ -64,7 +65,6 @@ export default async function Image({
     );
   }
 
-  const userRow = Array.isArray(post.user) ? post.user[0] : post.user;
   const usageRow = Array.isArray(post.daily_usage)
     ? post.daily_usage[0]
     : post.daily_usage;
