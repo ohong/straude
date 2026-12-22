@@ -125,17 +125,23 @@ it("refreshes on return without dropping history, a draft or a pending reply", a
       Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(field, value);
       field.dispatchEvent(new Event("input", { bubbles: true }));
     }
+    const history = host.querySelector<HTMLElement>("section .overflow-y-auto")!;
+    Object.defineProperty(history, "scrollHeight", { value: 1000 });
+    function scrollUp() {
+      history.scrollTop = 120;
+      history.dispatchEvent(new Event("scroll"));
+    }
+    scrollUp();
     type("Sending now");
     const send = host.querySelector<HTMLButtonElement>('button[type="submit"]')!;
     await vi.waitFor(() => expect(send.disabled).toBe(false));
+    scroll.mockClear();
     send.click();
     await vi.waitFor(() => expect(host.querySelector("section")?.textContent).toContain("Sending now"));
+    await vi.waitFor(() => expect(scroll.mock.contexts.at(-1)).toBe(history.firstElementChild!.lastElementChild));
     await started.promise;
     type("Next draft");
-    const history = host.querySelector<HTMLElement>("section .overflow-y-auto")!;
-    Object.defineProperty(history, "scrollHeight", { value: 1000 });
-    history.scrollTop = 120;
-    history.dispatchEvent(new Event("scroll"));
+    scrollUp();
     scroll.mockClear();
     window.dispatchEvent(new Event("focus"));
     await vi.waitFor(() => expect(host.querySelector("section")?.textContent).toContain(latest));
