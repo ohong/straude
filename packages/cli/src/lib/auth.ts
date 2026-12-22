@@ -34,6 +34,7 @@ export interface StraudeConfig {
   last_push_date?: string;
   ccusage_v20_migration_completed_at?: string;
   usage_protocol_v2_migration_completed_at?: string;
+  usage_protocol_v2_migration_through?: string;
   previous_device_id_migrated_at?: string;
   codex_native_repair_completed_at?: string;
   // Set after the one-time 30-day backfill that re-collects Codex sessions with
@@ -89,6 +90,8 @@ function parseConfig(raw: string): StraudeConfig {
       typeof value.ccusage_v20_migration_completed_at === "string"
         ? value.ccusage_v20_migration_completed_at
         : undefined,
+    usage_protocol_v2_migration_through: typeof value.usage_protocol_v2_migration_through === "string"
+      ? value.usage_protocol_v2_migration_through : undefined,
     usage_protocol_v2_migration_completed_at:
       typeof value.usage_protocol_v2_migration_completed_at === "string"
         ? value.usage_protocol_v2_migration_completed_at

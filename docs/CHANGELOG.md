@@ -29,8 +29,9 @@ Published CLI 0.3.0 includes private workspace sync and requires ccusage 20.0.26
 
 ### Fixed
 
-- **Large CLI syncs resume by day.** Straude splits saved usage before uploading and retries unsettled dates. A smaller scan can no longer erase an oversized day before the server accepts the correction. Migration stays open even after that day leaves the scan window.
-- **Automatic sync follows the signed-in account and server.** Renaming your account keeps schedules and hooks. Switching accounts or API base URLs disables them. A different server requires its own login. Queued dates and saved uploads stay with their original API path.
+- **Large CLI syncs resume by day.** Straude splits saved usage before uploading and retries unsettled dates. A smaller scan can no longer erase an oversized day before the server accepts the correction. An oversized day stays saved while other dates sync. Migration retries keep normal safeguards for newer dates. Interactive `--days` pushes wait for the server’s retry time when rate limited.
+- **Automatic sync follows the signed-in account and server.** Renaming your account keeps schedules and hooks. Switching accounts or server origins disables them. Queued dates and uploads saved by CLI 0.4.1 still sync when the server URL includes a path.
+- **CLI leaderboard totals** use the same period as the ranking when the server supplies it. The chart keeps its seven-day total.
 - **Background sync recovers after interruptions.** The CLI recovers abandoned queue and outbox locks even if another process reuses the same ID. Queued `--date` and `--days` retries still report rejected usage during automatic sync. Scheduled runs and hooks installed from a temporary package cache use a compatible CLI version.
 - **Private workspace sync reports incomplete coverage.** A rejected day no longer blocks other dates, and a partial receipt no longer counts as a successful sync.
 - **CLI totals retain priced usage** when another tool reports the same model without a price. Status and sync commands distinguish expired sessions from temporary failures.

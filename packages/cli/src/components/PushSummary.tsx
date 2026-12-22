@@ -17,6 +17,7 @@ export interface DashboardData {
   leaderboard: {
     rank: number;
     total_users: number;
+    cost?: number;
     above: Array<{ username: string | null; cost: number; rank: number }>;
     below: Array<{ username: string | null; cost: number; rank: number }>;
   } | null;
@@ -93,7 +94,7 @@ export function PushSummary({ dashboard, postUrl }: PushSummaryProps) {
           <LeaderboardSnippet
             leaderboard={dashboard.leaderboard}
             username={dashboard.username}
-            userCost={dashboard.week_cost}
+            userCost={dashboard.leaderboard.cost ?? dashboard.week_cost}
           />
         </Box>
       )}

@@ -20,11 +20,3 @@ export function syncAccountKey(config: { token: string; api_url: string }): stri
 export function apiBaseUrl(url: string): string {
   return new URL(url).href.replace(/\/$/, "");
 }
-
-export function automationKey(config: { token: string; api_url: string }): string {
-  const account = syncAccountKey(config);
-  const base = apiBaseUrl(config.api_url);
-  return base === new URL(config.api_url).origin
-    ? account
-    : createHash("sha256").update(JSON.stringify([base, account])).digest("hex");
-}

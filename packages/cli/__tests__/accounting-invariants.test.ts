@@ -227,3 +227,17 @@ it("displays seven UTC calendar days including gaps in the weekly scorecard", as
     vi.useRealTimers();
   }
 });
+
+it("shows the ranked cost alongside the separate weekly chart total", async () => {
+  const { renderToString } = await import("ink");
+  const { createElement } = await import("react");
+  const { PushSummary } = await import("../src/components/PushSummary.js");
+  for (const cost of [0, 7, undefined]) {
+    const output = renderToString(createElement(PushSummary, { dashboard: {
+      username: "member", streak: 0, level: null, week_cost: 5, prev_week_cost: 0, daily: [],
+      leaderboard: { rank: 1, total_users: 1, above: [], below: [], cost },
+    } }));
+    expect(output).toContain("$5.00 this week");
+    expect(output.split("\n").find(line => line.includes("#1"))).toContain(`$${cost ?? 5}.00`);
+  }
+});

@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 import { CONFIG_FILE, DEFAULT_API_URL, POLL_INTERVAL_MS, POLL_TIMEOUT_MS } from "../config.js";
 import { uninstallConfiguredAutoPush } from "./auto.js";
-import { apiBaseUrl, syncAccountKey } from "../lib/sync-account.js";
+import { syncAccountKey } from "../lib/sync-account.js";
 import { updateConfig } from "../lib/auth.js";
 import { ApiHttpError, apiRequestNoAuth } from "../lib/api.js";
 import { posthog } from "../lib/posthog.js";
@@ -172,7 +172,6 @@ export async function loginCommand(
       try {
         updateConfig((existing) => {
           sameIdentity = existing !== null
-            && apiBaseUrl(existing.api_url) === apiBaseUrl(incoming.api_url)
             && syncAccountKey(existing) === syncAccountKey(incoming);
           if (sameIdentity) return { ...existing, ...incoming };
           if (existing?.auto_push?.enabled) rollback = uninstallConfiguredAutoPush(existing.auto_push);
@@ -196,8 +195,7 @@ export async function loginCommand(
         properties: { is_new_user: !sameIdentity },
       });
 
-      const displayName = pollRes.username ? `@${pollRes.username}` : "successfully";
-      console.log(`Logged in as ${displayName}`);
+      console.log(username ? `Logged in as @${username}` : "Logged in successfully");
       console.log(`Token saved to ${CONFIG_FILE}`);
       return;
     }
