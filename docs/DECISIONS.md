@@ -1,5 +1,13 @@
 # Architecture & Design Decisions
 
+## Retire community prompts (2026-12-22)
+
+**Decision:** Remove the submission widget, `/prompts` page, admin inbox, and related APIs. Keep kudos and comments unchanged.
+
+**Why:** Straude is narrowing its social features to focus on teams. Hiding the widget alone would still allow submissions through the API.
+
+Deleting submission data was not approved, so we kept the `prompt_submissions` table and its 25 rows. Account deletion still covers the table.
+
 ## Split saved CLI usage by day before submission (2026-12-21)
 
 **Decision:** Partition personal usage by the serialized request size, including the envelope, and save all parts atomically before sending any. Keep each day intact. Only a confirmed predecessor unlocks the next part for advancing sync progress or completing migration. Until then, store progress separately from the version-1 fields that older schedulers act on.

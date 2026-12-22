@@ -4,7 +4,7 @@
 
 ### Release context
 
-Published CLI 0.3.0 includes private workspace sync and requires ccusage 20.0.26 or later. CLI 0.4.1 is published. CLI 0.4.2 is pending release.
+Published CLI 0.3.0 includes private workspace sync and requires ccusage 20.0.26 or later. CLI 0.4.2 is published and requires Node.js `^20.20.0 || >=22.22.0`.
 
 ### Added
 
@@ -32,6 +32,7 @@ Published CLI 0.3.0 includes private workspace sync and requires ccusage 20.0.26
 
 ### Removed
 
+- Removed community prompt submissions, the `/prompts` page, and the admin inbox for prompts.
 - Retired the Session Surge achievement and the one-time weekly digest and empty-profile emails.
 - **Dead scripts, templates, assets, exports, and unused dependencies.** Deleted one-off launch/incident email templates (`reactivation-email`, `winback-email`, `send-ph-email`), one-off Fal.ai OG experiment scripts (`generate-og*.ts`, `_lib.ts`), `scripts/knowledge-silo.ts`, `packages/cli/src/lib/debug.ts`, 9 unused `apps/web/public/` starter SVGs and variant PNGs, unused root/CLI/web dependencies (`@21st-sdk/agent`, `motion`, `web`, `@pppp606/ink-chart`, `chalk`, `@fal-ai/client`), stale config entries (`CLERK_SECRET_KEY` in `turbo.json`, `api.producthunt.com` in CSP), and dead/superseded functions, types, and test-only exports (`saveConfig`, `updateLastPushDate`, `savePendingBatches`, `rotateLog`, `localCalendarDate`, `promptYesNo`, `LevelDialogTrigger`, `sendCommentNotificationEmail`, `_parseTime`/`_buildWrapperScript`/`_buildPlist`, and 6 unused interfaces in `apps/web/types/index.ts`).
 - **Low-signal unit tests.** Delete 26 unit test files and trim individual tests from 27 more (about 3,100 lines) in `apps/web/__tests__` and `packages/cli/__tests__`. The removed tests echoed mocked Supabase rows back, pinned copy, markup or call counts, or repeated trivial input validation, so they broke on refactors without catching bugs. Tests for pricing math, auth and ownership, SSRF and URL validation, idempotency, rate limits, date edges and CLI parsing stay. `test:favicons` no longer lists the deleted `team-badge` unit test.
