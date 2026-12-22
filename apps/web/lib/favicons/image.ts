@@ -2,7 +2,7 @@ import createDOMPurify from "dompurify";
 import { JSDOM } from "jsdom";
 import { parse, walk, type CssNode } from "css-tree";
 import { SaxesParser } from "saxes";
-import sharp from "sharp";
+import sharp, { type Sharp } from "sharp";
 
 export const MAX_ICON_BYTES = 4 * 1024 * 1024;
 export const MAX_OUTPUT_BYTES = 524_288;
@@ -85,7 +85,7 @@ function sanitizeSvg(bytes: Buffer): PreparedFavicon | null {
   }
 }
 
-async function normalizeRaster(input: sharp.Sharp): Promise<PreparedFavicon> {
+async function normalizeRaster(input: Sharp): Promise<PreparedFavicon> {
   const { data, info } = await input
     .timeout({ seconds: 1 })
     .autoOrient()
