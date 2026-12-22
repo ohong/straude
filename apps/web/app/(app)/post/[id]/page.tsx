@@ -193,25 +193,27 @@ export default async function PostDetailPage({
         <h3 className="text-lg font-medium">Post</h3>
       </header>
       <ActivityCard post={normalizedPost} userId={identity?.id ?? null} hideShareMenu />
-      <PostSharePanel
-        postId={id}
-        sharePost={{
-          id: normalizedPost.id,
-          title: normalizedPost.title,
-          images: normalizedPost.images ?? [],
-          user: normalizedPost.user
-            ? { username: normalizedPost.user.username }
-            : null,
-          daily_usage: normalizedPost.daily_usage
-            ? {
-                cost_usd: normalizedPost.daily_usage.cost_usd,
-                output_tokens: normalizedPost.daily_usage.output_tokens,
-                models: normalizedPost.daily_usage.models,
-                is_verified: normalizedPost.daily_usage.is_verified,
-              }
-            : null,
-        }}
-      />
+      {(author?.is_public || isOwner) && (
+        <PostSharePanel
+          postId={id}
+          sharePost={{
+            id: normalizedPost.id,
+            title: normalizedPost.title,
+            images: normalizedPost.images ?? [],
+            user: normalizedPost.user
+              ? { username: normalizedPost.user.username }
+              : null,
+            daily_usage: normalizedPost.daily_usage
+              ? {
+                  cost_usd: normalizedPost.daily_usage.cost_usd,
+                  output_tokens: normalizedPost.daily_usage.output_tokens,
+                  models: normalizedPost.daily_usage.models,
+                  is_verified: normalizedPost.daily_usage.is_verified,
+                }
+              : null,
+          }}
+        />
+      )}
       {isOwner && <PostEditor post={normalizedPost} autoEdit={query.edit === "1"} />}
       <CommentThread
         postId={id}
