@@ -28,7 +28,6 @@ const STATIC_PAGE_PATHS = new Set([
   "/open",
   "/post/new",
   "/privacy",
-  "/prompts",
   "/recap",
   "/search",
   "/settings",

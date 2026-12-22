@@ -26,7 +26,6 @@ const PAGES: { name: string; path: (t: Targets) => string }[] = [
   { name: "/post/[id]", path: (t) => `/post/${encodeURIComponent(t.postId)}` },
   { name: "/notifications", path: () => "/notifications" },
   { name: "/messages", path: () => "/messages" },
-  { name: "/prompts", path: () => "/prompts" },
   { name: "/recap", path: () => "/recap" },
   { name: "/settings", path: () => "/settings" },
   { name: "/search", path: () => "/search" },

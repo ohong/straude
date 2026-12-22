@@ -97,7 +97,7 @@ supabase db push
 
 Or if using the Supabase dashboard, run the migration SQL files from `supabase/migrations/` in order.
 
-Key tables: `users`, `daily_usage`, `device_usage`, `posts`, `comments`, `kudos`, `follows`, `notifications`, `direct_messages`, `cli_auth_codes`, `achievements`, `prompt_submissions`, `comment_reactions`.
+Key tables: `users`, `daily_usage`, `device_usage`, `posts`, `comments`, `kudos`, `follows`, `notifications`, `direct_messages`, `cli_auth_codes`, `achievements`, `comment_reactions`.
 
 Storage buckets:
 

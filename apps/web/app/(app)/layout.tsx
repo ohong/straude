@@ -270,7 +270,6 @@ export default async function AppLayout({
             avatarUrl={profile?.avatar_url ?? null}
             leftPanel={leftPanel}
             rightPanel={rightPanel}
-            showPromptWidget={!onboardingIncomplete}
           >
             {children}
           </ResponsiveShellFrame>

@@ -46,7 +46,7 @@ it("limits private levels and achievements to owners and approved followers", as
   }
 });
 
-it("allows only the service client to read prompts and embedded authors", async () => {
+it("keeps retained prompt submissions private", async () => {
   const db = await openTestDb();
   const service = getServiceClient();
   const email = crypto.randomUUID() + "@example.test";
@@ -69,14 +69,6 @@ it("allows only the service client to read prompts and embedded authors", async 
        WHERE has_any_column_privilege(role_name::name, 'public.prompt_submissions', 'SELECT')`,
     );
     expect(grants.rows).toEqual([]);
-
-    const prompts = await service.from("prompt_submissions")
-      .select("user_id,is_anonymous,user:users!prompt_submissions_user_id_fkey(username)")
-      .eq("user_id", owner);
-    expect(prompts.error).toBeNull();
-    expect(prompts.data).toEqual([
-      { user_id: owner, is_anonymous: true, user: { username: "prompt_writer" } },
-    ]);
   } finally {
     await db.query("DELETE FROM auth.users WHERE id = $1", [owner]);
     await db.end();

@@ -17,7 +17,6 @@ import { checkAndAwardAchievements } from "@/lib/achievements";
 import { createClient as createSupabase } from "@supabase/supabase-js";
 import { NextRequest } from "next/server";
 import { afterEach, expect, it, vi } from "vitest";
-import { GET as prompts } from "@/app/api/prompts/route";
 import { GET as workspaceDetail } from "@/app/api/workspaces/[id]/route";
 import { GET as conversation, PATCH as markRead, POST as reply } from "@/app/api/messages/route";
 import { POST as poll } from "@/app/api/auth/cli/poll/route";
@@ -61,18 +60,6 @@ afterEach(() => {
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
   vi.clearAllMocks();
-});
-
-it("removes anonymous identities from community JSON and keeps attributed names", async () => {
-  database(() => Response.json([
-    { is_anonymous: true, user: { username: "hidden" } },
-    { is_anonymous: false, user: { username: "visible" } },
-  ]));
-  const response = await prompts(request("api/prompts"));
-  expect((await response.json()).prompts).toEqual([
-    { is_anonymous: true, user: null },
-    { is_anonymous: false, user: { username: "visible" } },
-  ]);
 });
 
 it("pages through tied comment timestamps and accepts older timestamp cursors", async () => {

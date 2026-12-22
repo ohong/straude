@@ -13,7 +13,7 @@ const FOCUSABLE_SELECTOR =
  * focusable descendants the listener is a no-op.
  *
  * Mirrors the inline implementation that previously lived in
- * `SubmitPromptWidget`, `ImageLightbox`, and `SuggestCompanyWidget`.
+ * `ImageLightbox` and `SuggestCompanyWidget`.
  */
 export function useFocusTrap(
   containerRef: RefObject<HTMLElement | null>,
