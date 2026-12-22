@@ -32,6 +32,10 @@ Published CLI 0.3.0 includes private workspace sync and requires ccusage 20.0.26
 
 ### Fixed
 
+- Retrying a split CLI sync skips unchanged days that already synced and sends any newer usage.
+- CLI sync shows permanently rejected dates and reasons even when another date fails to retry.
+- The CLI chart uses the same seven days as the weekly total in your profile time zone.
+- The CLI now enforces the published Node.js requirement of `^20.20.0 || >=22.22.0`.
 - The CLI rejects `--dry-run --auto` before changing any settings.
 - **CLI sign-in.** Login prompts stay visible for the full ten-minute code lifetime. Sync gets a fresh timeout after browser sign-in, and a missing token triggers an immediate error.
 - **CLI sync errors.** The CLI reports the cause and distinguishes a partial sync from a failed sync. Authentication failures return exit code 2.

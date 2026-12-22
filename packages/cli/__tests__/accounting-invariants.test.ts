@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { parseAgentUsageComponent } from "@straude/shared/usage-protocol";
 import { toWireAgent } from "../src/lib/usage-agent.js";
 import { resolvePushDateRange } from "../src/commands/push.js";
-import { CliArgumentError, parseCliArgs } from "../src/lib/args.js";
+import { assertSupportedNodeRuntime, CliArgumentError, parseCliArgs } from "../src/lib/args.js";
 import {
   CCUSAGE_MIN_VERSION,
   PricingUnavailableError,
@@ -206,7 +206,15 @@ describe("CLI push date-range and argument invariants", () => {
   });
 });
 
-it("displays seven UTC calendar days including gaps in the weekly scorecard", async () => {
+it.each(["20.0.0", "20.19.9", "21.7.3", "22.0.0", "22.21.9", "22.22.0-rc.1"])("rejects unsupported Node.js %s", version => {
+  expect(() => assertSupportedNodeRuntime(version)).toThrow(CliArgumentError);
+});
+
+it.each(["20.20.0", "20.20.1", "22.22.0", "24.0.0"])("accepts supported Node.js %s", version => {
+  expect(() => assertSupportedNodeRuntime(version)).not.toThrow();
+});
+
+it.each([undefined, "2026-07-08"])("displays seven calendar days including gaps ending on %s or UTC today", async window_end => {
   const { renderToString } = await import("ink");
   const { createElement } = await import("react");
   const { PushSummary } = await import("../src/components/PushSummary.js");
@@ -214,15 +222,16 @@ it("displays seven UTC calendar days including gaps in the weekly scorecard", as
   try {
     vi.setSystemTime(new Date("2026-07-09T00:15:00Z"));
     const output = renderToString(createElement(PushSummary, { dashboard: {
-      username: null, streak: 0, level: null, leaderboard: null, week_cost: 5, prev_week_cost: 0,
+      username: null, streak: 0, level: null, leaderboard: null, window_end, week_cost: window_end ? 24 : 5, prev_week_cost: 0,
       daily: [
         { date: "2026-07-02", cost_usd: 19 },
         { date: "2026-07-03", cost_usd: 2 },
         { date: "2026-07-07", cost_usd: 3 },
       ],
     } }));
-    expect(output).not.toContain("$19.00");
-    expect(output.match(/\$0\.00/g)).toHaveLength(5);
+    if (window_end) expect(output).toMatch(/Thu.*\$19\.00/);
+    else expect(output).not.toContain("$19.00");
+    expect(output.match(/\$0\.00/g)).toHaveLength(window_end ? 4 : 5);
     expect(output).toMatch(/Fri.*\$2\.00/);
     expect(output).toMatch(/Tue.*\$3\.00/);
   } finally {

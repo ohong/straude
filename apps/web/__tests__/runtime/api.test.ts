@@ -301,7 +301,7 @@ it("includes the local New Year in both CLI windows and compares the preceding w
     headers: { authorization: "Bearer " + createCliToken(viewer, "sam") },
   }));
   const data = await response.json();
-  expect(data).toMatchObject({ week_cost: 2, prev_week_cost: 1, leaderboard: { cost: 1 }, model_breakdown: [{ cost_usd: 2 }] });
+  expect(data).toMatchObject({ window_end: "2027-01-01", week_cost: 2, prev_week_cost: 1, leaderboard: { cost: 1 }, model_breakdown: [{ cost_usd: 2 }] });
   expect(data.daily.map((day: { date: string }) => day.date)).toEqual([
     "2026-12-05", "2026-12-19", "2026-12-26", "2027-01-01",
   ]);

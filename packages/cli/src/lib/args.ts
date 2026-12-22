@@ -244,9 +244,11 @@ export function parseCliArgs(args: string[]): ParsedCliArgs {
 }
 
 export function assertSupportedNodeRuntime(version = process.versions.node): void {
-  const match = /^(\d+)\./.exec(version);
-  const major = match ? Number(match[1]) : Number.NaN;
-  if (!Number.isSafeInteger(major) || major < 20) {
+  const match = /^(\d+)\.(\d+)\.(\d+)$/.exec(version);
+  const major = Number(match?.[1]);
+  const minor = Number(match?.[2]);
+  const supported = (major === 20 && minor >= 20) || (major === 22 && minor >= 22) || major > 22;
+  if (!supported) {
     throw new CliArgumentError(
       `Straude requires Node.js ^20.20.0 || >=22.22.0 (detected ${version}). Update Node.js and retry.`,
     );

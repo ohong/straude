@@ -237,6 +237,10 @@ function isWithinBackfillWindow(date: string, today = new Date()): boolean {
   }
 }
 
+function usageHash(entry: UsageEntryV2): string {
+  return createHash("sha256").update(canonicalizeUsageEntryV2(entry)).digest("hex");
+}
+
 function createUsageEntry(
   entry: CcusageDailyEntry,
   migration: boolean,
@@ -254,9 +258,7 @@ function createUsageEntry(
   };
   return {
     ...withoutHash,
-    content_hash: createHash("sha256")
-      .update(canonicalizeUsageEntryV2(withoutHash))
-      .digest("hex"),
+    content_hash: usageHash(withoutHash),
   };
 }
 
@@ -351,7 +353,7 @@ async function recollectUnsupportedPendingBatch(
       console.error(`Saved usage for ${original.date} exceeds the recollected totals. Restore complete local logs and retry.`);
       return null;
     }
-    entry.content_hash = createHash("sha256").update(canonicalizeUsageEntryV2(entry)).digest("hex");
+    entry.content_hash = usageHash(entry);
     entries.push(entry);
   }
   const request = createRequest({
@@ -416,6 +418,20 @@ async function submitBatch(
   let remaining = [...batch.request.entries];
   let lastAttempt = 0;
 
+  function reportRejection(outcome: UsageOutcomeV2) {
+    if (!outcome.error) return;
+    const detail = safeSyncMessage(`${outcome.error.code}: ${outcome.error.message}`, tokens);
+    console.error(`${outcome.date}: ${detail}`);
+    reportUsagePushFailed(config, new Error("Usage date was rejected"), {
+      command: "push",
+      stage: "submit",
+      request_id: batch.request.request_id,
+      error_code: outcome.error.code,
+      outcome: outcome.status,
+      retry_count: lastAttempt,
+    });
+  }
+
   for (let attempt = 0; attempt < PROTOCOL_RETRY_ATTEMPTS && retryable.length > 0; attempt += 1) {
     lastAttempt = attempt;
     const request: UsageSubmitRequestV2 = {
@@ -478,12 +494,19 @@ async function submitBatch(
         if (isCatchUp(batch, outcome.date) && outcome.date < today && outcome.status === "permanent_error"
           && outcome.error?.code === "usage_regression_rejected") {
           skippedDates.add(outcome.date);
+        } else if (outcome.status === "permanent_error") {
+          reportRejection(outcome);
         }
       }
       remaining = remaining.filter(entry => {
         const status = terminal.get(entry.date)?.status;
         const skipped = skippedDates.has(entry.date);
         if (status !== "committed" && status !== "unchanged" && !skipped) return true;
+        // Compare usage alone after replay, even if migration authority has expired.
+        batch.settled_hashes ??= {};
+        batch.settled_hashes[entry.date] = entry.authoritative_correction
+          ? usageHash({ ...entry, authoritative_correction: false, migration_id: undefined })
+          : entry.content_hash;
         onSettled(entry, skipped ? "skipped" : "accepted");
         return false;
       });
@@ -577,17 +600,7 @@ async function submitBatch(
     .filter((outcome): outcome is UsageOutcomeV2 => outcome !== undefined);
   const exitCode = outcomeExitCode(outcomes);
   for (const outcome of outcomes) {
-    if (!outcome.error) continue;
-    const detail = safeSyncMessage(`${outcome.error.code}: ${outcome.error.message}`, tokens);
-    console.error(`${outcome.date}: ${detail}`);
-    reportUsagePushFailed(config, new Error("Usage date was rejected"), {
-      command: "push",
-      stage: "submit",
-      request_id: batch.request.request_id,
-      error_code: outcome.error.code,
-      outcome: outcome.status,
-      retry_count: lastAttempt,
-    });
+    if (outcome.status !== "permanent_error") reportRejection(outcome);
   }
   const results = [...terminal.values()]
     .flatMap((outcome): DatedUsageResult[] => (
@@ -926,13 +939,15 @@ export async function pushCommand(
       }
     }
     let updatedConfig = config;
+    const settledHashes: Record<string, string> = {};
     function finishPart(part: PendingUsageBatch, parts: PendingUsageBatch[]) {
+      Object.assign(settledHashes, part.settled_hashes);
       // A pre-existing watermark cannot prove that this split's earlier requests committed.
       const complete = !part.after_request_id && !part.requested_dates.some(date =>
         oversized.has(date) && (!part.watermark_date || date <= part.watermark_date));
       if (complete) updatedConfig = advanceCompletedBatch(part);
       removePendingBatch(part.request.request_id, {
-        committed: complete ? { watermark: part.watermark_date, remaining: parts } : undefined,
+        committed: complete ? { watermark: part.watermark_date, remaining: parts, settledHashes: part.settled_hashes } : undefined,
       });
     }
     const backlog = options.dryRun ? [] : loadPendingBatches();
@@ -1037,7 +1052,7 @@ export async function pushCommand(
     }
 
     const requested = new Set(requestedDates);
-    const entries = collected.data.filter((entry) => requested.has(entry.date));
+    let entries = collected.data.filter((entry) => requested.has(entry.date));
     const unexpectedDates = collected.data
       .filter((entry) => entry.date < effectiveSince || entry.date > effectiveUntil)
       .map((entry) => entry.date);
@@ -1051,6 +1066,9 @@ export async function pushCommand(
       return CLI_EXIT.OK;
     }
 
+    const hadUsage = entries.length > 0;
+    entries = entries.filter(entry => !settledHashes[entry.date]
+      || createUsageEntry(entry, false).content_hash !== settledHashes[entry.date]);
     if (entries.length === 0) {
       reportOversized();
       if (blocked) return CLI_EXIT.PERMANENT;
@@ -1082,7 +1100,7 @@ export async function pushCommand(
         recordPushedCcusageVersion(emptyBatch.account_key, collected.version);
       }
       lease.acknowledgeQueuedDates(queuedDatesToConsume);
-      console.log("No usage data found for the specified period.");
+      console.log(hadUsage ? "Usage is up to date." : "No usage data found for the specified period.");
       return CLI_EXIT.OK;
     }
 
@@ -1097,6 +1115,7 @@ export async function pushCommand(
     const explicitDates = lease.explicitDates.filter(date => requested.has(date));
     const batch: PendingUsageBatch = {
       account_key: accountKey,
+      ...(Object.keys(settledHashes).length ? { settled_hashes: settledHashes } : {}),
       ...(explicitDates.length ? { explicit_dates: explicitDates } : {}),
       request,
       requested_dates: requestedDates,
