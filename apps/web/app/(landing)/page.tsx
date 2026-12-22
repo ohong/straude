@@ -27,7 +27,7 @@ export const metadata: Metadata = {
 
 const TICKER_FALLBACK = [
   { label: "Pace Leader", value: "---" },
-  { label: "Sessions Logged", value: "---" },
+  { label: "Days Logged", value: "---" },
   { label: "Tokens Processed", value: "---" },
   { label: "Estimated Cost Logged", value: "---" },
   { label: "Latest Streak Days", value: "---" },
@@ -54,8 +54,8 @@ async function getTickerStats() {
   return [
     { label: "Pace Leader", value: paceLeader },
     {
-      label: "Sessions Logged",
-      value: stats.totalSessions.toLocaleString("en-US"),
+      label: "Days Logged",
+      value: stats.daysLogged?.toLocaleString("en-US") ?? "---",
     },
     { label: "Tokens Processed", value: formatTokens(stats.totalTokens) },
     {

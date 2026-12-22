@@ -1,5 +1,7 @@
+import { classifyError, CLI_EXIT } from "../lib/exit.js";
 import { loadWorkspaceSource } from "../lib/workspace-source.js";
 import { workspacePush } from "./workspace.js";
+import { exceedsUsageLimit } from "../lib/usage-batches.js";
 import { toWireAgent } from "../lib/usage-agent.js";
 import { createHash, randomUUID } from "node:crypto";
 import { hostname } from "node:os";
@@ -16,7 +18,7 @@ import {
 } from "@straude/shared/usage-protocol";
 import { isNewerCollectorVersion } from "../lib/collector-version.js";
 import { MAX_BACKFILL_DAYS, DEFAULT_SYNC_DAYS, CLI_VERSION } from "../config.js";
-import { apiRequest, ApiHttpError, ApiTimeoutError } from "../lib/api.js";
+import { apiErrorMessage, apiRequest, ApiHttpError, ApiTimeoutError } from "../lib/api.js";
 import { loadConfig, updateConfig, type StraudeConfig } from "../lib/auth.js";
 import {
   addCalendarDays,
@@ -55,7 +57,6 @@ import {
   TELEMETRY_SHUTDOWN_TIMEOUT_MS,
   errorMessage,
   reportUsagePushFailed,
-  shutdownTelemetryWithTimeout,
 } from "../lib/telemetry.js";
 import { NonInteractiveLoginError, loginCommand } from "./login.js";
 import type { DashboardData as DashboardResponse } from "../components/PushSummary.js";
@@ -65,14 +66,8 @@ const SUBMIT_DEADLINE_MS = 15_000;
 const PROTOCOL_RETRY_ATTEMPTS = 3;
 const MIGRATION_ID = "ccusage-by-agent-v2";
 
-export const CLI_EXIT = {
-  OK: 0,
-  PERMANENT: 1,
-  AUTH_REQUIRED: 2,
-  TEMPORARY: 75,
-} as const;
-
 export interface PushOptions {
+  syncAccount?: string;
   date?: string;
   days?: number;
   dryRun?: boolean;
@@ -104,6 +99,8 @@ interface SubmitBatchResult {
   complete: boolean;
   exitCode: number;
   results: DatedUsageResult[];
+  skippedDates: Set<string>;
+  failureMessage?: string;
   identityConflict: boolean;
   retryCount: number;
 }
@@ -240,6 +237,10 @@ function isWithinBackfillWindow(date: string, today = new Date()): boolean {
   }
 }
 
+function usageHash(entry: UsageEntryV2): string {
+  return createHash("sha256").update(canonicalizeUsageEntryV2(entry)).digest("hex");
+}
+
 function createUsageEntry(
   entry: CcusageDailyEntry,
   migration: boolean,
@@ -257,9 +258,7 @@ function createUsageEntry(
   };
   return {
     ...withoutHash,
-    content_hash: createHash("sha256")
-      .update(canonicalizeUsageEntryV2(withoutHash))
-      .digest("hex"),
+    content_hash: usageHash(withoutHash),
   };
 }
 
@@ -268,7 +267,7 @@ function createRequest(args: {
   timezone: string;
   collector: CcusageCollectorMeta;
   entries: CcusageDailyEntry[];
-  migration: boolean;
+  migrationThrough?: string;
 }): UsageSubmitRequestV2 {
   const installationId = getInstallationId();
   const previousDeviceId = !args.config.previous_device_id_migrated_at
@@ -295,7 +294,7 @@ function createRequest(args: {
         ...(args.collector.codex ? { codex: args.collector.codex } : {}),
       },
     },
-    entries: args.entries.map((entry) => createUsageEntry(entry, args.migration)),
+    entries: args.entries.map((entry) => createUsageEntry(entry, !!args.migrationThrough && entry.date <= args.migrationThrough)),
   };
   const parsed = parseUsageSubmitV2(request);
   if (!parsed.ok) {
@@ -306,11 +305,16 @@ function createRequest(args: {
   return parsed.value;
 }
 
+function coversUsage(entry: UsageEntryV2, saved: UsageEntryV2, requireTotals = true): boolean {
+  return entry.date === saved.date && saved.agents.every(source =>
+    entry.agents.some(agent => agent.agent === source.agent && (!requireTotals || agent.total_tokens >= source.total_tokens)));
+}
+
 async function recollectUnsupportedPendingBatch(
   config: StraudeConfig,
   pending: PendingUsageBatch,
   timeoutMs?: number,
-): Promise<PendingUsageBatch> {
+): Promise<PendingUsageBatch[] | null> {
   if (!isSupportedCcusageVersion(getInstalledCcusageVersion())) {
     throw new Error("Update with npx straude@latest before recollecting the saved usage batch.");
   }
@@ -328,12 +332,15 @@ async function recollectUnsupportedPendingBatch(
     { pricingMode: CCUSAGE_DEFAULT_PRICING_MODE, timezone: pending.request.timezone },
   );
   const byDate = new Map(collected.data.map((entry) => [entry.date, entry]));
-  const entries = pending.request.entries.map((original) => {
+  const oversized = exceedsUsageLimit(pending.request);
+  const entries: UsageEntryV2[] = [];
+  for (const original of pending.request.entries) {
     const fresh = byDate.get(original.date);
     const sources = new Set(fresh?.agentBreakdown.map((agent) => agent.agent));
     if (!fresh || original.agents.some((agent) => (
       !sources.has(agent.agent)
     ))) {
+      if (oversized) return null;
       throw new Error(`Saved usage for ${original.date} could not be fully recollected. Restore complete local logs and retry; the saved batch is unchanged.`);
     }
     const entry: UsageEntryV2 = {
@@ -342,15 +349,18 @@ async function recollectUnsupportedPendingBatch(
         ? { authoritative_correction: original.authoritative_correction } : {}),
       ...(original.migration_id ? { migration_id: original.migration_id } : {}),
     };
-    entry.content_hash = createHash("sha256").update(canonicalizeUsageEntryV2(entry)).digest("hex");
-    return entry;
-  });
+    if (oversized && !coversUsage(entry, original)) {
+      console.error(`Saved usage for ${original.date} exceeds the recollected totals. Restore complete local logs and retry.`);
+      return null;
+    }
+    entry.content_hash = usageHash(entry);
+    entries.push(entry);
+  }
   const request = createRequest({
     config,
     timezone: pending.request.timezone,
     collector: collected.collector,
     entries: pending.request.entries.map((entry) => byDate.get(entry.date)!),
-    migration: false,
   });
   const replacement: PendingUsageBatch = {
     ...pending,
@@ -361,29 +371,7 @@ async function recollectUnsupportedPendingBatch(
     },
     created_at: new Date().toISOString(),
   };
-  replacePendingBatch(pending, replacement);
-  return replacement;
-}
-
-function classifySubmitError(error: unknown, interactive: boolean): number {
-  if (error instanceof ApiHttpError) {
-    if (error.status === 401 && !interactive) return CLI_EXIT.AUTH_REQUIRED;
-    if (error.retryable) return CLI_EXIT.TEMPORARY;
-    return CLI_EXIT.PERMANENT;
-  }
-  if (
-    error instanceof ApiTimeoutError
-    || error instanceof TypeError
-    || (error instanceof Error && [
-      "ECONNRESET",
-      "ECONNREFUSED",
-      "EAI_AGAIN",
-      "ENETUNREACH",
-    ].includes((error as NodeJS.ErrnoException).code ?? ""))
-  ) {
-    return CLI_EXIT.TEMPORARY;
-  }
-  return CLI_EXIT.PERMANENT;
+  return replacePendingBatch(pending, replacement);
 }
 
 function outcomeExitCode(outcomes: UsageOutcomeV2[]): number {
@@ -402,16 +390,47 @@ function sleep(delayMs: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, delayMs));
 }
 
+function isCatchUp(batch: PendingUsageBatch, date: string): boolean {
+  return (batch.range_mode === "incremental" || batch.range_mode === "collector_upgrade")
+    && !batch.explicit_dates?.includes(date);
+}
+
+function safeSyncMessage(message: string, tokens: Set<string>): string {
+  if (/<[!/?a-z]|\bbearer\s|\beyJ[\w-]+\.[\w-]+\./i.test(message)
+    || [...tokens].some(token => message.includes(token))) {
+    return "The server returned an invalid or sensitive error message.";
+  }
+  return message;
+}
+
 async function submitBatch(
   config: StraudeConfig,
   batch: PendingUsageBatch,
-  interactive: boolean,
+  waitForRateLimit: boolean,
+  onSettled: (entry: UsageEntryV2, outcome: "accepted" | "skipped") => void,
 ): Promise<SubmitBatchResult> {
-  const submitDeadline = Date.now() + SUBMIT_DEADLINE_MS;
+  let submitDeadline = Date.now() + SUBMIT_DEADLINE_MS;
+  const tokens = new Set([config.token]);
   const terminal = new Map<string, UsageOutcomeV2>();
+  const skippedDates = new Set<string>();
+  const today = new Date().toLocaleDateString("sv-SE", { timeZone: batch.request.timezone });
   let retryable = [...batch.request.entries];
   let remaining = [...batch.request.entries];
   let lastAttempt = 0;
+
+  function reportRejection(outcome: UsageOutcomeV2) {
+    if (!outcome.error) return;
+    const detail = safeSyncMessage(`${outcome.error.code}: ${outcome.error.message}`, tokens);
+    console.error(`${outcome.date}: ${detail}`);
+    reportUsagePushFailed(config, new Error("Usage date was rejected"), {
+      command: "push",
+      stage: "submit",
+      request_id: batch.request.request_id,
+      error_code: outcome.error.code,
+      outcome: outcome.status,
+      retry_count: lastAttempt,
+    });
+  }
 
   for (let attempt = 0; attempt < PROTOCOL_RETRY_ATTEMPTS && retryable.length > 0; attempt += 1) {
     lastAttempt = attempt;
@@ -419,6 +438,7 @@ async function submitBatch(
       ...batch.request,
       entries: retryable,
     };
+    let serviceError: ApiHttpError | undefined;
     try {
       const rawResponse = await apiRequest<unknown>(
         config,
@@ -430,14 +450,28 @@ async function submitBatch(
             "X-Straude-CLI-Version": CLI_VERSION,
             "X-Straude-Retry-Attempt": String(attempt),
           },
-          timeoutMs: Math.max(1, submitDeadline - Date.now()),
+          timeoutMs: SUBMIT_DEADLINE_MS,
+          onInteractiveLogin: () => {
+            tokens.add(config.token);
+            submitDeadline = Date.now() + SUBMIT_DEADLINE_MS;
+          },
           deadlineAt: submitDeadline,
           maxRetries: 0,
           acceptedStatuses: [400, 409, 503],
+          onAcceptedError: (error) => { serviceError = error; },
         },
       );
+      tokens.add(config.token);
       const parsed = parseUsageSubmitResponseV2(rawResponse);
       if (!parsed.ok) {
+        if (serviceError) {
+          serviceError = new ApiHttpError(
+            apiErrorMessage(rawResponse) ?? serviceError.message,
+            serviceError.status,
+            serviceError.retryAfterMs,
+          );
+          throw serviceError;
+        }
         throw new Error(
           `Invalid v2 usage response (${parsed.error.code}): ${parsed.error.message}`,
         );
@@ -454,20 +488,35 @@ async function submitBatch(
         throw new Error("Usage response did not include exactly one outcome per submitted date.");
       }
 
-      for (const outcome of parsed.value.outcomes) terminal.set(outcome.date, outcome);
-      const successfulDates = new Set(
-        [...terminal.values()]
-          .filter((outcome) => outcome.status === "committed" || outcome.status === "unchanged")
-          .map((outcome) => outcome.date),
-      );
-      remaining = batch.request.entries.filter((entry) => !successfulDates.has(entry.date));
+      serviceError = undefined;
+      for (const outcome of parsed.value.outcomes) {
+        terminal.set(outcome.date, outcome);
+        if (isCatchUp(batch, outcome.date) && outcome.date < today && outcome.status === "permanent_error"
+          && outcome.error?.code === "usage_regression_rejected") {
+          skippedDates.add(outcome.date);
+        } else if (outcome.status === "permanent_error") {
+          reportRejection(outcome);
+        }
+      }
+      remaining = remaining.filter(entry => {
+        const status = terminal.get(entry.date)?.status;
+        const skipped = skippedDates.has(entry.date);
+        if (status !== "committed" && status !== "unchanged" && !skipped) return true;
+        // Compare usage alone after replay, even if migration authority has expired.
+        batch.settled_hashes ??= {};
+        batch.settled_hashes[entry.date] = entry.authoritative_correction
+          ? usageHash({ ...entry, authoritative_correction: false, migration_id: undefined })
+          : entry.content_hash;
+        onSettled(entry, skipped ? "skipped" : "accepted");
+        return false;
+      });
       const queued = batch.request.entries.filter((entry) => {
         const status = terminal.get(entry.date)?.status;
         return status === "retryable_error" || status === "identity_conflict";
       });
       const permanentDates = new Set(
         [...terminal.values()]
-          .filter((outcome) => outcome.status === "permanent_error")
+          .filter((outcome) => outcome.status === "permanent_error" && !skippedDates.has(outcome.date))
           .map((outcome) => outcome.date),
       );
       if (queued.length > 0) {
@@ -503,11 +552,12 @@ async function submitBatch(
         if (Date.now() + delay >= submitDeadline) break;
         await sleep(delay);
       }
-    } catch (error) {
+    } catch (cause) {
+      const error = serviceError ?? cause;
       if (error instanceof ApiHttpError && error.status === 401) {
         recordSyncHealth(config, "auth_required");
       }
-      const exitCode = classifySubmitError(error, interactive);
+      const exitCode = classifyError(error);
       if (exitCode === CLI_EXIT.TEMPORARY && attempt + 1 < PROTOCOL_RETRY_ATTEMPTS) {
         const retryAfter = error instanceof ApiHttpError
           ? error.retryAfterMs ?? 0
@@ -515,6 +565,10 @@ async function submitBatch(
         const delay = retryAfter > 0
           ? retryAfter
           : Math.random() * 500 * 2 ** attempt;
+        if (waitForRateLimit && error instanceof ApiHttpError && error.status === 429 && retryAfter > 0) {
+          console.log(`Rate limited. Retrying in ${Math.ceil(delay / 1000)} seconds...`);
+          submitDeadline += delay;
+        }
         if (Date.now() + delay < submitDeadline) {
           await sleep(delay);
           continue;
@@ -531,6 +585,10 @@ async function submitBatch(
         complete: false,
         exitCode,
         results: [],
+        failureMessage: error instanceof SyntaxError
+          ? "The server returned invalid JSON."
+          : safeSyncMessage(errorMessage(error), tokens),
+        skippedDates,
         identityConflict: false,
         retryCount: attempt,
       };
@@ -542,26 +600,18 @@ async function submitBatch(
     .filter((outcome): outcome is UsageOutcomeV2 => outcome !== undefined);
   const exitCode = outcomeExitCode(outcomes);
   for (const outcome of outcomes) {
-    if (!outcome.error) continue;
-    console.error(`${outcome.date}: ${outcome.error.code}: ${outcome.error.message}`);
-    reportUsagePushFailed(config, new Error("Usage date was rejected"), {
-      command: "push",
-      stage: "submit",
-      request_id: batch.request.request_id,
-      error_code: outcome.error.code,
-      outcome: outcome.status,
-      retry_count: lastAttempt,
-    });
+    if (outcome.status !== "permanent_error") reportRejection(outcome);
   }
   const results = [...terminal.values()]
     .flatMap((outcome): DatedUsageResult[] => (
-      outcome.result ? [{ date: outcome.date, ...outcome.result }] : []
+      !skippedDates.has(outcome.date) && outcome.result ? [{ date: outcome.date, ...outcome.result }] : []
     ));
   if (remaining.length === 0) {
     return {
       complete: true,
       exitCode: CLI_EXIT.OK,
       results,
+      skippedDates,
       identityConflict: false,
       retryCount: lastAttempt,
     };
@@ -570,12 +620,21 @@ async function submitBatch(
     complete: false,
     exitCode: exitCode === CLI_EXIT.OK ? CLI_EXIT.TEMPORARY : exitCode,
     results,
+    skippedDates,
     identityConflict: outcomes.some((outcome) => outcome.status === "identity_conflict"),
     retryCount: lastAttempt,
   };
 }
 
+function isMigration(batch: PendingUsageBatch): boolean {
+  // Only the final split has migration_pending, but every part must settle.
+  return batch.migration_pending || batch.range_mode === "migration" || batch.range_mode === "first_sync";
+}
+
 function advanceCompletedBatch(batch: PendingUsageBatch): StraudeConfig {
+  const migrationComplete = batch.migration_pending && !loadPendingBatches().some(other =>
+    other.account_key === batch.account_key && other.request.request_id !== batch.request.request_id && isMigration(other)
+    && !(other.request.entries.length === 1 && exceedsUsageLimit(other.request)));
   return updateConfig((current) => {
     if (!current) throw new Error("Authentication disappeared while syncing.");
     if (syncAccountKey(current) !== batch.account_key) return current;
@@ -589,6 +648,7 @@ function advanceCompletedBatch(batch: PendingUsageBatch): StraudeConfig {
       || batch.range_mode === "first_sync"
       || batch.range_mode === "migration"
       || batch.range_mode === "collector_upgrade";
+    if (batch.after_date && (!current.last_push_date || current.last_push_date < batch.after_date)) return current;
     const lastDate = batch.watermark_date;
     return {
       ...preserved,
@@ -596,7 +656,7 @@ function advanceCompletedBatch(batch: PendingUsageBatch): StraudeConfig {
         last_push_date: current.last_push_date && current.last_push_date > lastDate
           ? current.last_push_date : lastDate,
       } : {}),
-      ...(batch.migration_pending
+      ...(migrationComplete
         ? { usage_protocol_v2_migration_completed_at: new Date().toISOString() }
         : {}),
       ...(batch.request.installation.previous_device_id
@@ -633,6 +693,7 @@ function printDryRun(entries: CcusageDailyEntry[]): void {
 function printSubmitSuccess(
   entries: CcusageDailyEntry[],
   results: DatedUsageResult[],
+  primary: DatedUsageResult | undefined,
 ): void {
   const totalCost = entries.reduce((sum, entry) => sum + entry.costUSD, 0);
   const totalTokens = entries.reduce((sum, entry) => sum + entry.totalTokens, 0);
@@ -643,7 +704,6 @@ function printSubmitSuccess(
     `Synced ${entries.length} ${pluralize(entries.length, "day")} (${formatCost(totalCost)}, ${formatTokens(totalTokens)} tokens).`,
   );
   if (created > 0 || updated > 0) console.log(`Posted ${created}, updated ${updated}.`);
-  const primary = results[0];
   if (primary) {
     console.log(`View it: ${primary.post_url}${primary.post_url.includes("?") ? "&" : "?"}edit=1`);
   }
@@ -651,7 +711,7 @@ function printSubmitSuccess(
 
 async function renderDashboard(
   config: StraudeConfig,
-  results: DatedUsageResult[],
+  postUrl: string | undefined,
 ): Promise<{ rendered: boolean; durationMs: number }> {
   const startedAt = performance.now();
   try {
@@ -662,7 +722,7 @@ async function renderDashboard(
     const { render } = await import("ink");
     const { createElement } = await import("react");
     const { PushSummary } = await import("../components/PushSummary.js");
-    const { waitUntilExit } = render(createElement(PushSummary, { dashboard, results }));
+    const { waitUntilExit } = render(createElement(PushSummary, { dashboard, postUrl }));
     await waitUntilExit();
     return { rendered: true, durationMs: elapsedMs(startedAt) };
   } catch (error) {
@@ -707,8 +767,8 @@ async function authenticate(
   nonInteractive: boolean,
   timings: PushTimings,
 ): Promise<StraudeConfig | null> {
-  let config = loadConfig();
-  if (config) return apiUrlOverride ? { ...config, api_url: apiUrlOverride } : config;
+  let config = loadConfig(apiUrlOverride);
+  if (config) return config;
   if (nonInteractive) {
     console.error("AUTH_REQUIRED: Run `straude login` in an interactive terminal.");
     return null;
@@ -727,12 +787,12 @@ async function authenticate(
   } finally {
     timings.auth_ms = elapsedMs(startedAt);
   }
-  config = loadConfig();
+  config = loadConfig(apiUrlOverride);
   if (!config) {
     console.error("Authentication completed without a saved Straude config.");
     return null;
   }
-  return apiUrlOverride ? { ...config, api_url: apiUrlOverride } : config;
+  return config;
 }
 
 export async function pushCommand(
@@ -745,6 +805,11 @@ export async function pushCommand(
   const config = await authenticate(apiUrlOverride, nonInteractive, timings);
   if (!config) return CLI_EXIT.AUTH_REQUIRED;
 
+  const accountKey = syncAccountKey(config);
+  if (options.syncAccount && (!config.auto_push?.enabled || options.syncAccount !== accountKey)) {
+    console.error("This automatic sync is no longer authorized. Run straude --auto to reinstall.");
+    return CLI_EXIT.PERMANENT;
+  }
   if (loadWorkspaceSource()) return workspacePush(config, options);
 
   const timezone = resolveLocalTimezone();
@@ -782,8 +847,20 @@ export async function pushCommand(
     : undefined;
   const isMigrationBatch = resolution.mode === "first_sync"
     || resolution.mode === "migration";
+  const waitForRateLimit = !nonInteractive && resolution.mode === "explicit_days";
+  const warnedDates = new Set<string>();
+  function printSkippedDates(dates: Set<string>): void {
+    for (const date of dates) {
+      if (warnedDates.has(date)) continue;
+      warnedDates.add(date);
+      console.warn(`${date}: Straude kept the stored usage because the local snapshot was smaller. After restoring logs, retry with straude push --date ${date}`);
+    }
+  }
+
   let noteTarget: DatedUsageResult | undefined;
-  const lease = options.dryRun ? { queuedDates: [], acknowledgeQueuedDates() {}, release() {} } : await acquireSyncLease({
+  const lease = options.dryRun ? { queuedDates: [], explicitDates: [], acknowledgeQueuedDates() {}, release() {} } : await acquireSyncLease({
+    accountKey,
+    explicit: resolution.mode === "explicit_date" || resolution.mode === "explicit_days",
     dates: requestedDates,
     interactive: !nonInteractive,
   });
@@ -814,34 +891,121 @@ export async function pushCommand(
 
     }
 
-    for (const saved of options.dryRun ? [] : loadPendingBatches()) {
-      if (saved.account_key !== syncAccountKey(config)) continue;
-      let pending = saved;
+    const oversized = new Map<string, PendingUsageBatch[]>();
+    function canReplace(entry: UsageEntryV2, previous: PendingUsageBatch, replacement: PendingUsageBatch | "accepted" | "skipped") {
+      if (replacement === "skipped" && !isCatchUp(previous, entry.date)) return false;
+      if (typeof replacement !== "string") {
+        if (isMigration(previous) && !isMigration(replacement)) return false;
+        if (isCatchUp(replacement, entry.date) && !isCatchUp(previous, entry.date)) return false;
+      }
+      return coversUsage(entry, previous.request.entries[0]!, replacement !== "accepted");
+    }
+    let syncedAny = false;
+    function reportFailure(result: SubmitBatchResult): number {
+      if (result.failureMessage && result.exitCode !== CLI_EXIT.AUTH_REQUIRED) {
+        console.error(`Sync error: ${result.failureMessage}`);
+      }
+      const summary = syncedAny ? "Usage was partially synced." : "No usage was synced.";
+      const guidance = result.identityConflict
+        ? "Device identity conflict. Run `straude devices` in an interactive terminal to resolve it."
+        : result.exitCode === CLI_EXIT.AUTH_REQUIRED
+        ? "AUTH_REQUIRED: Run `straude login` in an interactive terminal."
+        : result.exitCode === CLI_EXIT.PERMANENT
+        ? "Fix the reported error before retrying."
+        : "Saved dates will retry on the next sync.";
+      console.error(`${summary} ${guidance}`);
+      return result.exitCode;
+    }
+    function retireCovered(entry: UsageEntryV2, replacement: PendingUsageBatch | "accepted" | "skipped") {
+      if (replacement === "accepted") syncedAny = true;
+      const saved = oversized.get(entry.date);
+      if (!saved) return;
+      const remaining = saved.filter(previous => {
+        if (!canReplace(entry, previous, replacement)) return true;
+        removePendingBatch(previous.request.request_id);
+        return false;
+      });
+      if (remaining.length) oversized.set(entry.date, remaining);
+      else oversized.delete(entry.date);
+    }
+    function rememberOversized(part: PendingUsageBatch) {
+      const entry = part.request.entries[0]!;
+      retireCovered(entry, part);
+      oversized.set(entry.date, [...oversized.get(entry.date) ?? [], part]);
+    }
+    function reportOversized() {
+      for (const date of oversized.keys()) {
+        console.error(`${date} alone exceeds 256 KiB. Saved usage remains in the outbox. Contact support.`);
+      }
+    }
+    let updatedConfig = config;
+    const settledHashes: Record<string, string> = {};
+    function finishPart(part: PendingUsageBatch, parts: PendingUsageBatch[]) {
+      Object.assign(settledHashes, part.settled_hashes);
+      // A pre-existing watermark cannot prove that this split's earlier requests committed.
+      const complete = !part.after_request_id && !part.requested_dates.some(date =>
+        oversized.has(date) && (!part.watermark_date || date <= part.watermark_date));
+      if (complete) updatedConfig = advanceCompletedBatch(part);
+      removePendingBatch(part.request.request_id, {
+        committed: complete ? { watermark: part.watermark_date, remaining: parts, settledHashes: part.settled_hashes } : undefined,
+      });
+    }
+    const backlog = options.dryRun ? [] : loadPendingBatches();
+    // A retry must never extend correction authority to newly collected days.
+    let migrationThrough = config.usage_protocol_v2_migration_through;
+    function pinMigration(batch: PendingUsageBatch) {
+      if (!migrationPending || migrationThrough || !isMigration(batch)) return;
+      migrationThrough = batch.requested_dates.at(-1);
+      updateConfig(current => {
+        if (!current || syncAccountKey(current) !== accountKey) throw new Error("Account changed while syncing.");
+        return { ...current, usage_protocol_v2_migration_through: migrationThrough };
+      });
+    }
+    while (backlog.length) {
+      const pending = backlog.shift()!;
+      if (pending.account_key !== accountKey) continue;
+      pinMigration(pending);
+      if (pending.request.entries.length > 1 && exceedsUsageLimit(pending.request)) {
+        backlog.unshift(...upsertPendingBatch(pending));
+        continue;
+      }
       if (!isSupportedCcusageVersion(pending.request.collector.version)) {
         console.log("Recollecting a saved usage batch with the upgraded ccusage collector...");
         try {
-          pending = await recollectUnsupportedPendingBatch(config, pending, options.timeoutMs);
+          const replacements = await recollectUnsupportedPendingBatch(config, pending, options.timeoutMs);
+          if (!replacements) {
+            rememberOversized(pending);
+            continue;
+          }
+          const next = backlog.find(candidate => candidate.after_request_id === pending.request.request_id);
+          if (next) next.after_request_id = replacements.at(-1)!.request.request_id;
+          backlog.unshift(...replacements);
+          continue;
         } catch (error) {
           console.error(`Saved usage is preserved. ${errorMessage(error)}`);
-          return error instanceof PricingUnavailableError ? CLI_EXIT.TEMPORARY : CLI_EXIT.PERMANENT;
+          return classifyError(error);
         }
       }
-      const pendingResult = await submitBatch(config, pending, !nonInteractive);
-      if (!pendingResult.complete) {
-        console.error(
-          pendingResult.identityConflict
-            ? "Device identity conflict. Run `straude devices` in an interactive terminal to resolve it."
-            : pendingResult.exitCode === CLI_EXIT.AUTH_REQUIRED
-            ? "AUTH_REQUIRED: Run `straude login` in an interactive terminal."
-            : "A prior usage batch remains unsynced and will be retried without recollecting.",
-        );
-        return pendingResult.exitCode;
+      if (exceedsUsageLimit(pending.request)) {
+        rememberOversized(pending);
+        continue;
       }
-      advanceCompletedBatch(pending);
-      removePendingBatch(pending.request.request_id);
-      recordSyncHealth(config, "success");
+      const pendingResult = await submitBatch(config, pending, waitForRateLimit, retireCovered);
+      printSkippedDates(pendingResult.skippedDates);
+      if (!pendingResult.complete) {
+        return reportFailure(pendingResult);
+      }
+      finishPart(pending, backlog);
+      if (pendingResult.skippedDates.size < pending.request.entries.length) {
+        recordSyncHealth(config, "success");
+      }
     }
 
+    // An indivisible day must not pin every later automatic scan to the same week.
+    const blocked = requestedDates.some(date => oversized.has(date));
+    if (blocked && resolution.mode === "incremental") {
+      requestedDates = [...new Set([...requestedDates, ...listCalendarDates(since, localDateToCalendarDate(today))])].sort();
+    }
     const effectiveSince = requestedDates[0]!;
     const effectiveUntil = requestedDates.at(-1)!;
     console.log(
@@ -867,9 +1031,7 @@ export async function pushCommand(
       timings.collection_ms = elapsedMs(collectionStartedAt);
     } catch (error) {
       timings.collection_ms = elapsedMs(collectionStartedAt);
-      const exitCode = error instanceof PricingUnavailableError
-        ? CLI_EXIT.TEMPORARY
-        : CLI_EXIT.PERMANENT;
+      const exitCode = classifyError(error);
       reportUsagePushFailed(config, error, {
         command: "push",
         stage: "scan",
@@ -883,7 +1045,6 @@ export async function pushCommand(
           pricingMode: CCUSAGE_DEFAULT_PRICING_MODE,
         }),
       });
-      await shutdownTelemetryWithTimeout();
       console.error(`\nFailed to collect usage: ${errorMessage(error)}`);
       return exitCode;
     } finally {
@@ -891,7 +1052,7 @@ export async function pushCommand(
     }
 
     const requested = new Set(requestedDates);
-    const entries = collected.data.filter((entry) => requested.has(entry.date));
+    let entries = collected.data.filter((entry) => requested.has(entry.date));
     const unexpectedDates = collected.data
       .filter((entry) => entry.date < effectiveSince || entry.date > effectiveUntil)
       .map((entry) => entry.date);
@@ -905,9 +1066,14 @@ export async function pushCommand(
       return CLI_EXIT.OK;
     }
 
+    const hadUsage = entries.length > 0;
+    entries = entries.filter(entry => !settledHashes[entry.date]
+      || createUsageEntry(entry, false).content_hash !== settledHashes[entry.date]);
     if (entries.length === 0) {
+      reportOversized();
+      if (blocked) return CLI_EXIT.PERMANENT;
       const emptyBatch: PendingUsageBatch = {
-        account_key: syncAccountKey(config),
+        account_key: accountKey,
         request: {
           protocol_version: 2,
           request_id: randomUUID(),
@@ -934,7 +1100,7 @@ export async function pushCommand(
         recordPushedCcusageVersion(emptyBatch.account_key, collected.version);
       }
       lease.acknowledgeQueuedDates(queuedDatesToConsume);
-      console.log("No usage data found for the specified period.");
+      console.log(hadUsage ? "Usage is up to date." : "No usage data found for the specified period.");
       return CLI_EXIT.OK;
     }
 
@@ -943,10 +1109,14 @@ export async function pushCommand(
       timezone,
       collector: collected.collector,
       entries,
-      migration: resolution.mode === "first_sync" || resolution.mode === "migration",
+      migrationThrough: isMigrationBatch && !updatedConfig.usage_protocol_v2_migration_completed_at
+        ? migrationThrough ?? until : undefined,
     });
+    const explicitDates = lease.explicitDates.filter(date => requested.has(date));
     const batch: PendingUsageBatch = {
-      account_key: syncAccountKey(config),
+      account_key: accountKey,
+      ...(Object.keys(settledHashes).length ? { settled_hashes: settledHashes } : {}),
+      ...(explicitDates.length ? { explicit_dates: explicitDates } : {}),
       request,
       requested_dates: requestedDates,
       ...(automaticWatermarkDate ? { watermark_date: automaticWatermarkDate } : {}),
@@ -954,7 +1124,27 @@ export async function pushCommand(
       migration_pending: isMigrationBatch,
       created_at: new Date().toISOString(),
     };
-    upsertPendingBatch(batch);
+    // A smaller correction can only supersede saved usage after acceptance.
+    // Never append an unsendable snapshot that cannot replace the prior one.
+    if (oversized.size) {
+      request.entries = request.entries.filter(entry => {
+        const saved = oversized.get(entry.date);
+        if (!saved) return true;
+        const sendable = !exceedsUsageLimit({ ...request, entries: [entry] });
+        return saved.every(previous => sendable
+          ? coversUsage(entry, previous.request.entries[0]!, !isSupportedCcusageVersion(previous.request.collector.version))
+          : canReplace(entry, previous, batch));
+      });
+      if (!request.entries.length) {
+        reportOversized();
+        return CLI_EXIT.PERMANENT;
+      }
+    }
+    const parts = upsertPendingBatch(batch);
+    const savedDates = new Set(request.entries.map(entry => entry.date));
+    const savedQueuedDates = queuedDatesToConsume.filter(date => savedDates.has(date));
+    if (savedQueuedDates.length) lease.acknowledgeQueuedDates(savedQueuedDates);
+    pinMigration(batch);
     if (resolution.mode === "collector_upgrade" || resolution.mode === "first_sync") {
       // The batch is durable in the outbox now, so it retries without
       // recollecting. A date the server rejects for good would not change with
@@ -965,33 +1155,47 @@ export async function pushCommand(
     const syncSpinner = new Spinner("sync");
     syncSpinner.start();
     const submitStartedAt = performance.now();
-    let submitted: SubmitBatchResult;
+    const submitted: SubmitBatchResult = {
+      complete: true, exitCode: CLI_EXIT.OK, results: [], skippedDates: new Set(), retryCount: 0, identityConflict: false,
+    };
     try {
-      submitted = await submitBatch(config, batch, !nonInteractive);
+      for (const part of parts) {
+        if (exceedsUsageLimit(part.request)) {
+          rememberOversized(part);
+          continue;
+        }
+        const result = await submitBatch(config, part, waitForRateLimit, retireCovered);
+        for (const date of result.skippedDates) submitted.skippedDates.add(date);
+        if (!result.complete) {
+          submitted.complete = false;
+          submitted.exitCode = result.exitCode;
+          submitted.identityConflict = result.identityConflict;
+          submitted.failureMessage = result.failureMessage;
+          break;
+        }
+        submitted.results.push(...result.results);
+        submitted.retryCount += result.retryCount;
+        finishPart(part, parts);
+      }
       timings.submit_ms = elapsedMs(submitStartedAt);
     } finally {
       syncSpinner.stop();
     }
-    if (!submitted.complete) {
-      console.error(
-        submitted.identityConflict
-          ? "Device identity conflict. Run `straude devices` in an interactive terminal to resolve it."
-          : submitted.exitCode === CLI_EXIT.AUTH_REQUIRED
-          ? "AUTH_REQUIRED: Run `straude login` in an interactive terminal."
-          : submitted.exitCode === CLI_EXIT.PERMANENT
-          ? "Usage was partially synced, but a date was permanently rejected. Fix the reported data or configuration before retrying."
-          : "Usage was only partially synced. Committed dates were preserved; remaining dates will retry from the durable outbox.",
-      );
-      await shutdownTelemetryWithTimeout();
-      return submitted.exitCode;
-    }
+    printSkippedDates(submitted.skippedDates);
+    if (!submitted.complete) return reportFailure(submitted);
 
-    const updatedConfig = advanceCompletedBatch(batch);
-    removePendingBatch(batch.request.request_id);
-    lease.acknowledgeQueuedDates(queuedDatesToConsume);
+    reportOversized();
+    if (requestedDates.some(date => oversized.has(date))) return CLI_EXIT.PERMANENT;
+    const unsavedDates = queuedDatesToConsume.filter(date => !savedDates.has(date));
+    if (unsavedDates.length) lease.acknowledgeQueuedDates(unsavedDates);
+    const synced = entries.filter((entry) => !submitted.skippedDates.has(entry.date));
+    if (synced.length === 0) return CLI_EXIT.OK;
     recordSyncHealth(config, "success");
-    printSubmitSuccess(entries, submitted.results);
-    const dashboard = await renderDashboard(updatedConfig, submitted.results);
+    const latest = submitted.results.reduce<DatedUsageResult | undefined>(
+      (last, row) => !last || row.date > last.date ? row : last, undefined,
+    );
+    printSubmitSuccess(synced, submitted.results, latest);
+    const dashboard = await renderDashboard(updatedConfig, latest?.post_url);
     timings.dashboard_ms = dashboard.durationMs;
 
     posthog.capture({
@@ -999,11 +1203,11 @@ export async function pushCommand(
       event: "usage_pushed",
       properties: {
         protocol_version: 2,
-        days_pushed: entries.length,
+        days_pushed: synced.length,
         dates_created: submitted.results.filter((result) => result.action === "created").length,
         dates_updated: submitted.results.filter((result) => result.action === "updated").length,
-        total_cost_usd: entries.reduce((sum, entry) => sum + entry.costUSD, 0),
-        total_tokens: entries.reduce((sum, entry) => sum + entry.totalTokens, 0),
+        total_cost_usd: synced.reduce((sum, entry) => sum + entry.costUSD, 0),
+        total_tokens: synced.reduce((sum, entry) => sum + entry.totalTokens, 0),
         dashboard_rendered: dashboard.rendered,
         ...telemetryProperties({
           timings,
@@ -1017,12 +1221,7 @@ export async function pushCommand(
         }),
       },
     });
-    if (!nonInteractive) {
-      const latest = submitted.results.reduce<DatedUsageResult | undefined>(
-        (last, row) => !last || row.date > last.date ? row : last, undefined,
-      );
-      if (latest?.action === "created") noteTarget = latest;
-    }
+    if (!nonInteractive && latest?.action === "created") noteTarget = latest;
 
   } finally {
     lease.release();

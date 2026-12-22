@@ -152,7 +152,7 @@ export default function CliReferencePage() {
                   </h3>
                   <p className="mt-1">
                     Authenticate with Straude via browser. Opens an OAuth flow
-                    and polls for completion (times out after 5 minutes).
+                    and polls for completion (times out after 10 minutes).
                     Credentials are saved to{" "}
                     <Code>~/.straude/config.json</Code>.
                   </p>

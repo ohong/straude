@@ -116,10 +116,110 @@ describe.skipIf(process.platform === "win32")("scheduler transactions with POSIX
 
   afterEach(() => {
     fault.renamePath = "";
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
     vi.unstubAllEnvs();
     Object.defineProperty(process, "platform", originalPlatform);
     vi.resetModules();
     rmSync(home, { recursive: true, force: true });
+  });
+
+  test("pauses the spinner until login fails on a missing token", async () => {
+    const { loginCommand } = await import("../src/commands/login.js");
+    const { Spinner } = await import("../src/lib/spinner.js");
+    const { loadConfig } = await import("../src/lib/auth.js");
+    vi.useFakeTimers();
+    vi.stubGlobal("fetch", async (url: string) => Response.json(url.endsWith("/init")
+      ? { code: "test", poll_secret: "test", verify_url: "http://localhost" }
+      : { status: "completed" }));
+    const tty = Object.getOwnPropertyDescriptor(process.stderr, "isTTY");
+    Object.defineProperty(process.stderr, "isTTY", { value: true, configurable: true });
+    const output = vi.spyOn(process.stderr, "write").mockReturnValue(true);
+    const spinner = new Spinner("sync");
+    try {
+      spinner.start();
+      const login = loginCommand("http://localhost", { openBrowser: false }).catch(error => error);
+      expect(output).toHaveBeenLastCalledWith(expect.stringContaining("\x1B[?25h"));
+      output.mockClear();
+      await vi.advanceTimersByTimeAsync(1900);
+      expect(output).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(100);
+      expect((await login).message).toContain("without an authentication token");
+      expect(loadConfig()).toBeNull();
+      expect(output).toHaveBeenCalledWith(expect.stringContaining("Syncing to Straude"));
+    } finally {
+      spinner.stop();
+      output.mockRestore();
+      if (tty) Object.defineProperty(process.stderr, "isTTY", tty);
+      else Reflect.deleteProperty(process.stderr, "isTTY");
+    }
+  });
+
+  test("renaming preserves automation and an account switch removes it transactionally", async ({ onTestFinished }) => {
+    const { configPath, wrapper } = await fixture();
+    const { loginCommand } = await import("../src/commands/login.js");
+    const { enableAutoPush } = await import("../src/commands/auto.js");
+    const { loadConfig } = await import("../src/lib/auth.js");
+    const { syncAccountKey } = await import("../src/lib/sync-account.js");
+    Object.defineProperty(process, "platform", { value: "linux" });
+    const token = (sub: string) => `x.${Buffer.from(JSON.stringify({ sub })).toString("base64url")}.x`;
+    const config = { ...autoConfig(), token: token("first"), last_push_date: "2026-07-01", username: "" };
+    enableAutoPush(config);
+    expect(readFileSync(wrapper, "utf8")).toContain("--sync-account " + syncAccountKey(config));
+    vi.useFakeTimers();
+    const login = async (sub: string, username: string, url = config.api_url) => {
+      vi.stubGlobal("fetch", async (url: string) => Response.json(url.endsWith("/init")
+        ? { code: "test", poll_secret: "test", verify_url: config.api_url }
+        : { status: "completed", token: token(sub) + "renewed", username }));
+      const result = loginCommand(url, { openBrowser: false });
+      const settled = result.catch(error => error);
+      await vi.advanceTimersByTimeAsync(2100);
+      return settled;
+    };
+    const log = vi.spyOn(console, "log");
+    onTestFinished(() => { log.mockRestore(); });
+    expect(await login("first", "renamed")).toBeUndefined();
+    expect(log).toHaveBeenCalledWith("Logged in as @renamed");
+    expect(loadConfig()?.last_push_date).toBe(config.last_push_date);
+    expect(await login("first", "", config.api_url + "/")).toBeUndefined();
+    expect(log).toHaveBeenCalledWith("Logged in successfully");
+    expect(loadConfig()?.auto_push?.enabled).toBe(true);
+    fault.renamePath = configPath;
+    expect(await login("second", "")).toBe(fault.error);
+    expect(existsSync(wrapper)).toBe(true);
+    expect(loadConfig()?.auto_push?.enabled).toBe(true);
+    fault.renamePath = "";
+    expect(await login("second", "")).toBeUndefined();
+    expect(loadConfig()?.last_push_date).toBeUndefined();
+    expect(loadConfig()?.auto_push).toBeUndefined();
+    expect(existsSync(wrapper)).toBe(false);
+    expect(existsSync(crontab)).toBe(false);
+  });
+
+  test("enrolls with a mixed-case workspace ID and no cron executable", async () => {
+    const { configPath } = await fixture();
+    const { workspaceConnect } = await import("../src/commands/workspace.js");
+    const { loadWorkspaceSource } = await import("../src/lib/workspace-source.js");
+    const config = autoConfig();
+    delete config.auto_push;
+    mkdirSync(dirname(configPath), { recursive: true });
+    writeFileSync(configPath, JSON.stringify(config));
+    Object.defineProperty(process, "platform", { value: "linux" });
+    vi.stubEnv("PATH", home);
+    const id = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+    vi.stubGlobal("fetch", async (url: string, options: RequestInit) => {
+      expect(url).toContain(id);
+      return Response.json({ source: {
+        id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", workspace_id: id,
+        installation_id: JSON.parse(String(options.body)).installation_id, start_date: "2026-07-01",
+      } });
+    });
+    await workspaceConnect(id.toUpperCase(), true);
+    expect(loadWorkspaceSource()?.workspace_id).toBe(id);
+    const marker = { ...loadWorkspaceSource(), workspace_id: id.toUpperCase(), source_id: undefined, start_date: undefined };
+    writeFileSync(join(dirname(configPath), "workspace.json"), JSON.stringify(marker));
+    await workspaceConnect(id, true);
+    expect(loadWorkspaceSource()?.start_date).toBe("2026-07-01");
   });
 
   test("a genuine crontab read failure leaves the wrapper untouched", async () => {
@@ -182,11 +282,24 @@ describe.skipIf(process.platform === "win32")("scheduler transactions with POSIX
     expect(existsSync(wrapper)).toBe(false);
   });
 
+  test("skips absent cron only during enrollment without a prior installation", async () => {
+    const { uninstallScheduler, wrapper } = await fixture();
+    vi.stubEnv("PATH", home);
+    expect(() => uninstallScheduler("cron", true)).not.toThrow();
+    expect(() => uninstallScheduler("cron")).toThrow("Restore crontab");
+    mkdirSync(dirname(wrapper), { recursive: true });
+    writeFileSync(wrapper, "prior");
+    expect(() => uninstallScheduler("cron", true)).toThrow("Restore crontab");
+  });
+
   test("updates and removes only the generated cron entry", async () => {
     const { installScheduler, uninstallScheduler, isSchedulerInstalled, wrapper } = await fixture();
     const user = "# notes: # straude-auto-push\n0 7 * * * echo hello # straude-auto-push\n";
     writeFileSync(crontab, user);
     expect(isSchedulerInstalled("cron")).toBe(false);
+    const legacy = `0 6 * * * ${wrapper} >> ${join(home, ".straude/auto-push.log")} 2>&1 # straude-auto-push\n`;
+    writeFileSync(crontab, user + legacy);
+    expect(isSchedulerInstalled("cron")).toBe(true);
     installScheduler("09:00", "cron");
     installScheduler("11:00", "cron");
     expect(readFileSync(crontab, "utf8").split("\n").slice(0, 3)).toEqual([

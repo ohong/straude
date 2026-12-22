@@ -14,10 +14,10 @@ Running with no arguments performs a smart sync: logs you in if needed, then pus
 
 ## Requirements
 
-- Node 20+
+- Node.js `^20.20.0 || >=22.22.0`
 - Local session data from any source supported by ccusage.
 
-Straude invokes its installed [`ccusage`](https://github.com/ccusage/ccusage) dependency directly. It accepts any stable release `>=20.0.26`, while the repository lockfile keeps CI reproducible. Fresh Straude installs can therefore resolve newer collector support, including a future major whose output still satisfies Straude's strict schema and accounting checks; an existing installation keeps its current `node_modules` until the package is reinstalled or upgraded. Live LiteLLM pricing is required, and Straude fails closed when Claude or Codex usage has tokens but no price. Straude uses ccusage's unified per-agent report, so future source and model IDs do not need a Straude allowlist update.
+Straude invokes its installed [`ccusage`](https://github.com/ccusage/ccusage) dependency directly. It accepts any stable release `>=20.0.26`, while the repository lockfile keeps CI reproducible. Fresh Straude installs can therefore resolve newer collector support, including a future major whose output still satisfies Straude's strict schema and accounting checks; an existing installation keeps its current `node_modules` until the package is reinstalled or upgraded. Live LiteLLM pricing is required, and Straude retries when a first-party model on Claude Code or Codex has tokens but no price. Unpriced third-party models are excluded along with their tokens. Straude uses ccusage's unified per-agent report, so future source and model IDs do not need a Straude allowlist update.
 
 ## Supported coding agents
 
@@ -36,9 +36,10 @@ straude
 ```
 
 - First run: opens a browser tab to authenticate, then pushes the last 3 days.
-- Subsequent runs: resume after the last committed date and process up to 7 contiguous days per run.
+- Subsequent runs: recheck the last committed date for late activity and process up to 7 consecutive days, including that date.
+- Collector upgrade: the next normal sync rechecks the last 30 days.
 - Explicit backfill: `straude push --days 30` reads the maximum 30-day window.
-- Already synced today: prints today's stats and exits.
+- Already synced today: rechecks today for new activity.
 
 ### `login`
 
@@ -62,7 +63,7 @@ Push usage data to Straude.
 | `--days N` | Push the last N days (max 30) |
 | `--dry-run` | Preview what would be submitted without posting |
 | `--timeout N` | Set the ccusage timeout in seconds (default 240) |
-| `--api-url URL` | Use a different Straude API origin |
+| `--api-url URL` | Use a custom API base URL. Sign in with `straude login --api-url URL` before switching servers. |
 | `--non-interactive` | Never open a browser or wait for login |
 
 ### `status`
@@ -84,6 +85,13 @@ straude devices keep-separate <candidate-uuid>
 List or resolve ambiguous installation identities. Automatic merging requires
 matching hostnames, at least two identical source-level overlap dates, and no
 divergent overlap; ambiguous candidates remain quarantined until resolved.
+
+### Private workspaces
+
+Run `straude workspace connect <workspace-id>` to preview sharing. Repeat with
+`--work-only` on a dedicated work device or OS account to confirm. Starting
+the next UTC day, pushes go only to that workspace. Run `straude workspace status`
+to check the first and latest receipts.
 
 ### Automatic sync
 
@@ -116,7 +124,7 @@ straude push --dry-run
 straude push --days 3
 
 # Push a specific date
-straude push --date 2026-02-15
+straude push --date "$(date +%F)"
 
 # Check your stats
 straude status
@@ -128,8 +136,11 @@ Credentials are stored in `~/.straude/config.json` (mode `0600`, owner-only).
 The installation UUID is stored separately in `~/.straude/machine_id`, so
 deleting the config does not create a second logical device. Server aliases are
 scoped to the Straude account, so account switches on the same machine remain
-independent. Pending validated requests are stored in
-`~/.straude/pending-sync.json` until each date commits.
+independent. Switching accounts or servers disables the configured automatic sync.
+Personal sync saves validated requests in `~/.straude/pending-sync.json` before
+submission. Each date has a SHA-256 hash of its canonical usage. Retryable dates
+stay queued. The CLI reports permanently rejected dates and removes them from
+automatic retries.
 
 ## Exit codes
 

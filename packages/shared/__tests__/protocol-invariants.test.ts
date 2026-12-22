@@ -258,6 +258,7 @@ describe("stable semver floor and model label invariants", () => {
       expect(isSupportedCcusageVersion(invalid)).toBe(false);
     }
 
+    expect(isSupportedCcusageVersion("21.0.0")).toBe(true);
     expect(isSupportedCcusageVersion("20.0.25")).toBe(false);
     expect(isSupportedCcusageVersion(CCUSAGE_MIN_VERSION)).toBe(true);
     expect(isSupportedCcusageVersion(`${CCUSAGE_MIN_VERSION}+build.1`)).toBe(true);

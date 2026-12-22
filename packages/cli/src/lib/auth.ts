@@ -11,6 +11,7 @@ import {
   unlinkSync,
   writeFileSync,
 } from "node:fs";
+import { apiBaseUrl } from "./sync-account.js";
 import { randomUUID } from "node:crypto";
 import { CONFIG_DIR, CONFIG_FILE, DEFAULT_API_URL } from "../config.js";
 
@@ -33,6 +34,7 @@ export interface StraudeConfig {
   last_push_date?: string;
   ccusage_v20_migration_completed_at?: string;
   usage_protocol_v2_migration_completed_at?: string;
+  usage_protocol_v2_migration_through?: string;
   previous_device_id_migrated_at?: string;
   codex_native_repair_completed_at?: string;
   // Set after the one-time 30-day backfill that re-collects Codex sessions with
@@ -88,6 +90,8 @@ function parseConfig(raw: string): StraudeConfig {
       typeof value.ccusage_v20_migration_completed_at === "string"
         ? value.ccusage_v20_migration_completed_at
         : undefined,
+    usage_protocol_v2_migration_through: typeof value.usage_protocol_v2_migration_through === "string"
+      ? value.usage_protocol_v2_migration_through : undefined,
     usage_protocol_v2_migration_completed_at:
       typeof value.usage_protocol_v2_migration_completed_at === "string"
         ? value.usage_protocol_v2_migration_completed_at
@@ -114,7 +118,7 @@ function parseConfig(raw: string): StraudeConfig {
   };
 }
 
-export function loadConfig(): StraudeConfig | null {
+export function loadConfig(apiUrl?: string): StraudeConfig | null {
   if (!existsSync(CONFIG_FILE)) return null;
   let raw: string;
   try {
@@ -123,7 +127,11 @@ export function loadConfig(): StraudeConfig | null {
     throw new ConfigCorruptError("could not be read", { cause: error });
   }
   try {
-    return parseConfig(raw);
+    const config = parseConfig(raw);
+    if (apiUrl && apiBaseUrl(apiUrl) !== apiBaseUrl(config.api_url)) {
+      throw new Error("Saved credentials belong to another server. Run `straude login --api-url URL` first.");
+    }
+    return config;
   } catch (error) {
     if (!(error instanceof ConfigCorruptError)) throw error;
     const suffix = new Date().toISOString().replaceAll(/[:.]/g, "-");
@@ -247,11 +255,12 @@ export function updateConfig(
   });
 }
 
-export function requireAuth(): StraudeConfig {
-  const config = loadConfig();
+export class AuthRequiredError extends Error {}
+
+export function requireAuth(apiUrl?: string): StraudeConfig {
+  const config = loadConfig(apiUrl);
   if (!config) {
-    console.error("Not logged in. Run `npx straude@latest login` first.");
-    process.exit(1);
+    throw new AuthRequiredError("Not logged in. Run `npx straude@latest login` first.");
   }
   return config;
 }

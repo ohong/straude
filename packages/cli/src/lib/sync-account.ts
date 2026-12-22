@@ -16,3 +16,7 @@ export function syncAccountKey(config: { token: string; api_url: string }): stri
     new URL(config.api_url).origin, subject,
   ])).digest("hex");
 }
+
+export function apiBaseUrl(url: string): string {
+  return new URL(url).href.replace(/\/$/, "");
+}

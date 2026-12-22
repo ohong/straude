@@ -75,7 +75,7 @@ export function RecapCard({
         </div>
 
         {/* Stats grid */}
-        <div className="mt-8 grid grid-cols-2 gap-4 sm:grid-cols-4">
+        <div className="mt-8 grid grid-cols-3 gap-2 sm:gap-4">
           <div>
             <p
               className="text-[0.65rem] font-medium uppercase tracking-widest"
@@ -108,20 +108,6 @@ export function RecapCard({
               >
                 days
               </span>
-            </p>
-          </div>
-          <div>
-            <p
-              className="text-[0.65rem] font-medium uppercase tracking-widest"
-              style={{ color: palette.textSubtle }}
-            >
-              Sessions
-            </p>
-            <p
-              className="font-[family-name:var(--font-mono)] text-xl font-bold tabular-nums"
-              style={{ color: palette.text }}
-            >
-              {data.session_count}
             </p>
           </div>
           <div>
