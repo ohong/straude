@@ -1,6 +1,6 @@
 {
   "name": "straude",
-  "version": "0.4.0",
+  "version": "0.4.2",
   "description": "CLI for pushing AI coding agent usage stats to Straude",
   "license": "MIT",
   "repository": {
@@ -28,7 +28,7 @@
     "test": "vitest run",
     "test:packaged": "node scripts/packaged-cli-e2e.mjs",
     "benchmark": "node scripts/benchmark-cli.mjs",
-    "benchmark:collector": "node scripts/benchmark-collector.mjs",
+    "benchmark:collector": "bun run build:shared && node scripts/benchmark-collector.mjs",
     "canary:ccusage": "bun scripts/check-ccusage-compatibility.ts"
   },
   "devDependencies": {

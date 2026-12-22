@@ -35,7 +35,7 @@ function powerShellBackgroundCommand(): string {
 
 function isOwnedHook(hook: unknown): hook is Record<string, unknown> {
   if (!isObject(hook) || hook.type !== "command" || typeof hook.command !== "string") return false;
-  const { command } = hook;
+  const command = hook.command.replace(/ --sync-account [a-f0-9]{64}$/, "");
   if (command === "straude push" || command === exactBackgroundCommand()) return true;
   if (/^(?:npx --yes|bunx) straude@\d+\.\d+\.\d+(?:-[\w.-]+)?(?:\+[\w.-]+)? push --non-interactive$/.test(command)) {
     return true;
@@ -147,9 +147,10 @@ function writeSettingsWithRollback(writtenContent: string, raw: Buffer, mode: nu
   };
 }
 
-export function installClaudeCodeHook(): () => void {
+export function installClaudeCodeHook(accountKey?: string): () => void {
   const { raw, mode, settings, hooks, sessionEnd } = readSettings();
-  const canonical = { type: "command", command: exactBackgroundCommand(), timeout: 300, async: true };
+  const binding = accountKey ? ` --sync-account ${accountKey}` : "";
+  const canonical = { type: "command", command: exactBackgroundCommand() + binding, timeout: 300, async: true };
   const seenMatchers = new Set<string>();
   let changed = false;
   const groups = sessionEnd.flatMap((group): unknown[] => {
@@ -164,7 +165,7 @@ export function installClaudeCodeHook(): () => void {
       }
       seenMatchers.add(matcher);
       const command = entry.shell === "powershell" || entry.shell === "pwsh"
-        ? powerShellBackgroundCommand()
+        ? powerShellBackgroundCommand() + binding
         : canonical.command;
       if (entry.command === command && entry.timeout === 300 && entry.async === true) {
         return [entry];

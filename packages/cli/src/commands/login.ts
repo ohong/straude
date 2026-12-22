@@ -1,5 +1,7 @@
 import { spawn } from "node:child_process";
 import { CONFIG_FILE, DEFAULT_API_URL, POLL_INTERVAL_MS, POLL_TIMEOUT_MS } from "../config.js";
+import { uninstallConfiguredAutoPush } from "./auto.js";
+import { apiBaseUrl, syncAccountKey } from "../lib/sync-account.js";
 import { updateConfig } from "../lib/auth.js";
 import { ApiHttpError, apiRequestNoAuth } from "../lib/api.js";
 import { posthog } from "../lib/posthog.js";
@@ -81,8 +83,8 @@ export class NonInteractiveLoginError extends Error {
 }
 
 class LoginCommandError extends Error {
-  constructor(message: string) {
-    super(message);
+  constructor(message: string, options?: ErrorOptions) {
+    super(message, options);
     this.name = "LoginCommandError";
   }
 }
@@ -113,7 +115,7 @@ export async function loginCommand(
       maxRetries: 2,
     });
   } catch (err) {
-    throw new LoginCommandError(`Failed to start login: ${(err as Error).message}`);
+    throw new LoginCommandError(`Failed to start login: ${(err as Error).message}`, { cause: err });
   }
 
   const { code, verify_url, poll_secret } = initRes;
@@ -165,25 +167,21 @@ export async function loginCommand(
       process.stdout.write(" done\n\n");
 
       let sameIdentity = false;
-      updateConfig((existing) => {
-        sameIdentity =
-          existing != null &&
-          existing.api_url === apiUrl &&
-          existing.username === (pollRes.username ?? "");
-        if (sameIdentity) {
-          return {
-            ...existing,
-            token: pollRes.token!,
-            username: pollRes.username ?? "",
-            api_url: apiUrl,
-          };
-        }
-        return {
-          token: pollRes.token!,
-          username: pollRes.username ?? "",
-          api_url: apiUrl,
-        };
-      });
+      const incoming = { token: pollRes.token, username: pollRes.username ?? "", api_url: apiUrl };
+      let rollback: (() => void) | undefined;
+      try {
+        updateConfig((existing) => {
+          sameIdentity = existing !== null
+            && apiBaseUrl(existing.api_url) === apiBaseUrl(incoming.api_url)
+            && syncAccountKey(existing) === syncAccountKey(incoming);
+          if (sameIdentity) return { ...existing, ...incoming };
+          if (existing?.auto_push?.enabled) rollback = uninstallConfiguredAutoPush(existing.auto_push);
+          return incoming;
+        });
+      } catch (error) {
+        rollback?.();
+        throw error;
+      }
 
       const username = pollRes.username ?? "";
       if (username) {

@@ -1,5 +1,17 @@
 # Architecture & Design Decisions
 
+## Split saved CLI usage by day before submission (2026-12-21)
+
+**Decision:** Partition personal usage by the serialized request size, including the envelope, and save all parts atomically before sending any. Keep each day intact. Only a confirmed predecessor unlocks the next part for advancing sync progress or completing migration.
+
+**Why:** Retrying an unchanged request over 256 KiB fails every time. Splitting only in memory loses retry progress after a crash. Splitting a day would turn a complete daily snapshot into partial updates, so an oversized day stays saved while other dates sync.
+
+## Keep stored usage during automatic catch-up (2026-12-11)
+
+A smaller snapshot can block every subsequent seven-day sync when the local logs no longer cover a past date. Overwriting the stored day would risk losing usage. Retrying the same snapshot indefinitely would hold back later days.
+
+During incremental sync and collector upgrades, the CLI advances past a historical `usage_regression_rejected` with a warning. The server still rejects the whole date, so the CLI excludes it from totals and only records a successful submission if another date succeeded. Explicit pushes stay strict so users can verify recovery after restoring their logs.
+
 ## Enforce codebase hygiene and safety invariants deterministically (2026-12-08)
 
 **Decision:** Move recurring codebase rules from prose guidelines into fast deterministic checks run locally and in CI:

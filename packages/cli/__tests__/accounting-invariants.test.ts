@@ -1,4 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { parseAgentUsageComponent } from "@straude/shared/usage-protocol";
+import { toWireAgent } from "../src/lib/usage-agent.js";
 import { resolvePushDateRange } from "../src/commands/push.js";
 import { CliArgumentError, parseCliArgs } from "../src/lib/args.js";
 import {
@@ -77,6 +79,23 @@ function makeRawCcusage(models: Array<{
 }
 
 describe("CLI pricing and token conservation invariants", () => {
+  it("keeps a priced model when another agent reports it without a price", () => {
+    const raw = JSON.parse(makeRawCcusage([
+      { agent: "first", model: "x", inputTokens: 1, outputTokens: 0, costUSD: 0 },
+      { agent: "second", model: "x", inputTokens: 2, outputTokens: 0, costUSD: 1 },
+      { agent: "second", model: "y", inputTokens: 3, outputTokens: 0, costUSD: 0 },
+    ]));
+    const daily = raw.daily[0];
+    daily.modelsUsed = ["x", "y"];
+    daily.modelBreakdowns.shift();
+    daily.modelBreakdowns[0].inputTokens = daily.modelBreakdowns[0].totalTokens = 3;
+    const day = parseCcusageOutput(JSON.stringify(raw), { version: CCUSAGE_MIN_VERSION }).data[0]!;
+    expect(day.totalTokens).toBe(2);
+    expect(day.models).toEqual(["x"]);
+    expect(day.modelBreakdown).toMatchObject([{ model: "x", totalTokens: 2, cost_usd: 1 }]);
+    expect(parseAgentUsageComponent(toWireAgent(day.agentBreakdown[0]!)).ok).toBe(true);
+  });
+
   it("fails closed when a first-party Claude or Codex model has tokens and zero cost", () => {
     const unpricedClaude = makeRawCcusage([
       { agent: "claude", model: "claude-opus-4-7", inputTokens: 1000, outputTokens: 500, costUSD: 0 },
@@ -178,6 +197,33 @@ describe("CLI push date-range and argument invariants", () => {
     expect(() => parseCliArgs(["push", "--days=3"])).toThrow(CliArgumentError);
     expect(() => parseCliArgs(["status", "--days", "3"])).toThrow(CliArgumentError);
     expect(() => parseCliArgs(["workspace", "connect", "11111111-1111-4111-8111-111111111111"])).not.toThrow();
+    expect(() => parseCliArgs(["--auto", "hooks", "status"])).toThrow(CliArgumentError);
+    expect(() => parseCliArgs(["--time", "10:30"])).toThrow(CliArgumentError);
+    expect(() => parseCliArgs(["--auto", "hooks", "--time", "10:30"])).toThrow(CliArgumentError);
     expect(() => parseCliArgs(["push", "--work-only"])).toThrow(CliArgumentError);
   });
+});
+
+it("displays seven UTC calendar days including gaps in the weekly scorecard", async () => {
+  const { renderToString } = await import("ink");
+  const { createElement } = await import("react");
+  const { PushSummary } = await import("../src/components/PushSummary.js");
+  vi.useFakeTimers({ toFake: ["Date"] });
+  try {
+    vi.setSystemTime(new Date("2026-07-09T00:15:00Z"));
+    const output = renderToString(createElement(PushSummary, { dashboard: {
+      username: null, streak: 0, level: null, leaderboard: null, week_cost: 5, prev_week_cost: 0,
+      daily: [
+        { date: "2026-07-02", cost_usd: 19 },
+        { date: "2026-07-03", cost_usd: 2 },
+        { date: "2026-07-07", cost_usd: 3 },
+      ],
+    } }));
+    expect(output).not.toContain("$19.00");
+    expect(output.match(/\$0\.00/g)).toHaveLength(5);
+    expect(output).toMatch(/Fri.*\$2\.00/);
+    expect(output).toMatch(/Tue.*\$3\.00/);
+  } finally {
+    vi.useRealTimers();
+  }
 });

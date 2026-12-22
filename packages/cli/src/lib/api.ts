@@ -19,6 +19,7 @@ export interface ApiRequestOptions extends RequestInit {
   maxRetries?: number;
   /** Non-2xx statuses whose JSON body is part of the caller's typed protocol. */
   acceptedStatuses?: readonly number[];
+  onAcceptedError?: (error: ApiHttpError) => void;
 }
 
 type AuthRefreshStrategy = (apiUrl: string) => Promise<StraudeConfig | null>;
@@ -71,6 +72,7 @@ interface PreparedRequest {
   timeoutMs: number;
   maxRetries: number;
   acceptedStatuses: ReadonlySet<number>;
+  onAcceptedError?: ApiRequestOptions["onAcceptedError"];
 }
 
 function prepareRequest(options: ApiRequestOptions): PreparedRequest {
@@ -79,6 +81,7 @@ function prepareRequest(options: ApiRequestOptions): PreparedRequest {
     deadlineAt: requestedDeadline,
     maxRetries,
     acceptedStatuses = [],
+    onAcceptedError,
     ...fetchOptions
   } = options;
   if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) {
@@ -106,6 +109,7 @@ function prepareRequest(options: ApiRequestOptions): PreparedRequest {
     timeoutMs,
     maxRetries: resolvedRetries,
     acceptedStatuses: new Set(acceptedStatuses),
+    onAcceptedError,
   };
 }
 
@@ -132,10 +136,10 @@ function sleep(ms: number, deadlineAt: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-function isRetryableNetworkError(error: unknown): boolean {
+export function isRetryableNetworkError(error: unknown): boolean {
   return error instanceof TypeError ||
     (error instanceof Error &&
-      ["ECONNRESET", "ECONNREFUSED", "EAI_AGAIN", "ENETUNREACH"].includes(
+      ["ECONNRESET", "ECONNREFUSED", "EAI_AGAIN", "ENETUNREACH", "ETIMEDOUT", "ENOTFOUND"].includes(
         (error as NodeJS.ErrnoException).code ?? "",
       ));
 }
@@ -286,6 +290,9 @@ async function doRequest<T>(
     prepared,
   );
 
+  if (!response.ok) {
+    prepared.onAcceptedError?.(new ApiHttpError(`HTTP ${response.status}`, response.status, retryAfterMs(response)));
+  }
   const refreshed = response.headers.get(REFRESHED_TOKEN_HEADER);
   if (refreshed) {
     config.token = refreshed;
@@ -319,7 +326,7 @@ export async function apiRequest<T>(
     // Usage submission holds the sync lease. Preserve the rejected sign-in
     // even when the subsequent browser login fails before push sees a 401.
     // Only a completed, accepted submission may clear this notice.
-    if (error instanceof SessionExpiredError && path === "/api/usage/submit") {
+    if (error instanceof SessionExpiredError && (path === "/api/usage/submit" || /^\/api\/workspaces\/[^/]+\/sync$/.test(path))) {
       recordSyncHealth(config, "auth_required");
     }
     if (

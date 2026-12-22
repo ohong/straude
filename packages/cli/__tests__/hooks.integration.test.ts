@@ -1,4 +1,4 @@
-import { mkdtempSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { symlinkSync, mkdtempSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, test, vi } from "vitest";
@@ -25,16 +25,41 @@ test.each(["straude push", "npx --yes straude@0.2.0 push --non-interactive"])(
     const hookGroup = { matcher: "clear", hooks: [userHook, { type: "command", command: legacyCommand }] };
     writeFileSync(CLAUDE_SETTINGS_PATH, JSON.stringify({ hooks: { SessionEnd: [hookGroup] } }));
     const settings = () => JSON.parse(readFileSync(CLAUDE_SETTINGS_PATH, "utf8"));
-    installClaudeCodeHook();
-    installClaudeCodeHook();
+    installClaudeCodeHook("a".repeat(64));
+    installClaudeCodeHook("a".repeat(64));
     const installed = settings().hooks.SessionEnd[0];
     expect(installed.hooks).toHaveLength(2);
     expect(installed.hooks[0]).toEqual(userHook);
-    expect(installed.hooks[1].command).toContain("--non-interactive");
+    expect(installed.hooks[1].command).toContain("--non-interactive --sync-account " + "a".repeat(64));
     uninstallClaudeCodeHook();
     expect(settings().hooks.SessionEnd).toEqual([{ matcher: "clear", hooks: [userHook] }]);
   },
 );
+
+test.skipIf(process.platform === "win32")("resolves installed bin links but refuses package runner caches", async () => {
+  const { CLI_VERSION } = await import("../src/config.js");
+  const { durableBackgroundInvocation, exactBackgroundCommand } = await import("../src/lib/background-command.js");
+  const original = process.argv[1]!;
+  const home = mkdtempSync(join(tmpdir(), "straude-bin-"));
+  homes.push(home);
+  try {
+    for (const dir of [home, join(home, "_npx", "temp")]) {
+      const dist = join(dir, "node_modules", "straude", "dist");
+      mkdirSync(dist, { recursive: true });
+      const script = join(dist, "index.js");
+      writeFileSync(script, "");
+      process.argv[1] = join(dir, "straude");
+      symlinkSync(script, process.argv[1]);
+      if (dir === home) expect(durableBackgroundInvocation()?.args).toEqual([realpathSync(script)]);
+      else {
+        expect(durableBackgroundInvocation()).toBeNull();
+        expect(exactBackgroundCommand()).toContain(`straude@${CLI_VERSION} push`);
+      }
+    }
+  } finally {
+    process.argv[1] = original;
+  }
+});
 
 async function hookSettings() {
   const home = mkdtempSync(join(tmpdir(), "straude-hooks-"));

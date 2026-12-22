@@ -4,7 +4,7 @@
 
 ### Release context
 
-Published CLI 0.3.0 includes private workspace sync and requires ccusage 20.0.26 or later. CLI 0.4.0 is prepared for the tag-driven release workflow.
+Published CLI 0.3.0 includes private workspace sync and requires ccusage 20.0.26 or later. CLI 0.4.1 is published. CLI 0.4.2 is pending release.
 
 ### Added
 
@@ -28,6 +28,12 @@ Published CLI 0.3.0 includes private workspace sync and requires ccusage 20.0.26
 - **Low-signal unit tests.** Delete 26 unit test files and trim individual tests from 27 more (about 3,100 lines) in `apps/web/__tests__` and `packages/cli/__tests__`. The removed tests echoed mocked Supabase rows back, pinned copy, markup or call counts, or repeated trivial input validation, so they broke on refactors without catching bugs. Tests for pricing math, auth and ownership, SSRF and URL validation, idempotency, rate limits, date edges and CLI parsing stay. `test:favicons` no longer lists the deleted `team-badge` unit test.
 
 ### Fixed
+
+- **Large CLI syncs resume by day.** Straude splits saved usage before uploading and retries unsettled dates. A smaller scan can no longer erase an oversized day before the server accepts the correction. Migration stays open even after that day leaves the scan window.
+- **Automatic sync follows the signed-in account and server.** Renaming your account keeps schedules and hooks. Switching accounts or API base URLs disables them. A different server requires its own login. Queued dates and saved uploads stay with their original API path.
+- **Background sync recovers after interruptions.** The CLI recovers abandoned queue and outbox locks even if another process reuses the same ID. Queued `--date` and `--days` retries still report rejected usage during automatic sync. Scheduled runs and hooks installed from a temporary package cache use a compatible CLI version.
+- **Private workspace sync reports incomplete coverage.** A rejected day no longer blocks other dates, and a partial receipt no longer counts as a successful sync.
+- **CLI totals retain priced usage** when another tool reports the same model without a price. Status and sync commands distinguish expired sessions from temporary failures.
 
 - **Documented local-development commands run on the supported Bun toolchain.** The worktree Supabase stack and legacy status lookup reuse the running Bun executable. Under Node, the legacy lookup finds `bun` on `PATH`. `dev:local` writes the local Supabase environment before starting the web app.
 
@@ -885,6 +891,12 @@ Published CLI 0.3.0 includes private workspace sync and requires ccusage 20.0.26
 - **Project CLAUDE.md.** Documents stack, conventions, documentation workflow, SSR rules, and landing page voice guidelines.
 
 ---
+
+## CLI 0.4.1 — 2026-12-11
+
+### Fixed
+
+- Automatic catch-up now warns and continues when Straude rejects a smaller snapshot for a past date. Skipped dates stay out of sync totals. Explicit retries and today's sync still report rejections.
 
 ## 0.1.1 (2026-02-18)
 
