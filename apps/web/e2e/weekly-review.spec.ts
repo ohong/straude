@@ -230,9 +230,9 @@ test("opens the personal weekly review from Usage and reconciles the elapsed UTC
     await page.screenshot({ path: testInfo.outputPath("weekly-review-desktop.png"), animations: "disabled" });
 
     const card = page.getByRole("region", { name: "Share card", exact: true });
-    await expect(card.getByRole("region", { name: "Recap card" })).toContainText("My Week in Claude Code");
+    await expect(card.getByRole("region", { name: "Recap card" })).toContainText("My Weekly Coding Agent Stats");
     await card.getByRole("button", { name: "This Month", exact: true }).click();
-    await expect(card.getByRole("region", { name: "Recap card" })).toContainText("My Month in Claude Code");
+    await expect(card.getByRole("region", { name: "Recap card" })).toContainText("My Monthly Coding Agent Stats");
     await expect(card.getByRole("button", { name: "Copy Link", exact: true })).toBeDisabled();
     await expectPeriod(current, monday, today, "$23.50", 1, elapsed);
 
