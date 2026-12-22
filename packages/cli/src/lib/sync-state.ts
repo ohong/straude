@@ -4,6 +4,7 @@ import {
   closeSync,
   existsSync,
   fsyncSync,
+  linkSync,
   mkdirSync,
   openSync,
   readFileSync,
@@ -17,11 +18,13 @@ import {
   parseUsageSubmitV2,
   type UsageSubmitRequestV2,
 } from "@straude/shared/usage-protocol";
+import { partitionUsage } from "./usage-batches.js";
 import { CONFIG_DIR } from "../config.js";
 import { assertCalendarDate } from "./calendar.js";
 
 const OUTBOX_VERSION = 1 as const;
 const LOCK_STALE_AFTER_MS = 15 * 60_000;
+const MAX_SYNC_OWNER_AGE_MS = 24 * 60 * 60_000;
 const LOCK_POLL_MS = 250;
 const QUEUE_LOCK_TIMEOUT_MS = 2_000;
 const QUEUE_LOCK_STALE_MS = 30_000;
@@ -40,8 +43,11 @@ export interface PendingUsageBatch {
   account_key: string;
   request: UsageSubmitRequestV2;
   requested_dates: string[];
+  explicit_dates?: string[];
   /** Last date proven contiguous for automatic-sync watermark advancement. */
   watermark_date?: string;
+  after_date?: string;
+  after_request_id?: string;
   range_mode: PendingRangeMode;
   migration_pending: boolean;
   created_at: string;
@@ -54,7 +60,8 @@ interface OutboxState {
 
 interface QueueState {
   version: typeof OUTBOX_VERSION;
-  dates: string[];
+  dates: Record<string, string>;
+  explicit_dates?: string[];
 }
 
 interface LockState {
@@ -72,6 +79,7 @@ export interface SyncStatePaths {
 
 export interface SyncLease {
   queuedDates: string[];
+  explicitDates: string[];
   acknowledgeQueuedDates: (dates: string[]) => void;
   release: () => void;
 }
@@ -152,8 +160,14 @@ function parseOutbox(value: unknown): OutboxState | null {
       return null;
     }
     const requestedDates = batch.requested_dates as string[];
+    if (batch.explicit_dates !== undefined && (!Array.isArray(batch.explicit_dates)
+      || batch.explicit_dates.some(date => !requestedDates.includes(date)))) return null;
     try {
       requestedDates.forEach((date) => assertCalendarDate(date));
+      if (batch.after_date !== undefined) {
+        if (typeof batch.after_date !== "string") return null;
+        assertCalendarDate(batch.after_date);
+      }
       if (batch.watermark_date !== undefined) {
         if (
           typeof batch.watermark_date !== "string"
@@ -182,6 +196,9 @@ function parseOutbox(value: unknown): OutboxState | null {
       account_key: batch.account_key,
       request: parsedRequest.value,
       requested_dates: requestedDates,
+      ...(batch.explicit_dates ? { explicit_dates: batch.explicit_dates } : {}),
+      ...(typeof batch.after_request_id === "string" ? { after_request_id: batch.after_request_id } : {}),
+      ...(typeof batch.after_date === "string" ? { after_date: batch.after_date } : {}),
       ...(typeof batch.watermark_date === "string"
         ? { watermark_date: batch.watermark_date }
         : {}),
@@ -208,10 +225,37 @@ export function loadPendingBatches(
   return outbox.batches;
 }
 
+/** Persist all parts in one rename before sending the first one. */
+function splitPendingBatch(batch: PendingUsageBatch): PendingUsageBatch[] {
+  // Subsequent parts get UUIDs even if the saved request used a shorter ID.
+  const envelope = { ...batch.request, request_id: batch.request.request_id.padEnd(36) };
+  const parts = partitionUsage(envelope);
+  if (parts.length <= 1) return [batch];
+  let after = batch.after_date;
+  let predecessor = batch.after_request_id;
+  return parts.map((entries, index) => {
+    const last = index === parts.length - 1;
+    const end = last ? batch.watermark_date : entries.at(-1)!.date;
+    const watermark = end && batch.watermark_date && end <= batch.watermark_date ? end : undefined;
+    const part = {
+      ...batch,
+      request: { ...batch.request, request_id: index ? randomUUID() : batch.request.request_id, entries },
+      after_date: after,
+      after_request_id: predecessor,
+      watermark_date: watermark,
+      migration_pending: last && batch.migration_pending,
+    };
+    predecessor = part.request.request_id;
+    after = watermark ?? after;
+    return part;
+  });
+}
+
 export function upsertPendingBatch(
   batch: PendingUsageBatch,
   paths: SyncStatePaths = DEFAULT_PATHS,
-): void {
+): PendingUsageBatch[] {
+  const parts = splitPendingBatch(batch);
   withFileLock(
     `${paths.outbox}.lock`,
     OUTBOX_LOCK_TIMEOUT_MS,
@@ -222,13 +266,14 @@ export function upsertPendingBatch(
       const index = batches.findIndex(
         (candidate) => candidate.request.request_id === batch.request.request_id,
       );
-      if (index === -1) batches.push(batch);
-      else batches[index] = batch;
+      if (index === -1) batches.push(...parts);
+      else batches.splice(index, 1, ...parts);
       const validated = parseOutbox({ version: OUTBOX_VERSION, batches });
       if (!validated) throw new Error("Refusing to persist an invalid Straude outbox.");
       atomicWriteJson(paths.outbox, validated);
     },
   );
+  return parts;
 }
 
 /** Replace an obsolete payload only after its complete recollection is durable. */
@@ -236,7 +281,8 @@ export function replacePendingBatch(
   previous: PendingUsageBatch,
   replacement: PendingUsageBatch,
   paths: SyncStatePaths = DEFAULT_PATHS,
-): void {
+): PendingUsageBatch[] {
+  const parts = splitPendingBatch(replacement);
   if (previous.account_key !== replacement.account_key
     || previous.request.request_id === replacement.request.request_id) {
     throw new Error("Pending recollection must retain its account and use a new request ID.");
@@ -255,18 +301,31 @@ export function replacePendingBatch(
       if (index === -1 || JSON.stringify(batches[index]) !== JSON.stringify(previous)) {
         throw new Error("Pending usage changed during recollection. Retry without modifying the outbox.");
       }
-      batches[index] = replacement;
+      batches.splice(index, 1, ...parts);
+      for (const next of batches) {
+        if (next.after_request_id === previous.request.request_id) next.after_request_id = parts.at(-1)!.request.request_id;
+      }
       const validated = parseOutbox({ version: OUTBOX_VERSION, batches });
       if (!validated) throw new Error("Refusing to persist an invalid Straude outbox.");
       atomicWriteJson(paths.outbox, validated);
     },
   );
+  return parts;
 }
 
 export function removePendingBatch(
   requestId: string,
-  paths: SyncStatePaths = DEFAULT_PATHS,
+  { paths = DEFAULT_PATHS, committed }: {
+    paths?: SyncStatePaths;
+    committed?: { watermark?: string; remaining: PendingUsageBatch[] };
+  } = {},
 ): void {
+  function unlockNext(batches: PendingUsageBatch[]) {
+    if (!committed) return;
+    const next = batches.find(batch => batch.after_request_id === requestId);
+    // A permanent rejection can shorten a retry's safe watermark.
+    if (next && next.after_date === committed.watermark) delete next.after_request_id;
+  }
   withFileLock(
     `${paths.outbox}.lock`,
     OUTBOX_LOCK_TIMEOUT_MS,
@@ -275,31 +334,28 @@ export function removePendingBatch(
     () => {
       const batches = loadPendingBatches(paths)
         .filter((batch) => batch.request.request_id !== requestId);
+      unlockNext(batches);
       const validated = parseOutbox({ version: OUTBOX_VERSION, batches });
       if (!validated) throw new Error("Refusing to persist an invalid Straude outbox.");
       atomicWriteJson(paths.outbox, validated);
     },
   );
+  if (committed) unlockNext(committed.remaining);
 }
 
 function parseQueue(path: string): QueueState {
-  if (!existsSync(path)) return { version: OUTBOX_VERSION, dates: [] };
+  if (!existsSync(path)) return { version: OUTBOX_VERSION, dates: {} };
   try {
-    const value: unknown = JSON.parse(readFileSync(path, "utf8"));
-    if (typeof value !== "object" || value === null || Array.isArray(value)) {
-      return preserveCorruptFile(path);
+    const queue: QueueState = JSON.parse(readFileSync(path, "utf8"));
+    if (queue?.version !== OUTBOX_VERSION || !queue.dates
+      || typeof queue.dates !== "object" || Array.isArray(queue.dates)) return preserveCorruptFile(path);
+    for (const [date, generation] of Object.entries(queue.dates)) {
+      assertCalendarDate(date);
+      if (typeof generation !== "string") return preserveCorruptFile(path);
     }
-    const record = value as Record<string, unknown>;
-    if (
-      record.version !== OUTBOX_VERSION
-      || !Array.isArray(record.dates)
-      || record.dates.some((date) => typeof date !== "string")
-    ) {
-      return preserveCorruptFile(path);
-    }
-    const dates = [...new Set(record.dates as string[])].sort();
-    dates.forEach((date) => assertCalendarDate(date));
-    return { version: OUTBOX_VERSION, dates };
+    if (queue.explicit_dates !== undefined && (!Array.isArray(queue.explicit_dates)
+      || queue.explicit_dates.some(date => !Object.hasOwn(queue.dates, date)))) return preserveCorruptFile(path);
+    return queue;
   } catch (error) {
     if (error instanceof SyncStateCorruptError) throw error;
     return preserveCorruptFile(path);
@@ -317,33 +373,19 @@ function withFileLock<T>(
   timeoutMessage: string,
   operation: () => T,
 ): T {
-  ensureParent(lockPath);
   const deadline = Date.now() + timeoutMs;
   while (true) {
-    try {
-      const descriptor = openSync(lockPath, "wx", 0o600);
+    const owned = tryCreateLock([], lockPath);
+    if (owned) {
       try {
         return operation();
       } finally {
-        closeSync(descriptor);
-        unlinkSync(lockPath);
+        releaseLock(owned.token, lockPath);
       }
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
-      try {
-        if (Date.now() - statSync(lockPath).mtimeMs > staleMs) {
-          unlinkSync(lockPath);
-          continue;
-        }
-      } catch (statError) {
-        if ((statError as NodeJS.ErrnoException).code !== "ENOENT") throw statError;
-        continue;
-      }
-      if (Date.now() >= deadline) {
-        throw new Error(timeoutMessage);
-      }
-      waitSynchronously(10);
     }
+    if (reclaimAbandonedLock(lockPath, staleMs)) continue;
+    if (Date.now() >= deadline) throw new Error(timeoutMessage);
+    waitSynchronously(10);
   }
 }
 
@@ -357,28 +399,23 @@ function withQueueLock<T>(paths: SyncStatePaths, operation: () => T): T {
   );
 }
 
-function enqueueDates(dates: string[], paths: SyncStatePaths): void {
+function enqueueDates(dates: string[], paths: SyncStatePaths, explicit = false): void {
   withQueueLock(paths, () => {
     const queue = parseQueue(paths.queue);
-    atomicWriteJson(paths.queue, {
-      version: OUTBOX_VERSION,
-      dates: [...new Set([...queue.dates, ...dates])].sort(),
-    } satisfies QueueState);
+    for (const date of dates) queue.dates[date] = randomUUID();
+    if (explicit) queue.explicit_dates = [...new Set([...queue.explicit_dates ?? [], ...dates])];
+    atomicWriteJson(paths.queue, queue);
   });
 }
 
-function peekQueuedDates(paths: SyncStatePaths): string[] {
-  return withQueueLock(paths, () => parseQueue(paths.queue).dates);
-}
-
-function acknowledgeQueuedDates(dates: string[], paths: SyncStatePaths): void {
-  const acknowledged = new Set(dates);
+function acknowledgeQueuedDates(dates: string[], snapshot: QueueState, paths: SyncStatePaths): void {
   withQueueLock(paths, () => {
     const queue = parseQueue(paths.queue);
-    atomicWriteJson(paths.queue, {
-      version: OUTBOX_VERSION,
-      dates: queue.dates.filter((date) => !acknowledged.has(date)),
-    } satisfies QueueState);
+    for (const date of dates) {
+      if (queue.dates[date] === snapshot.dates[date]) delete queue.dates[date];
+    }
+    queue.explicit_dates = queue.explicit_dates?.filter(date => queue.dates[date]);
+    atomicWriteJson(paths.queue, queue);
   });
 }
 
@@ -417,20 +454,34 @@ function readLock(path: string): LockState | null {
   }
 }
 
-function staleLock(lock: LockState | null, now: number): boolean {
-  if (!lock) return true;
-  const started = Date.parse(lock.started_at);
-  if (!processIsAlive(lock.pid)) return true;
-  // A live owner remains authoritative even if collection is slow. The age
-  // check only guards an implausibly old lock whose PID has since been reused.
-  return Number.isFinite(started) && now - started > LOCK_STALE_AFTER_MS * 96;
+function reclaimAbandonedLock(path: string, staleMs: number, maxOwnerAgeMs = staleMs): boolean {
+  function active(mtime: number): boolean {
+    const owner = readLock(path);
+    if (!owner) return Date.now() - mtime < staleMs;
+    // A PID may belong to an unrelated process after a reboot.
+    const started = Date.parse(owner.started_at);
+    if (Date.now() - (Number.isFinite(started) ? started : mtime) >= maxOwnerAgeMs) return false;
+    return processIsAlive(owner.pid);
+  }
+  const observed = statSync(path, { throwIfNoEntry: false });
+  if (!observed) return true;
+  if (active(observed.mtimeMs)) return false;
+
+  return withFileLock(`${path}.reclaim`, QUEUE_LOCK_TIMEOUT_MS, QUEUE_LOCK_STALE_MS,
+    "Another process is recovering the sync lock. Retry shortly.", () => {
+      const current = statSync(path, { throwIfNoEntry: false });
+      if (!current || current.ino !== observed.ino || current.dev !== observed.dev) return true;
+      if (active(current.mtimeMs)) return false;
+      unlinkSync(path);
+      return true;
+    });
 }
 
 function tryCreateLock(
   dates: string[],
-  paths: SyncStatePaths,
+  path: string,
 ): { token: string } | null {
-  ensureParent(paths.lock);
+  ensureParent(path);
   const token = randomUUID();
   const state: LockState = {
     token,
@@ -438,24 +489,22 @@ function tryCreateLock(
     started_at: new Date().toISOString(),
     dates,
   };
+  const temporary = `${path}.${token}`;
   try {
-    const descriptor = openSync(paths.lock, "wx", 0o600);
-    try {
-      writeFileSync(descriptor, `${JSON.stringify(state)}\n`, "utf8");
-      fsyncSync(descriptor);
-    } finally {
-      closeSync(descriptor);
-    }
+    writeFileSync(temporary, JSON.stringify(state), { flag: "wx", mode: 0o600 });
+    linkSync(temporary, path);
     return { token };
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
     return null;
+  } finally {
+    if (existsSync(temporary)) unlinkSync(temporary);
   }
 }
 
-function releaseLock(token: string, paths: SyncStatePaths): void {
-  const lock = existsSync(paths.lock) ? readLock(paths.lock) : null;
-  if (lock?.token === token) unlinkSync(paths.lock);
+function releaseLock(token: string, path: string): void {
+  const lock = existsSync(path) ? readLock(path) : null;
+  if (lock?.token === token) unlinkSync(path);
 }
 
 function delay(milliseconds: number): Promise<void> {
@@ -463,13 +512,17 @@ function delay(milliseconds: number): Promise<void> {
 }
 
 export async function acquireSyncLease(options: {
+  accountKey: string;
   dates: string[];
   interactive: boolean;
+  explicit?: boolean;
   waitMs?: number;
   paths?: SyncStatePaths;
   sleep?: (milliseconds: number) => Promise<void>;
 }): Promise<SyncLease | null> {
-  const paths = options.paths ?? DEFAULT_PATHS;
+  const base = options.paths ?? DEFAULT_PATHS;
+  // Leave the legacy unowned queue untouched. The lease itself is machine-wide.
+  const paths = { ...base, queue: `${base.queue}.${options.accountKey}` };
   const requestedDates = [...new Set(options.dates)].sort();
   requestedDates.forEach((date) => assertCalendarDate(date));
   const deadline = Date.now() + (options.waitMs ?? 30_000);
@@ -477,27 +530,26 @@ export async function acquireSyncLease(options: {
   let queued = false;
 
   while (true) {
-    const created = tryCreateLock(requestedDates, paths);
+    const created = tryCreateLock(requestedDates, paths.lock);
     if (created) {
-      return {
-        queuedDates: peekQueuedDates(paths),
-        acknowledgeQueuedDates: (dates) => acknowledgeQueuedDates(dates, paths),
-        release: () => releaseLock(created.token, paths),
-      };
-    }
-
-    const lock = readLock(paths.lock);
-    if (staleLock(lock, Date.now())) {
       try {
-        unlinkSync(paths.lock);
+        const snapshot = withQueueLock(paths, () => parseQueue(paths.queue));
+        return {
+          explicitDates: snapshot.explicit_dates ?? [],
+          queuedDates: Object.keys(snapshot.dates).sort(),
+          acknowledgeQueuedDates: (dates) => acknowledgeQueuedDates(dates, snapshot, paths),
+          release: () => releaseLock(created.token, paths.lock),
+        };
       } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+        releaseLock(created.token, paths.lock);
+        throw error;
       }
-      continue;
     }
 
-    if (!queued) {
-      enqueueDates(requestedDates, paths);
+    if (reclaimAbandonedLock(paths.lock, LOCK_STALE_AFTER_MS, MAX_SYNC_OWNER_AGE_MS)) continue;
+
+    if (!queued && requestedDates.length) {
+      enqueueDates(requestedDates, paths, options.explicit);
       queued = true;
     }
     if (!options.interactive) return null;

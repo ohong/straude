@@ -15,11 +15,13 @@ import type { StraudeConfig } from "../src/lib/auth.js";
  * response body, or honor `res.headers.get`. With a real server, every byte
  * the production code writes and reads is exercised.
  *
- * We mock at one boundary: `auth.updateConfig`, because the real implementation
+ * We isolate sync health and mock `auth.updateConfig`, because the real implementation
  * writes to `~/.straude/config.json` and we don't want test runs touching the
  * user's actual config. That mock is captured-and-asserted, not faked-and-
  * forgotten.
  */
+
+vi.mock("../src/lib/sync-health.js", () => ({ recordSyncHealth: vi.fn() }));
 
 vi.mock("../src/lib/auth.js", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../src/lib/auth.js")>();

@@ -11,6 +11,7 @@ import {
   unlinkSync,
   writeFileSync,
 } from "node:fs";
+import { apiBaseUrl } from "./sync-account.js";
 import { randomUUID } from "node:crypto";
 import { CONFIG_DIR, CONFIG_FILE, DEFAULT_API_URL } from "../config.js";
 
@@ -114,7 +115,7 @@ function parseConfig(raw: string): StraudeConfig {
   };
 }
 
-export function loadConfig(): StraudeConfig | null {
+export function loadConfig(apiUrl?: string): StraudeConfig | null {
   if (!existsSync(CONFIG_FILE)) return null;
   let raw: string;
   try {
@@ -123,7 +124,11 @@ export function loadConfig(): StraudeConfig | null {
     throw new ConfigCorruptError("could not be read", { cause: error });
   }
   try {
-    return parseConfig(raw);
+    const config = parseConfig(raw);
+    if (apiUrl && apiBaseUrl(apiUrl) !== apiBaseUrl(config.api_url)) {
+      throw new Error("Saved credentials belong to another server. Run `straude login --api-url URL` first.");
+    }
+    return config;
   } catch (error) {
     if (!(error instanceof ConfigCorruptError)) throw error;
     const suffix = new Date().toISOString().replaceAll(/[:.]/g, "-");
@@ -251,7 +256,7 @@ export function requireAuth(): StraudeConfig {
   const config = loadConfig();
   if (!config) {
     console.error("Not logged in. Run `npx straude@latest login` first.");
-    process.exit(1);
+    process.exit(2);
   }
   return config;
 }

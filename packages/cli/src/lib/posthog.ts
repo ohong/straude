@@ -17,7 +17,7 @@ const optedOut =
   process.env.NODE_ENV === "test";
 
 const apiKey =
-  process.env.POSTHOG_API_KEY ?? (optedOut ? undefined : PUBLIC_KEY);
+  optedOut ? undefined : process.env.POSTHOG_API_KEY ?? PUBLIC_KEY;
 const host = process.env.POSTHOG_HOST ?? PUBLIC_HOST;
 
 // No-op stub used when telemetry is disabled

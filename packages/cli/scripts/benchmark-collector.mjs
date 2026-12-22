@@ -1,3 +1,4 @@
+import { CCUSAGE_MIN_VERSION, isSupportedCcusageVersion } from "@straude/shared/usage-protocol";
 import { execFile } from "node:child_process";
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -27,20 +28,9 @@ const iterations = Number.parseInt(
 );
 const anchor = "2026-07-09";
 
-const collectorVersion =
-  /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/
-    .exec(collectorPackage.version);
-if (
-  !collectorVersion
-  || Number(collectorVersion[1]) < 20
-  || (
-    Number(collectorVersion[1]) === 20
-    && Number(collectorVersion[2]) === 0
-    && Number(collectorVersion[3]) < 20
-  )
-) {
+if (!isSupportedCcusageVersion(collectorPackage.version)) {
   throw new Error(
-    `Expected stable ccusage >=20.0.26, found ${collectorPackage.version}`,
+    `Expected stable ccusage >=${CCUSAGE_MIN_VERSION}, found ${collectorPackage.version}`,
   );
 }
 if (!Number.isInteger(iterations) || iterations < 3) {

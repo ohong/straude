@@ -1,5 +1,6 @@
 import { loadWorkspaceSource } from "../lib/workspace-source.js";
 import { workspaceStatus } from "./workspace.js";
+import { classifyError } from "../lib/exit.js";
 import { requireAuth } from "../lib/auth.js";
 import { apiRequest } from "../lib/api.js";
 import type { DashboardData } from "../components/PushSummary.js";
@@ -13,7 +14,7 @@ export async function statusCommand(): Promise<void> {
     dashboard = await apiRequest<DashboardData>(config, "/api/cli/dashboard");
   } catch (err) {
     console.error(`Failed to fetch status: ${(err as Error).message}`);
-    process.exit(1);
+    process.exit(classifyError(err));
   }
 
   try {

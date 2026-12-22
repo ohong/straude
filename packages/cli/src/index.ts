@@ -2,7 +2,8 @@
 
 import { workspaceConnect, workspaceStatus } from "./commands/workspace.js";
 import { loginCommand, NonInteractiveLoginError } from "./commands/login.js";
-import { CLI_EXIT, pushCommand } from "./commands/push.js";
+import { classifyError, CLI_EXIT } from "./lib/exit.js";
+import { pushCommand } from "./commands/push.js";
 import { statusCommand } from "./commands/status.js";
 import { autoCommand, enableAutoPush, disableAutoPush } from "./commands/auto.js";
 import { devicesCommand } from "./commands/devices.js";
@@ -154,6 +155,7 @@ async function main(): Promise<void> {
   if (!command || command === "push") {
     exitCode = await pushCommand(
       {
+        syncAccount: options.syncAccount,
         date: options.date,
         days: options.days,
         dryRun: options.dryRun === true,
@@ -205,7 +207,7 @@ let exitCode = 0;
 
 main()
   .catch((err: unknown) => {
-    exitCode = err instanceof NonInteractiveLoginError ? CLI_EXIT.AUTH_REQUIRED : CLI_EXIT.PERMANENT;
+    exitCode = err instanceof NonInteractiveLoginError ? CLI_EXIT.AUTH_REQUIRED : classifyError(err);
     process.exitCode = exitCode;
     let config = null;
     try {

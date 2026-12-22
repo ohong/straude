@@ -1,3 +1,4 @@
+import { automationKey } from "../lib/sync-account.js";
 import { loadWorkspaceSource } from "../lib/workspace-source.js";
 import { durableBackgroundInvocation } from "../lib/background-command.js";
 import { loadConfig, updateConfig } from "../lib/auth.js";
@@ -26,13 +27,13 @@ function schedulerDescription(scheduler: "launchd" | "cron"): string {
   return "cron (crontab)";
 }
 
-function installConfiguredAutoPush(autoPush: NonNullable<StraudeConfig["auto_push"]>): () => void {
+function installConfiguredAutoPush(accountKey: string, autoPush: NonNullable<StraudeConfig["auto_push"]>): () => void {
   return autoPush.mechanism === "hooks"
-    ? installClaudeCodeHook()
-    : installScheduler(autoPush.time, autoPush.scheduler);
+    ? installClaudeCodeHook(accountKey)
+    : installScheduler(autoPush.time, autoPush.scheduler, accountKey);
 }
 
-function uninstallConfiguredAutoPush(autoPush: NonNullable<StraudeConfig["auto_push"]>): () => void {
+export function uninstallConfiguredAutoPush(autoPush: NonNullable<StraudeConfig["auto_push"]>): () => void {
   return autoPush.mechanism === "hooks"
     ? uninstallClaudeCodeHook()
     : uninstallScheduler(autoPush.scheduler);
@@ -43,6 +44,7 @@ function persistAutoPush(
   autoPush: StraudeConfig["auto_push"],
 ): StraudeConfig {
   return updateConfig((current) => {
+    if (current && automationKey(current) !== automationKey(fallback)) throw new Error("Account changed while configuring automatic sync.");
     const next = { ...(current ?? fallback) };
     if (autoPush) next.auto_push = autoPush;
     else delete next.auto_push;
@@ -63,7 +65,7 @@ function configureAutoPush(
   try {
     // Both schedulers share the wrapper, which removing the old scheduler deletes.
     if (previous && !sameInstallation) rollbacks.push(uninstallConfiguredAutoPush(previous));
-    rollbacks.push(installConfiguredAutoPush(next));
+    rollbacks.push(installConfiguredAutoPush(automationKey(config), next));
     persistAutoPush(config, next);
     config.auto_push = next;
   } catch (error) {

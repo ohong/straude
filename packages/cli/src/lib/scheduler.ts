@@ -89,7 +89,9 @@ function readCrontab(): Crontab {
 
 function isStraudeCronLine(line: string): boolean {
   const schedule = line.match(/^\s*([0-5]?\d)\s+([01]?\d|2[0-3])\s+\*\s+\*\s+\*\s+(.+)$/);
-  return schedule?.[3]?.trimEnd() === `${shellQuote(AUTO_PUSH_SCRIPT_FILE)} ${CRON_TAG}`;
+  const command = schedule?.[3]?.trimEnd();
+  return command === `${shellQuote(AUTO_PUSH_SCRIPT_FILE)} ${CRON_TAG}`
+    || command === `${AUTO_PUSH_SCRIPT_FILE} >> ${AUTO_PUSH_LOG_FILE} 2>&1 ${CRON_TAG}`;
 }
 
 function isLaunchdLoaded(): boolean {
@@ -135,17 +137,18 @@ function xmlEscape(value: string): string {
     .replace(/>/g, "&gt;");
 }
 
-function buildWrapperScript(): string {
+function buildWrapperScript(accountKey?: string): string {
+  const binding = accountKey ? ` --sync-account ${accountKey}` : "";
   const userPath = process.env.PATH ?? "";
   const durable = durableBackgroundInvocation();
   const runner = durable
     ? `exec ${[durable.executable, ...durable.args, "push", "--non-interactive"]
       .map(shellQuote)
-      .join(" ")}`
+      .join(" ")}${binding}`
     : `if command -v bunx >/dev/null 2>&1; then
-  exec bunx straude@${CLI_VERSION} push --non-interactive
+  exec bunx straude@${CLI_VERSION} push --non-interactive${binding}
 elif command -v npx >/dev/null 2>&1; then
-  exec npx --yes straude@${CLI_VERSION} push --non-interactive
+  exec npx --yes straude@${CLI_VERSION} push --non-interactive${binding}
 else
   echo "[$TIMESTAMP] ERROR: Cannot find bunx or npx on PATH"
   exit 1
@@ -222,9 +225,9 @@ function writeFileAtomic(path: string, content: string | Buffer, mode: number): 
   }
 }
 
-function writeWrapperScript(): void {
+function writeWrapperScript(accountKey?: string): void {
   mkdirSync(CONFIG_DIR, { recursive: true, mode: 0o700 });
-  writeFileAtomic(AUTO_PUSH_SCRIPT_FILE, buildWrapperScript(), 0o755);
+  writeFileAtomic(AUTO_PUSH_SCRIPT_FILE, buildWrapperScript(accountKey), 0o755);
 }
 
 function snapshotFile(path: string): { content: Buffer; mode: number } | null {
@@ -247,7 +250,7 @@ function snapshotLaunchd() {
   return { wrapper, plist, active };
 }
 
-function installLaunchd(hour: number, minute: number): () => void {
+function installLaunchd(hour: number, minute: number, accountKey?: string): () => void {
   const previous = snapshotLaunchd();
   mkdirSync(dirname(LAUNCHD_PLIST_PATH), { recursive: true });
   let wrapperWritten = false;
@@ -262,7 +265,7 @@ function installLaunchd(hour: number, minute: number): () => void {
     }
   };
   try {
-    writeWrapperScript();
+    writeWrapperScript(accountKey);
     wrapperWritten = true;
     writeFileAtomic(LAUNCHD_PLIST_PATH, buildPlist(hour, minute), 0o600);
     plistWritten = true;
@@ -285,7 +288,7 @@ function withoutStraudeCronLines(content: string): string {
   return content.split("\n").filter((line) => !isStraudeCronLine(line)).join("\n");
 }
 
-function installCron(hour: number, minute: number): () => void {
+function installCron(hour: number, minute: number, accountKey?: string): () => void {
   const existing = readCrontab();
   if (existing.status === "error") throw existing.error;
   const previousWrapper = snapshotFile(AUTO_PUSH_SCRIPT_FILE);
@@ -300,7 +303,7 @@ function installCron(hour: number, minute: number): () => void {
       else run("crontab", ["-"], { input: existing.bytes });
     });
   };
-  writeWrapperScript();
+  writeWrapperScript(accountKey);
   try {
     run("crontab", ["-"], { input: newCrontab });
     const installed = readCrontab();
@@ -351,9 +354,13 @@ function uninstallLaunchd(): () => void {
   }
 }
 
-function uninstallCron(): () => void {
+function uninstallCron(allowMissing: boolean): () => void {
   const existing = readCrontab();
-  if (existing.status === "error") throw existing.error;
+  if (existing.status === "error") {
+    if ((existing.error.cause as NodeJS.ErrnoException)?.code !== "ENOENT") throw existing.error;
+    if (allowMissing && !existsSync(AUTO_PUSH_SCRIPT_FILE)) return () => {};
+    throw new Error("Cannot inspect a previous schedule. Restore crontab, disable automatic sync and retry.");
+  }
   if (existing.status === "absent" || !existing.content.split("\n").some(isStraudeCronLine)) return () => {};
   const previousWrapper = snapshotFile(AUTO_PUSH_SCRIPT_FILE);
   const filtered = withoutStraudeCronLines(existing.content);
@@ -394,11 +401,11 @@ function uninstallCron(): () => void {
   };
 }
 
-export function installScheduler(time: string, scheduler: "launchd" | "cron"): () => void {
+export function installScheduler(time: string, scheduler: "launchd" | "cron", accountKey?: string): () => void {
   const { hour, minute } = parseTime(time);
-  return scheduler === "launchd" ? installLaunchd(hour, minute) : installCron(hour, minute);
+  return scheduler === "launchd" ? installLaunchd(hour, minute, accountKey) : installCron(hour, minute, accountKey);
 }
 
-export function uninstallScheduler(scheduler: "launchd" | "cron"): () => void {
-  return scheduler === "launchd" ? uninstallLaunchd() : uninstallCron();
+export function uninstallScheduler(scheduler: "launchd" | "cron", allowMissing = false): () => void {
+  return scheduler === "launchd" ? uninstallLaunchd() : uninstallCron(allowMissing);
 }

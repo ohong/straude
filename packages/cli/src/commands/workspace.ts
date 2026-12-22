@@ -8,8 +8,11 @@ import { loadConfig, type StraudeConfig } from "../lib/auth.js";
 import { addCalendarDays, assertCalendarDate, calendarDaysBetween, compactCalendarDate, listCalendarDates } from "../lib/calendar.js";
 import { collectCcusageUsageAsync } from "../lib/ccusage.js";
 import { getInstallationId } from "../lib/machine-id.js";
-import { syncAccountKey } from "../lib/sync-account.js";
+import { classifyError, SyncBusyError } from "../lib/exit.js";
+import { recordSyncHealth } from "../lib/sync-health.js";
+import { automationKey, syncAccountKey } from "../lib/sync-account.js";
 import { acquireSyncLease } from "../lib/sync-state.js";
+import { exceedsUsageLimit, partitionUsage } from "../lib/usage-batches.js";
 import { toWireAgent } from "../lib/usage-agent.js";
 import { assertWorkspaceAccount, loadWorkspaceSource, saveWorkspaceSource, type WorkspaceSource } from "../lib/workspace-source.js";
 import type { PushOptions } from "./push.js";
@@ -37,17 +40,18 @@ Reports cover available priced local logs. Missing logs and unpriced third-party
 models are not included; a successful receipt does not prove complete usage.`;
 
 function authenticatedConfig(apiUrl?: string): StraudeConfig {
-  const config = loadConfig();
-  if (!config) throw new Error("Run `straude login` before connecting a work-only source.");
-  return apiUrl ? { ...config, api_url: apiUrl } : config;
+  const config = loadConfig(apiUrl);
+  if (!config) throw new ApiHttpError("Run `straude login` before connecting a work-only source.", 401);
+  return config;
 }
 
 export async function workspaceConnect(workspaceId: string, workOnly: boolean, apiUrl?: string): Promise<void> {
+  workspaceId = workspaceId.toLowerCase();
   console.log(PRIVACY_PREVIEW);
   if (!workOnly) throw new Error("Read the sharing preview, then repeat with --work-only to confirm this source contains work activity only. No usage was collected.");
   const config = authenticatedConfig(apiUrl);
-  const lease = await acquireSyncLease({ dates: [], interactive: true });
-  if (!lease) throw new Error("Another sync is running. Wait for it to finish, then reconnect.");
+  const lease = await acquireSyncLease({ accountKey: automationKey(config), dates: [], interactive: true });
+  if (!lease) throw new SyncBusyError("Another sync is running. Wait for it to finish, then reconnect.");
   try {
     let routing = loadWorkspaceSource();
     if (routing) {
@@ -74,7 +78,7 @@ export async function workspaceConnect(workspaceId: string, workOnly: boolean, a
     if (isClaudeCodeHookInstalled()) throw new Error("Could not stop the previous Straude hook. Disable it before reconnecting.");
     if (process.platform !== "win32") {
       const scheduler = detectScheduler();
-      uninstallScheduler(scheduler);
+      uninstallScheduler(scheduler, !config.auto_push?.enabled || config.auto_push.mechanism === "hooks");
       if (isSchedulerInstalled(scheduler)) throw new Error("Could not stop the previous Straude scheduler. Disable it before reconnecting.");
     }
     if (config.auto_push?.enabled) disableAutoPush(config);
@@ -82,7 +86,7 @@ export async function workspaceConnect(workspaceId: string, workOnly: boolean, a
       method: "POST",
       body: JSON.stringify({ installation_id: routing.installation_id, ...(routing.previous_device_id ? { previous_device_id: routing.previous_device_id } : {}), name: config.device_name ?? hostname(), work_only: true }),
     });
-    if (source.workspace_id !== workspaceId || source.installation_id !== routing.installation_id || source.revoked_at) {
+    if (source.workspace_id.toLowerCase() !== workspaceId || source.installation_id !== routing.installation_id || source.revoked_at) {
       throw new Error("The server did not confirm this source. Private routing remains enabled; retry the connection.");
     }
     assertCalendarDate(source.start_date);
@@ -120,7 +124,7 @@ export async function workspacePush(config: StraudeConfig, options: PushOptions)
     console.log(`Work-only sharing starts ${routing.start_date} at 00:00 UTC. No usage was collected; run straude on or after that date.`);
     return 0;
   }
-  const lease = await acquireSyncLease({ dates: [], interactive: !options.nonInteractive });
+  const lease = await acquireSyncLease({ accountKey: automationKey(config), dates: [], interactive: !options.nonInteractive });
   if (!lease) {
     console.error("A sync is already running. Retry `straude` after it finishes.");
     return 75;
@@ -135,23 +139,52 @@ export async function workspacePush(config: StraudeConfig, options: PushOptions)
       console.log(JSON.stringify({ workspace_id: routing.workspace_id, timezone: "UTC", entries }, null, 2));
       return 0;
     }
-    const result = await apiRequest<{ accepted_days: number; last_received_at: string }>(config, `/api/workspaces/${routing.workspace_id}/sync`, {
-      method: "POST",
-      maxRetries: 2,
-      body: JSON.stringify({ source_id: routing.source_id, installation_id: routing.installation_id, timezone: "UTC", entries }),
-    });
-    if (result.accepted_days !== entries.length || !Number.isFinite(Date.parse(result.last_received_at))) {
-      throw new Error("Server receipt did not confirm every date. Retry `straude`; already accepted dates are counted once.");
+    const request = { source_id: routing.source_id, installation_id: routing.installation_id, timezone: "UTC", entries };
+    const pending = partitionUsage(request);
+    let received = 0;
+    let lastReceipt = "";
+    while (pending.length) {
+      const part = pending.shift()!;
+      const body = { ...request, entries: part };
+      if (exceedsUsageLimit(body)) {
+        console.error(`${part[0]!.date} exceeds the 256 KiB limit. Keep the local logs and contact support.`);
+        continue;
+      }
+      try {
+        const result = await apiRequest<{ accepted_days: number; last_received_at: string }>(config, `/api/workspaces/${routing.workspace_id}/sync`, {
+          method: "POST", maxRetries: 2, body: JSON.stringify(body),
+        });
+        if (result.accepted_days !== part.length || !Number.isFinite(Date.parse(result.last_received_at))) {
+          throw new Error("Server receipt did not confirm every date. Retry `straude`; already accepted dates are counted once.");
+        }
+        received += result.accepted_days;
+        lastReceipt = result.last_received_at;
+      } catch (error) {
+        if (!(error instanceof ApiHttpError && error.status === 400
+          && error.message.startsWith("Previously received usage decreased"))) throw error;
+        if (part.length === 1) {
+          console.error(`${part[0]!.date}: previously received usage was preserved. Restore this source's logs and retry.`);
+        } else {
+          const middle = Math.floor(part.length / 2);
+          pending.unshift(part.slice(0, middle), part.slice(middle));
+        }
+      }
     }
-    console.log(`Workspace received ${result.accepted_days} daily snapshots at ${result.last_received_at}. Empty dates confirm zero recorded priced usage; receipt does not prove complete activity. Today's snapshot is partial.`);
+    if (received !== entries.length) {
+      console.error(`Incomplete coverage. Workspace received ${received} of ${entries.length} daily snapshots.`);
+      return 1;
+    }
+    recordSyncHealth(config, "success");
+    console.log(`Workspace received ${received} daily snapshots at ${lastReceipt}. Empty dates confirm zero recorded priced usage; receipt does not prove complete activity. Today's snapshot is partial.`);
     console.log(`${config.api_url}/workspaces/${routing.workspace_id}`);
     return 0;
   } catch (error) {
+    if (error instanceof ApiHttpError && error.status === 401) recordSyncHealth(config, "auth_required");
     console.error(`Private sync failed: ${(error as Error).message}`);
     console.error(error instanceof ApiHttpError && error.status === 401
       ? "Run `straude login` with the same account, then `straude`. Private routing remains enabled."
       : "Retry `straude`. If workspace access was removed, ask its owner. Private routing remains enabled; nothing falls back to public sharing.");
-    return error instanceof ApiHttpError && error.status === 401 ? 2 : 1;
+    return classifyError(error);
   } finally {
     lease.release();
   }

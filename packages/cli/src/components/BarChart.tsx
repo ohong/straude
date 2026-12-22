@@ -16,14 +16,6 @@ function getDayLabel(dateStr: string): string {
   return DAY_LABELS[d.getDay()]!;
 }
 
-function getTodayStr(): string {
-  const d = new Date();
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${y}-${m}-${day}`;
-}
-
 const LABEL_W = 4;
 const VALUE_W = 9;
 const GAP = 1;
@@ -33,7 +25,7 @@ export function BarChart({ data, weekTotal, prevWeekTotal, percentile }: BarChar
   const parentPadding = 2; // paddingX={1} on PushSummary parent
   const barArea = Math.max(10, termWidth - parentPadding - LABEL_W - VALUE_W - GAP);
   const maxValue = Math.max(...data.map((d) => d.cost_usd), 0.01);
-  const todayStr = getTodayStr();
+  const todayStr = data.at(-1)?.date;
 
   // Context line: percentile + week-over-week change
   const contextParts: React.ReactNode[] = [];
