@@ -1,7 +1,119 @@
--- Scope the automatic-merge marker to the two proof callers. Direct user
--- decisions use the same resolver without this setting.
-ALTER FUNCTION public.apply_usage_device_overlap_evidence(UUID, UUID, UUID[], DATE, JSONB)
-  SET straude.automatic_device_merge = 'on';
+-- Existing batches have no trustworthy count. Only new batches start at zero.
+ALTER TABLE public.usage_repair_batches ADD COLUMN expected_ledger_count BIGINT;
+ALTER TABLE public.usage_repair_batches ALTER COLUMN expected_ledger_count SET DEFAULT 0;
+
+CREATE OR REPLACE FUNCTION public.apply_usage_device_overlap_evidence(
+  p_user_id UUID,
+  p_candidate_id UUID,
+  p_device_ids UUID[],
+  p_date DATE,
+  p_entry JSONB
+)
+RETURNS TEXT
+LANGUAGE plpgsql
+SECURITY INVOKER
+SET search_path = ''
+AS $function$
+DECLARE
+  v_candidate public.usage_device_reconciliation_candidates%ROWTYPE;
+  v_incoming UUID;
+  v_other UUID;
+  v_other_fingerprint JSONB;
+  v_identical BOOLEAN;
+  v_overlap DATE[];
+  v_divergent DATE[];
+  v_status TEXT;
+BEGIN
+  SELECT *
+  INTO v_candidate
+  FROM public.usage_device_reconciliation_candidates
+  WHERE id = p_candidate_id AND user_id = p_user_id
+  FOR UPDATE;
+  IF NOT FOUND THEN
+    RETURN 'merged';
+  END IF;
+  IF v_candidate.status = 'merged' THEN
+    RETURN 'merged';
+  END IF;
+
+  SELECT candidate_device
+  INTO v_incoming
+  FROM unnest(ARRAY[v_candidate.device_id_a, v_candidate.device_id_b]) AS candidate_device
+  WHERE candidate_device = ANY(p_device_ids)
+    OR candidate_device IN (
+      SELECT alias.canonical_device_id
+      FROM public.usage_installation_aliases AS alias
+      WHERE alias.user_id = p_user_id
+        AND alias.device_id = ANY(p_device_ids)
+    )
+  LIMIT 1;
+  IF v_incoming IS NULL THEN
+    RETURN v_candidate.status;
+  END IF;
+  v_other := CASE
+    WHEN v_incoming = v_candidate.device_id_a THEN v_candidate.device_id_b
+    ELSE v_candidate.device_id_a
+  END;
+
+  v_other_fingerprint := public.usage_device_day_token_fingerprint(
+    p_user_id, p_date, v_other
+  );
+  IF v_other_fingerprint IS NULL THEN
+    RETURN v_candidate.status;
+  END IF;
+  v_identical := v_other_fingerprint
+    IS NOT DISTINCT FROM public.usage_entry_token_fingerprint(p_entry);
+
+  v_overlap := array_remove(v_candidate.overlap_dates, p_date);
+  v_divergent := array_remove(v_candidate.divergent_dates, p_date);
+  IF v_identical THEN
+    v_overlap := array_append(v_overlap, p_date);
+  ELSE
+    v_divergent := array_append(v_divergent, p_date);
+  END IF;
+  SELECT COALESCE(array_agg(day ORDER BY day), '{}') INTO v_overlap
+  FROM unnest(v_overlap) AS day;
+  SELECT COALESCE(array_agg(day ORDER BY day), '{}') INTO v_divergent
+  FROM unnest(v_divergent) AS day;
+
+  v_status := CASE
+    WHEN v_candidate.status = 'kept_separate' THEN 'kept_separate'
+    WHEN cardinality(v_overlap) >= 2 AND cardinality(v_divergent) = 0
+      THEN 'proof_merge'
+    ELSE 'ambiguous'
+  END;
+  UPDATE public.usage_device_reconciliation_candidates
+  SET status = v_status,
+      overlap_dates = v_overlap,
+      divergent_dates = v_divergent,
+      proof = jsonb_build_object(
+        'algorithm', 'token-overlap-at-submit-v1',
+        'identical_overlap_count', cardinality(v_overlap),
+        'divergent_overlap_count', cardinality(v_divergent)
+      )
+  WHERE id = p_candidate_id;
+
+  IF v_status = 'proof_merge' THEN
+    BEGIN
+      PERFORM pg_catalog.set_config('straude.automatic_device_merge', 'on', true);
+      PERFORM public.resolve_usage_device_candidate(
+        p_user_id, p_candidate_id, 'merge'
+      );
+      PERFORM pg_catalog.set_config('straude.automatic_device_merge', '', true);
+      RETURN 'merged';
+    EXCEPTION
+      -- Stored rows on a date this candidate has not seen can still diverge.
+      -- Leave the pair for review instead of failing the submit.
+      WHEN SQLSTATE '23000' OR SQLSTATE 'P0002' THEN
+        UPDATE public.usage_device_reconciliation_candidates
+        SET status = 'ambiguous'
+        WHERE id = p_candidate_id;
+        RETURN 'ambiguous';
+    END;
+  END IF;
+  RETURN v_status;
+END;
+$function$;
 
 CREATE OR REPLACE FUNCTION public.resolve_usage_device_candidate(
   p_user_id UUID,
@@ -451,6 +563,7 @@ BEGIN
   IF v_owned_batch THEN
     UPDATE public.usage_repair_batches
     SET status = 'completed', processed_count = 1,
+        expected_ledger_count = (SELECT count(*) FROM public.usage_corrections_ledger WHERE batch_id = v_batch),
         updated_at = now(), completed_at = now()
     WHERE id = v_batch;
   END IF;
@@ -476,12 +589,12 @@ LANGUAGE plpgsql
 SECURITY INVOKER
 SET search_path = ''
 SET timezone = 'UTC'
-SET straude.automatic_device_merge = 'on'
 AS $function$
 DECLARE
   v_batch public.usage_repair_batches%ROWTYPE;
   v_candidate RECORD;
   v_processed INTEGER := 0;
+  v_previous_entry BIGINT;
   v_scanned INTEGER := 0;
   v_users UUID[] := '{}';
   v_merged BOOLEAN;
@@ -501,6 +614,10 @@ BEGIN
   IF NOT FOUND OR v_batch.status IN ('completed', 'rolled_back') THEN
     RAISE EXCEPTION 'repair batch is not runnable' USING ERRCODE = '55000';
   END IF;
+  -- Count only new entries so deletion between pages cannot reset the expectation.
+  SELECT COALESCE(max(id), 0) INTO v_previous_entry
+  FROM public.usage_corrections_ledger WHERE batch_id = p_batch_id;
+
   UPDATE public.usage_repair_batches
   SET status = 'running', updated_at = now()
   WHERE id = p_batch_id;
@@ -533,9 +650,11 @@ BEGIN
       FOR UPDATE OF c
     ) THEN
       BEGIN
+        PERFORM pg_catalog.set_config('straude.automatic_device_merge', 'on', true);
         PERFORM public.resolve_usage_device_candidate(
           v_candidate.user_id, v_candidate.id, 'merge'
         );
+        PERFORM pg_catalog.set_config('straude.automatic_device_merge', '', true);
         v_merged := true;
         v_processed := v_processed + 1;
       EXCEPTION WHEN SQLSTATE '23000' THEN
@@ -553,19 +672,34 @@ BEGIN
 
   -- A stale pair may have been scanned before the merge that resolved it,
   -- including on an earlier page. Record the transition without inventing a decision.
-  WITH consolidated AS (
-    SELECT c.id, to_jsonb(c) AS before_row
+  WITH separated AS (
+    SELECT k.user_id, a.canonical_device_id AS left_id, b.canonical_device_id AS right_id
+    FROM public.usage_device_reconciliation_candidates AS k
+    JOIN public.usage_installation_aliases AS a
+      ON a.user_id = k.user_id AND a.device_id = k.device_id_a
+    JOIN public.usage_installation_aliases AS b
+      ON b.user_id = k.user_id AND b.device_id = k.device_id_b
+    WHERE k.user_id = ANY(v_users) AND k.status = 'kept_separate'
+  ), consolidated AS (
+    SELECT c.id, to_jsonb(c) AS before_row,
+      CASE WHEN a.canonical_device_id = b.canonical_device_id
+        THEN 'merged' ELSE 'kept_separate' END AS new_status
     FROM public.usage_device_reconciliation_candidates AS c
     JOIN public.usage_installation_aliases AS a
       ON a.user_id = c.user_id AND a.device_id = c.device_id_a
     JOIN public.usage_installation_aliases AS b
       ON b.user_id = c.user_id AND b.device_id = c.device_id_b
-    WHERE c.user_id = ANY(v_users) AND c.status = 'proof_merge'
-      AND a.canonical_device_id = b.canonical_device_id
+    WHERE c.user_id = ANY(v_users) AND c.status IN ('proof_merge', 'ambiguous')
+      AND (a.canonical_device_id = b.canonical_device_id OR EXISTS (
+        SELECT 1 FROM separated s WHERE s.user_id = c.user_id
+          AND (a.canonical_device_id, b.canonical_device_id) IN (
+            (s.left_id, s.right_id), (s.right_id, s.left_id)
+          )
+      ))
     FOR UPDATE OF c
   ), retired AS (
     UPDATE public.usage_device_reconciliation_candidates AS c
-    SET status = 'merged', resolved_at = now()
+    SET status = consolidated.new_status, resolved_at = now()
     FROM consolidated WHERE c.id = consolidated.id
     RETURNING c.id, c.user_id, consolidated.before_row, to_jsonb(c) AS after_row
   )
@@ -793,6 +927,10 @@ BEGIN
         WHEN v_scanned < p_limit THEN 'completed'
         ELSE 'running'
       END,
+      expected_ledger_count = expected_ledger_count + (
+        SELECT count(*) FROM public.usage_corrections_ledger
+        WHERE batch_id = p_batch_id AND id > v_previous_entry
+      ),
       completed_at = CASE WHEN v_scanned < p_limit THEN now() ELSE NULL END,
       updated_at = now()
   WHERE id = p_batch_id;

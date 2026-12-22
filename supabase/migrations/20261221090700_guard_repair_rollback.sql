@@ -1,6 +1,6 @@
 -- Apply after 090300 (sync locks) and 090600 (per-merge evidence), before running repairs or rollbacks.
--- Older batches serialized these top-level timestamptz fields in the caller's
--- zone. Preserve every other value and distinguish missing keys from nulls.
+-- Normalize timestamp offsets. Update triggers refresh updated_at on restore,
+-- so a timestamp-only change must not block the preceding batch.
 CREATE OR REPLACE FUNCTION public.usage_repair_evidence_utc(p_row JSONB)
 RETURNS JSONB
 LANGUAGE sql STABLE STRICT SECURITY INVOKER
@@ -8,10 +8,10 @@ SET search_path = ''
 SET timezone = 'UTC'
 AS $function$
   SELECT COALESCE(jsonb_object_agg(key, CASE
-    WHEN key IN ('created_at', 'updated_at', 'resolved_at') AND jsonb_typeof(value) = 'string'
+    WHEN key IN ('created_at', 'resolved_at') AND jsonb_typeof(value) = 'string'
       THEN to_jsonb((value #>> '{}')::timestamptz)
     ELSE value END), '{}'::jsonb)
-  FROM jsonb_each(p_row)
+  FROM jsonb_each(p_row) WHERE key <> 'updated_at'
 $function$;
 REVOKE ALL ON FUNCTION public.usage_repair_evidence_utc(JSONB) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.usage_repair_evidence_utc(JSONB) TO service_role;
@@ -27,6 +27,7 @@ DECLARE
   v_entry RECORD;
   v_current JSONB;
   v_expected JSONB;
+  v_expected_count BIGINT;
   v_restored INTEGER := 0;
 BEGIN
   -- Reconciliation can nest discovery and resolution. Take one maintenance
@@ -34,11 +35,17 @@ BEGIN
   PERFORM pg_catalog.pg_advisory_xact_lock(
     pg_catalog.hashtextextended('usage-reconciliation', 0)
   );
-  IF NOT EXISTS (
-    SELECT 1 FROM public.usage_repair_batches
-    WHERE id = p_batch_id AND status = 'completed'
-  ) THEN
+  SELECT expected_ledger_count INTO v_expected_count
+  FROM public.usage_repair_batches
+  WHERE id = p_batch_id AND status = 'completed'
+  FOR UPDATE;
+  IF NOT FOUND THEN
     RAISE EXCEPTION 'repair batch is not rollbackable' USING ERRCODE = '55000';
+  END IF;
+
+  IF v_expected_count IS NULL THEN
+    RAISE EXCEPTION 'Cannot verify repair evidence for a batch without a recorded count'
+      USING ERRCODE = '55000';
   END IF;
 
   -- Exclude new syncs (including inserts at vacated keys) and deletion.
@@ -46,6 +53,12 @@ BEGIN
   PERFORM FROM public.users
   WHERE id IN (SELECT user_id FROM public.usage_corrections_ledger WHERE batch_id = p_batch_id)
   ORDER BY id FOR UPDATE NOWAIT;
+
+  IF v_expected_count <> (
+    SELECT count(*) FROM public.usage_corrections_ledger WHERE batch_id = p_batch_id
+  ) THEN
+    RAISE EXCEPTION 'Incomplete repair evidence for batch %', p_batch_id USING ERRCODE = '55000';
+  END IF;
 
   -- A day or post can be touched by several merges. Each intermediate
   -- after-image must match the next before-image, and the last must be live.

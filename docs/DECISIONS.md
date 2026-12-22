@@ -2,7 +2,7 @@
 
 ## Keep prompt reads on the server and guard repair rollbacks (2026-12-21)
 
-**Decision:** Only the server's service client reads prompt submissions. The server checks the session, filters visible prompts and omits anonymous authors from community responses. A repair rollback requires the recorded results to match the current rows. Missing or conflicting evidence stops the whole rollback.
+**Decision:** Only the server's service client reads prompt submissions. The server checks the session, filters visible prompts and omits anonymous authors from community responses. A repair rollback requires the recorded ledger count to match and the recorded results to match the current rows except for `updated_at`, which triggers refresh during restoration. Batches without a recorded count cannot be rolled back.
 
 **Why:** A row policy cannot hide an author's identity on a visible prompt. A masking view would need extra write handling to preserve moderation and author joins. Restoring a repair snapshot unconditionally could erase a later sync or post edit.
 
