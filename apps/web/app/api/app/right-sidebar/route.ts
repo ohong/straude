@@ -27,7 +27,16 @@ export async function GET() {
 
   const service = getServiceClient();
 
-  const [{ data: topUsers }, { data: following }, usageTotals] = await Promise.all([
+  // Fetch all independent sidebar inputs in a single parallel batch instead of
+  // waiting on follows before querying candidates; filter out followed IDs in memory.
+  const [
+    { data: topUsers },
+    { data: following },
+    usageTotals,
+    { data: pinnedUsers },
+    { data: recentlyActive },
+    { data: newSignups },
+  ] = await Promise.all([
     supabase
       .from("leaderboard_weekly")
       .select("user_id, username, avatar_url, total_cost")
@@ -38,44 +47,46 @@ export async function GET() {
       .select("following_id")
       .eq("follower_id", user.id),
     loadUsageTotals(supabase, user.id),
+    service
+      .from("users")
+      .select("id, username, avatar_url, bio")
+      .eq("is_pinned_suggestion", true)
+      .eq("is_public", true),
+    service
+      .from("daily_usage")
+      .select("user_id, users!inner(id, username, avatar_url, bio, is_public)")
+      .not("users.username", "is", null)
+      .order("date", { ascending: false })
+      .limit(40),
+    service
+      .from("users")
+      .select("id, username, avatar_url, bio")
+      .eq("is_public", true)
+      .not("username", "is", null)
+      .order("created_at", { ascending: false })
+      .limit(25),
   ]);
 
-  const followingIds = following?.map((f) => f.following_id) ?? [];
-  const excludeIds = [user.id, ...followingIds];
-  const excludeFilter = `(${excludeIds.join(",")})`;
+  const excludedSet = new Set([
+    user.id,
+    ...(following?.map((f) => f.following_id) ?? []),
+  ]);
 
-  const [{ data: pinnedUsers }, { data: recentlyActive }, { data: newSignups }] =
-    await Promise.all([
-      service
-        .from("users")
-        .select("id, username, avatar_url, bio")
-        .eq("is_pinned_suggestion", true)
-        .eq("is_public", true)
-        .not("id", "in", excludeFilter),
-      service
-        .from("daily_usage")
-        .select("user_id, users!inner(id, username, avatar_url, bio, is_public)")
-        .not("users.username", "is", null)
-        .not("user_id", "in", excludeFilter)
-        .order("date", { ascending: false })
-        .limit(20),
-      service
-        .from("users")
-        .select("id, username, avatar_url, bio")
-        .eq("is_public", true)
-        .not("username", "is", null)
-        .not("id", "in", excludeFilter)
-        .order("created_at", { ascending: false })
-        .limit(10),
-    ]);
-
-  const pinnedIds = new Set((pinnedUsers ?? []).map((u) => u.id));
+  const eligiblePinned = (pinnedUsers ?? []).filter(
+    (candidate) => candidate.username && !excludedSet.has(candidate.id),
+  );
+  const pinnedIds = new Set(eligiblePinned.map((u) => u.id));
   const seenIds = new Set<string>();
   const activeUsers: RightSidebarSuggestedUser[] = [];
 
   for (const row of recentlyActive ?? []) {
     const candidate = row.users as unknown as ActiveUserRelation;
-    if (!seenIds.has(candidate.id) && !pinnedIds.has(candidate.id) && candidate.is_public) {
+    if (
+      !excludedSet.has(candidate.id) &&
+      !seenIds.has(candidate.id) &&
+      !pinnedIds.has(candidate.id) &&
+      candidate.is_public
+    ) {
       seenIds.add(candidate.id);
       activeUsers.push({
         id: candidate.id,
@@ -89,7 +100,7 @@ export async function GET() {
   const merged: RightSidebarSuggestedUser[] = [...activeUsers];
 
   for (const candidate of newSignups ?? []) {
-    if (!candidate.username) continue;
+    if (!candidate.username || excludedSet.has(candidate.id)) continue;
     if (pinnedIds.has(candidate.id) || merged.some((item) => item.id === candidate.id)) continue;
     merged.push({
       id: candidate.id,
@@ -99,14 +110,12 @@ export async function GET() {
     });
   }
 
-  const pinnedList: RightSidebarSuggestedUser[] = (pinnedUsers ?? [])
-    .filter((candidate) => candidate.username)
-    .map((candidate) => ({
-      id: candidate.id,
-      username: candidate.username as string,
-      avatar_url: candidate.avatar_url,
-      bio: candidate.bio,
-    }));
+  const pinnedList: RightSidebarSuggestedUser[] = eligiblePinned.map((candidate) => ({
+    id: candidate.id,
+    username: candidate.username as string,
+    avatar_url: candidate.avatar_url,
+    bio: candidate.bio,
+  }));
   const organicLimit = Math.max(0, 5 - pinnedList.length);
   const suggested = [...merged.slice(0, organicLimit), ...pinnedList].slice(0, 5);
 

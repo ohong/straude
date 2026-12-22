@@ -121,7 +121,6 @@ async function DeferredSidebar({
     latestPosts,
     usageTotals,
     streakRes,
-    visibility,
   ] = await Promise.all([
     supabase
       .from("follows")
@@ -141,12 +140,11 @@ async function DeferredSidebar({
       p_user_id: userId,
       p_freeze_days: profile?.streak_freezes ?? 0,
     }),
-    supabase.from("users").select("is_public").eq("id", userId).single(),
   ]);
 
   return (
     <Sidebar
-      isPublic={visibility.data?.is_public === true}
+      isPublic={profile?.is_public === true}
       username={profile?.username ?? null}
       avatarUrl={profile?.avatar_url ?? null}
       displayName={profile?.display_name ?? null}

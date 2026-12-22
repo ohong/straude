@@ -3,21 +3,15 @@
 import { useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { ProfileLink } from "@/components/app/shared/ProfileLink";
-import dynamic from "next/dynamic";
 import { AlertDialog } from "@base-ui-components/react/alert-dialog";
 import { ChevronDown, ChevronRight, Heart, Reply } from "lucide-react";
-import remarkBreaks from "remark-breaks";
 import { Avatar } from "@/components/ui/Avatar";
 import { MentionInput } from "@/components/app/shared/MentionInput";
+import { MarkdownText } from "@/components/app/shared/MarkdownText";
 import { usePostHog } from "posthog-js/react";
 import { buildCommentTree } from "@/lib/comments";
 import { cn } from "@/lib/utils/cn";
-import { mentionsToMarkdownLinks } from "@/lib/utils/mentions";
 import type { Comment } from "@/types";
-
-const ReactMarkdown = dynamic(() => import("react-markdown"), {
-  loading: () => null,
-});
 
 function timeAgo(dateStr: string) {
   const diff = Date.now() - new Date(dateStr).getTime();
@@ -47,26 +41,7 @@ function getThreadParentId(comment: Comment) {
 function CommentBody({ text }: { text: string }) {
   return (
     <div className="mt-0.5 text-pretty text-sm [&_p+p]:mt-2 [&_a]:text-accent [&_a]:underline [&_code]:bg-subtle [&_code]:px-1 [&_code]:py-0.5 [&_code]:font-[family-name:var(--font-mono)] [&_code]:text-xs [&_pre]:mt-2 [&_pre]:overflow-x-auto [&_pre]:border-l-2 [&_pre]:border-l-accent [&_pre]:bg-subtle [&_pre]:p-3 [&_pre]:font-[family-name:var(--font-mono)] [&_pre]:text-xs [&_ul]:mt-1.5 [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:mt-1.5 [&_ol]:list-decimal [&_ol]:pl-5 [&_li]:mt-0.5 [&_blockquote]:mt-2 [&_blockquote]:border-l-2 [&_blockquote]:border-l-muted [&_blockquote]:pl-3 [&_blockquote]:text-muted [&_strong]:font-semibold [&_em]:italic [&_del]:text-muted [&_del]:line-through">
-      <ReactMarkdown
-        remarkPlugins={[remarkBreaks]}
-        allowedElements={[
-          "p",
-          "strong",
-          "em",
-          "del",
-          "code",
-          "pre",
-          "a",
-          "br",
-          "ul",
-          "ol",
-          "li",
-          "blockquote",
-        ]}
-        unwrapDisallowed
-      >
-        {mentionsToMarkdownLinks(text)}
-      </ReactMarkdown>
+      <MarkdownText text={text} variant="comment" />
     </div>
   );
 }
@@ -302,8 +277,19 @@ export function CommentThread({
     const trimmed = editContent.trim();
     if (!trimmed) return;
 
+    const previousComment = comments.find((comment) => comment.id === commentId);
     setSavingEdit(true);
     setEditError(null);
+    // Optimistically apply the edit and exit edit mode immediately
+    setComments((prev) =>
+      prev.map((comment) =>
+        comment.id === commentId
+          ? { ...comment, content: trimmed, updated_at: new Date().toISOString() }
+          : comment,
+      ),
+    );
+    setEditingId(null);
+    setEditContent("");
 
     try {
       const res = await fetch(`/api/comments/${commentId}`, {
@@ -317,12 +303,24 @@ export function CommentThread({
         setComments((prev) =>
           prev.map((comment) => (comment.id === commentId ? { ...comment, ...updated } : comment))
         );
-        setEditingId(null);
-        setEditContent("");
       } else {
+        if (previousComment) {
+          setComments((prev) =>
+            prev.map((comment) => (comment.id === commentId ? previousComment : comment)),
+          );
+        }
+        setEditingId(commentId);
+        setEditContent(trimmed);
         setEditError(await readErrorMessage(res, "Couldn't save comment."));
       }
     } catch {
+      if (previousComment) {
+        setComments((prev) =>
+          prev.map((comment) => (comment.id === commentId ? previousComment : comment)),
+        );
+      }
+      setEditingId(commentId);
+      setEditContent(trimmed);
       setEditError("Couldn’t save comment. Try again.");
     } finally {
       setSavingEdit(false);
@@ -330,36 +328,46 @@ export function CommentThread({
   }
 
   async function handleDelete(comment: Comment) {
+    const previousComments = comments;
     setDeletingId(comment.id);
     setDeleteError(null);
+    // Optimistically close the dialog and remove the comment + replies immediately
+    setDeleteTargetId(null);
+    setComments((prev) =>
+      prev.filter(
+        (current) =>
+          current.id !== comment.id && current.parent_comment_id !== comment.id,
+      ),
+    );
+    if (replyingTo && (replyingTo.commentId === comment.id || replyingTo.parentId === comment.id)) {
+      setReplyingTo(null);
+      setReplyContent("");
+      setReplyError(null);
+    }
+    if (editingId === comment.id) {
+      setEditingId(null);
+      setEditContent("");
+      setEditError(null);
+    }
 
     try {
       const res = await fetch(`/api/comments/${comment.id}`, { method: "DELETE" });
 
       if (res.ok) {
-        setComments((prev) =>
-          prev.filter(
-            (current) =>
-              current.id !== comment.id && current.parent_comment_id !== comment.id,
-          )
-        );
-        if (replyingTo && (replyingTo.commentId === comment.id || replyingTo.parentId === comment.id)) {
-          setReplyingTo(null);
-          setReplyContent("");
-          setReplyError(null);
-        }
-        if (editingId === comment.id) {
-          setEditingId(null);
-          setEditContent("");
-          setEditError(null);
-        }
-        setDeleteTargetId(null);
         router.refresh();
       } else {
-        setDeleteError(await readErrorMessage(res, "Couldn't delete comment."));
+        setComments(previousComments);
+        setActionErrors((prev) => ({
+          ...prev,
+          [comment.id]: "Couldn't delete comment. Try again.",
+        }));
       }
     } catch {
-      setDeleteError("Couldn’t delete comment. Try again.");
+      setComments(previousComments);
+      setActionErrors((prev) => ({
+        ...prev,
+        [comment.id]: "Couldn’t delete comment. Try again.",
+      }));
     } finally {
       setDeletingId(null);
     }

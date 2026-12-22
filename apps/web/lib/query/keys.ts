@@ -1,6 +1,8 @@
 export const queryKeys = {
   appCounts: () => ["app", "counts"] as const,
   rightSidebar: () => ["app", "right-sidebar"] as const,
+  leaderboard: (params: { period: string; region: string }) =>
+    ["leaderboard", params.period, params.region] as const,
   notifications: (params?: {
     limit?: number;
     offset?: number;

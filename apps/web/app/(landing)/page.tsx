@@ -112,12 +112,24 @@ export default function LandingPage() {
             <Suspense fallback={<Ticker items={TICKER_FALLBACK} />}>
               <TickerWithData />
             </Suspense>
-            <FeaturesGrid />
-            <ProductExplanation />
-            <PrometheusPreview />
-            <WallOfLove posts={wallOfLovePosts} />
-            <PrivacyPledge />
-            <CTASection />
+            <div className="[content-visibility:auto] [contain-intrinsic-size:auto_600px]">
+              <FeaturesGrid />
+            </div>
+            <div className="[content-visibility:auto] [contain-intrinsic-size:auto_600px]">
+              <ProductExplanation />
+            </div>
+            <div className="[content-visibility:auto] [contain-intrinsic-size:auto_500px]">
+              <PrometheusPreview />
+            </div>
+            <div className="[content-visibility:auto] [contain-intrinsic-size:auto_900px]">
+              <WallOfLove posts={wallOfLovePosts} />
+            </div>
+            <div className="[content-visibility:auto] [contain-intrinsic-size:auto_400px]">
+              <PrivacyPledge />
+            </div>
+            <div className="[content-visibility:auto] [contain-intrinsic-size:auto_400px]">
+              <CTASection />
+            </div>
           </main>
           <Footer />
         </div>

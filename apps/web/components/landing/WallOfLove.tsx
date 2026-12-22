@@ -39,6 +39,9 @@ function WallOfLoveCard({
             alt={post.author_name}
             width={44}
             height={44}
+            sizes="44px"
+            loading="lazy"
+            decoding="async"
             className="h-11 w-11 shrink-0 rounded-full object-cover"
           />
         ) : (

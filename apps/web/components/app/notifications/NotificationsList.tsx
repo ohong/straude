@@ -22,7 +22,11 @@ const NOTIFICATION_TYPES = [
 
 const PAGE_SIZE = 20;
 
-export function NotificationsList() {
+export function NotificationsList({
+  initialData,
+}: {
+  initialData?: NotificationsResponse;
+} = {}) {
   const [typeFilter, setTypeFilter] = useState<string | null>(null);
   const sentinelRef = useRef<HTMLDivElement>(null);
   const markRead = useMarkNotificationsRead();
@@ -38,10 +42,14 @@ export function NotificationsList() {
       if (!response.ok) throw new Error("Failed to load notifications.");
       return response.json();
     },
+    initialData:
+      typeFilter === null && initialData
+        ? { pages: [initialData], pageParams: [0] }
+        : undefined,
     getNextPageParam: (page, _, offset) =>
       page.notifications.length === PAGE_SIZE ? offset + PAGE_SIZE : undefined,
     retry: false,
-    staleTime: 0,
+    staleTime: 10_000,
   });
   const notifications = data?.pages.flatMap((page) => page.notifications) ?? [];
   const unreadCount = data?.pages[0]?.unread_count ?? 0;

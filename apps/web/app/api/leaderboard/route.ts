@@ -8,6 +8,7 @@ import {
 import { getAuthIdentity } from "@/lib/supabase/auth";
 import { createClient } from "@/lib/supabase/server";
 import { getServiceClient } from "@/lib/supabase/service";
+import { firstRelation } from "@/lib/utils/first-relation";
 
 export async function GET(request: NextRequest) {
   const [supabase, identity] = await Promise.all([
@@ -42,35 +43,46 @@ export async function GET(request: NextRequest) {
     );
   }
 
-  // Fetch streaks for all returned users in a single RPC call
+  // Fetch streaks + levels + team badges in parallel in a single roundtrip
   const userIds = entries.map((entry) => entry.user_id);
-  const { data: streakRows } = userIds.length > 0
-    ? await supabase.rpc("calculate_streaks_batch", { p_user_ids: userIds })
-    : { data: [] };
+  const [{ data: streakRows }, { data: userRows }] = userIds.length > 0
+    ? await Promise.all([
+        supabase.rpc("calculate_streaks_batch", { p_user_ids: userIds }),
+        db
+          .from("users")
+          .select("id, team_url, team_favicon_url, user_levels(level)")
+          .in("id", userIds),
+      ])
+    : [{ data: [] }, { data: [] }];
 
   const streakMap = new Map<string, number>();
   for (const row of streakRows ?? []) {
     streakMap.set(row.user_id, row.streak);
   }
 
-  const { data: levelRows } = userIds.length > 0
-    ? await db
-        .from("user_levels")
-        .select("user_id, level")
-        .in("user_id", userIds)
-    : { data: [] };
-
   const levelMap = new Map<string, number>();
-  for (const row of levelRows ?? []) {
-    levelMap.set(row.user_id, Number(row.level));
+  const teamMap = new Map<string, { team_url: string | null; team_favicon_url: string | null }>();
+  for (const row of userRows ?? []) {
+    const level = firstRelation(row.user_levels)?.level;
+    if (level !== undefined && level !== null) {
+      levelMap.set(row.id, Number(level));
+    }
+    teamMap.set(row.id, {
+      team_url: row.team_url ?? null,
+      team_favicon_url: row.team_favicon_url ?? null,
+    });
   }
 
-  // Assign ranks and streaks
+  // Assign ranks, streaks, levels, and team affiliation
   const ranked = entries.map((entry, i) => ({
     ...entry,
     rank: offset + i + 1,
+    total_cost: Number(entry.total_cost),
+    total_output_tokens: Number(entry.total_output_tokens),
     streak: streakMap.get(entry.user_id) ?? 0,
     level: levelMap.get(entry.user_id),
+    team_url: teamMap.get(entry.user_id)?.team_url ?? null,
+    team_favicon_url: teamMap.get(entry.user_id)?.team_favicon_url ?? null,
   }));
 
   // Find current user's rank
