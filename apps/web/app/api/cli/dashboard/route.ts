@@ -1,3 +1,5 @@
+import { todayInTimezone, windowStart } from "@/lib/usage-view";
+import { aheadOf } from "@/lib/data/leaderboard";
 import { NextResponse } from "next/server";
 import { verifyCliTokenWithRefresh } from "@/lib/api/cli-auth";
 import {
@@ -35,7 +37,7 @@ export async function GET(request: Request) {
   // 1. User profile: username + level
   const { data: profile, error: profileError } = await db
     .from("users")
-    .select("username, streak_freezes")
+    .select("username, streak_freezes, timezone")
     .eq("id", userId)
     .single();
 
@@ -44,17 +46,10 @@ export async function GET(request: Request) {
   }
 
   // 2. Daily usage (last 28 days)
-  const today = new Date();
-  const startDate = new Date(today);
-  startDate.setDate(startDate.getDate() - 27); // 28 days including today
-  const startStr = startDate.toISOString().split("T")[0];
-  const todayStr = today.toISOString().split("T")[0];
-  const d7 = new Date(today);
-  d7.setDate(d7.getDate() - 6);
-  const d7Str = d7.toISOString().split("T")[0];
-  const d14 = new Date(today);
-  d14.setDate(d14.getDate() - 13);
-  const d14Str = d14.toISOString().split("T")[0];
+  const todayStr = todayInTimezone(profile.timezone, new Date());
+  const startStr = windowStart(todayStr, 28);
+  const d7Str = windowStart(todayStr, 7);
+  const d14Str = windowStart(todayStr, 14);
 
   // These reads are independent; serial round trips can exhaust the CLI's request budget.
   const [
@@ -75,6 +70,7 @@ export async function GET(request: Request) {
       .select("date, cost_usd")
       .eq("user_id", userId)
       .gte("date", startStr)
+      .lte("date", todayStr)
       .order("date", { ascending: true }),
     db.rpc("get_user_usage_totals", { p_user_id: userId }).single<{ total_output_tokens: number | string }>(),
     db
@@ -82,6 +78,7 @@ export async function GET(request: Request) {
       .select("model_breakdown")
       .eq("user_id", userId)
       .gte("date", d7Str)
+      .lte("date", todayStr)
       .not("model_breakdown", "is", null),
     db.rpc("calculate_user_streak", {
       p_user_id: userId,
@@ -133,6 +130,7 @@ export async function GET(request: Request) {
   // 5. Leaderboard neighbors
   let leaderboard: {
     rank: number;
+    cost: number;
     total_users: number;
     above: Array<{ username: string; cost: number; rank: number }>;
     below: Array<{ username: string; cost: number; rank: number }>;
@@ -141,7 +139,6 @@ export async function GET(request: Request) {
   if (userEntry) {
     const userCost = Number(userEntry.total_cost);
 
-    // Count users with higher cost to determine rank + total users for percentile
     const [
       { count },
       { count: totalCount },
@@ -151,42 +148,34 @@ export async function GET(request: Request) {
       db
         .from("leaderboard_weekly")
         .select("*", { count: "exact", head: true })
-        .gt("total_cost", userCost),
+        .or(aheadOf(userId, userCost)),
       db
         .from("leaderboard_weekly")
         .select("*", { count: "exact", head: true }),
       db
         .from("leaderboard_weekly")
         .select("username, total_cost")
-        .gt("total_cost", userCost)
+        .or(aheadOf(userId, userCost))
         .order("total_cost", { ascending: true })
+        .order("user_id", { ascending: false })
         .limit(2),
       db
         .from("leaderboard_weekly")
         .select("username, total_cost")
-        .lt("total_cost", userCost)
+        .or(`total_cost.lt.${userCost},and(total_cost.eq.${userCost},user_id.gt.${userId})`)
         .order("total_cost", { ascending: false })
+        .order("user_id", { ascending: true })
         .limit(2),
     ]);
 
     const rank = (count ?? 0) + 1;
     const totalUsers = totalCount ?? 0;
 
-    const above = (aboveRows ?? []).map((r) => {
-      const cost = Number(r.total_cost);
-      // Count how many users have cost greater than this user's cost
-      // For users above, their rank = rank - index (since sorted ascending by cost)
-      return { username: r.username as string, cost, rank: 0 };
-    });
-
-    // Assign ranks to above: they have higher cost, so lower rank number
-    // aboveRows is sorted ascending by total_cost (closest first)
-    // The closest above user has rank = our rank - 1, next is rank - 2, etc.
-    for (let i = 0; i < above.length; i++) {
-      above[i]!.rank = rank - (i + 1);
-    }
-    // Reverse so highest rank (lowest number) is first
-    above.reverse();
+    const above = (aboveRows ?? []).map((r, i) => ({
+      username: r.username as string,
+      cost: Number(r.total_cost),
+      rank: rank - (i + 1),
+    })).reverse();
 
     const below = (belowRows ?? []).map((r, i) => ({
       username: r.username as string,
@@ -194,7 +183,7 @@ export async function GET(request: Request) {
       rank: rank + (i + 1),
     }));
 
-    leaderboard = { rank, total_users: totalUsers, above, below };
+    leaderboard = { rank, cost: userCost, total_users: totalUsers, above, below };
   }
 
   const headers: Record<string, string> = {};

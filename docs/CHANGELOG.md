@@ -16,6 +16,8 @@ Published CLI 0.3.0 includes private workspace sync and requires ccusage 20.0.26
 ### Changed
 
 - The CLI requires Node.js `^20.20.0 || >=22.22.0` and labels lifetime output tokens in summaries.
+- **Privacy disclosures.** Clarified what usage sync shares, how to opt out of analytics and which third parties process data.
+
 - **Device reconciliation compares tokens, not cost or collector.** `resolve_usage_device_candidate` now treats rows as duplicates when the per-agent token counts match, instead of requiring identical cost, models and collector, which blocked merges whenever two collector versions priced the same tokens differently. The surviving canonical row keeps its own cost and collector. `GET /api/usage/devices` returns `divergent_dates`, and `straude devices` prints `N matching days, M differing days` for each candidate.
 - **Usage from ccusage older than 20.0.26 is rejected.** The minimum lives in `@straude/shared` as `CCUSAGE_MIN_VERSION` and is enforced by both the CLI and `POST /api/usage/submit`. A `source: "cli"` request (protocol v1 or v2) whose collector version is missing, unparseable, a prerelease or below the floor gets HTTP 426 with `code: "collector_outdated"` and `update_command: "npx straude@latest"`. Older releases double-counted Codex fork/subagent history and Claude requests copied across sessions. The `ccusage` dependency is now `>=20.0.26` (lockfile updated). Web JSON imports are exempt because pasted ccusage output carries no version.
 - **Claude 5.x model labels.** `claude-sonnet-*` and `claude-haiku-*` ids now label as Claude Sonnet / Claude Haiku regardless of major version (shared models, recap and post card image).
@@ -42,6 +44,19 @@ Published CLI 0.3.0 includes private workspace sync and requires ccusage 20.0.26
 - **Background sync recovers after interruptions.** The CLI recovers abandoned queue and outbox locks even if another process reuses the same ID. Queued `--date` and `--days` retries still report rejected usage during automatic sync. Scheduled runs and hooks installed from a temporary package cache use a compatible CLI version.
 - **Private workspace sync reports incomplete coverage.** A rejected day no longer blocks other dates, and a partial receipt no longer counts as a successful sync.
 - **CLI totals retain priced usage** when another tool reports the same model without a price. Status and sync commands distinguish expired sessions from temporary failures.
+- **Privacy and mentions.** Anonymous community prompts hide the author. Private post mentions respect access, preserve username case and honor separate email preferences.
+- **Messages and notifications.** Conversations work without usernames. Email links and inbox rows open the same history and drafts. Read notifications stay read across loaded pages even when a refresh fails. Switching threads clears the previous history, failed reads can be retried and follow decisions refresh counts and suggestions.
+- **Posts and comments.** Approved followers can see private session statistics. Only the owner can share a private session, and link previews hide its details. Editing preserves newer text, waits for uploads and leaves generated titles in sync after unrelated changes. Loading more comments keeps replies and shows each new comment once.
+- **Profiles and feeds.** Settings fields lock during saves to prevent lost edits. Profile links update after settings changes, accounts without usernames have readable labels and feed tabs restore scroll positions beyond the first page. Backfilled sessions appear in activity-date order.
+- **Local dates.** The CLI dashboard, referral spending windows and month labels, profile contributions and Ship Week now use the profile timezone, including around midnight and New Year.
+- **Usage and sharing.** Corrected lifetime and referral totals, tied ranks, achievement awards, daylight-saving gaps in heatmaps, and monthly recap previews. Concurrent syncs no longer double-count crew spend toward Coach. Stats card previews and downloads refresh after sync.
+- **Recovery.** Partial imports show saved posts and identify failed dates. Workspace loading and creation errors appear separately. Failed social actions and clipboard operations give clearer feedback.
+- **Navigation and accessibility.** Fixed keyboard access to contribution details, country selection, dialogs and public page content. Restored missing avatars and sitemap entries beyond the first 1,000 profiles.
+- **Reporting.** Admin charts load the full history and flag incomplete reads. Lifetime spend includes sessions already logged for the next UTC date. Corrected admin activity counts, chart ranges, model labels and activation percentages. Incomplete usage results no longer trigger inactivity reminders.
+
+- **Pin web deployments to Node.js 24.** The Vercel web project no longer inherits the default Node.js major.
+
+- **Patched web dependencies.** Updated Sharp and DOMPurify, which process team favicons, and brought the PostCSS override up to the version requested by Next.js.
 
 - **Documented local-development commands run on the supported Bun toolchain.** The worktree Supabase stack and legacy status lookup reuse the running Bun executable. Under Node, the legacy lookup finds `bun` on `PATH`. `dev:local` writes the local Supabase environment before starting the web app.
 

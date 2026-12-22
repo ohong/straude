@@ -1,8 +1,7 @@
 "use client";
 
-import { Fragment, useEffect, useRef, useState, useCallback } from "react";
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, useCallback } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { ChevronDown, Copy, Check } from "lucide-react";
 import { ActivityCard } from "./ActivityCard";
 import { PendingPostsNudge } from "./PendingPostsNudge";
@@ -16,6 +15,7 @@ const FEED_LOAD_ERROR = "Couldn’t load feed. Please try again.";
 const SYNC_COMMAND = "npx straude@latest";
 
 function SyncCommandHint() {
+  const [copyFailed, setCopyFailed] = useState(false);
   const { copied, copyText } = useClipboardFeedback();
 
   return (
@@ -25,17 +25,18 @@ function SyncCommandHint() {
       </span>
       <button
         type="button"
-        onClick={() => void copyText(SYNC_COMMAND)}
+        onClick={() => void copyText(SYNC_COMMAND).then((ok) => setCopyFailed(!ok))}
         className="flex items-center gap-2 rounded border border-border bg-background px-3 py-1 font-mono text-xs text-foreground hover:border-accent hover:text-accent transition-colors"
         aria-label="Copy sync command"
       >
         <span>{SYNC_COMMAND}</span>
-        {copied ? (
+        {copied && !copyFailed ? (
           <Check size={12} className="text-accent" aria-hidden="true" />
         ) : (
           <Copy size={12} className="text-muted" aria-hidden="true" />
         )}
       </button>
+      {copyFailed && <span role="alert" className="text-xs text-error">Copy the command manually.</span>}
     </div>
   );
 }
@@ -66,7 +67,6 @@ export function FeedList({
   /** When viewing another user's profile, pass their ID so pagination fetches their posts. */
   profileUserId?: string;
 }) {
-  const router = useRouter();
   const [feedType, setFeedType] = useState<FeedType>(initialFeedType);
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
@@ -82,37 +82,10 @@ export function FeedList({
   const [sentinel, setSentinel] = useState<HTMLDivElement | null>(null);
   const activeRequestRef = useRef<AbortController | null>(null);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     cursorRef.current = cursor;
     feedTypeRef.current = feedType;
   }, [cursor, feedType]);
-
-  // Restore scroll position on mount
-  useEffect(() => {
-    const saved = sessionStorage.getItem("straude_feed_scroll");
-    if (saved) {
-      const main = document.querySelector("main");
-      if (main) main.scrollTop = Number(saved);
-    }
-  }, []);
-
-  // Save scroll position on scroll (debounced)
-  useEffect(() => {
-    const main = document.querySelector("main");
-    if (!main) return;
-    let timer: ReturnType<typeof setTimeout>;
-    function handleScroll() {
-      clearTimeout(timer);
-      timer = setTimeout(() => {
-        sessionStorage.setItem("straude_feed_scroll", String(main!.scrollTop));
-      }, 200);
-    }
-    main.addEventListener("scroll", handleScroll);
-    return () => {
-      clearTimeout(timer);
-      main.removeEventListener("scroll", handleScroll);
-    };
-  }, []);
 
   // Close dropdown on outside click or Escape
   useEffect(() => {
@@ -170,6 +143,31 @@ export function FeedList({
     }
   }, [profileUserId]);
 
+  const restoredTab = useRef<FeedType | null>(null);
+  useLayoutEffect(() => {
+    if (switching) {
+      restoredTab.current = null;
+      return;
+    }
+    if (feedType === "user") return;
+    const main = document.querySelector("main");
+    if (!main) return;
+    const key = `straude_feed_scroll_${feedType}`;
+    if (restoredTab.current !== feedType) {
+      if (error) return;
+      const target = Number(sessionStorage.getItem(key));
+      if (cursor && target > main.scrollHeight - main.clientHeight) {
+        const frame = requestAnimationFrame(() => void loadMore());
+        return () => cancelAnimationFrame(frame);
+      }
+      main.scrollTop = target;
+      restoredTab.current = feedType;
+    }
+    const savePosition = () => sessionStorage.setItem(key, String(main.scrollTop));
+    main.addEventListener("scroll", savePosition);
+    return () => main.removeEventListener("scroll", savePosition);
+  }, [cursor, error, feedType, loadMore, switching]);
+
   useEffect(() => {
     if (!sentinel) return;
     const observer = new IntersectionObserver(
@@ -197,7 +195,7 @@ export function FeedList({
 
       // Update URL without full page reload
       const url = newType === "global" ? "/feed" : `/feed?tab=${newType}`;
-      if (!retry) router.replace(url);
+      if (!retry) window.history.replaceState(null, "", url);
 
       try {
         const res = await fetch(`/api/feed?type=${newType}&limit=20`, {
@@ -221,7 +219,7 @@ export function FeedList({
         }
       }
     },
-    [feedType, router]
+    [feedType]
   );
 
   return (

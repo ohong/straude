@@ -1,3 +1,4 @@
+import { loadAllPages } from "@/lib/data/all-pages";
 import { NextResponse, type NextRequest } from "next/server";
 import { getServiceClient } from "@/lib/supabase/service";
 import { getResend } from "@/lib/email/resend";
@@ -43,12 +44,16 @@ export async function GET(request: NextRequest) {
   // 1. Signed up between 23-25 hours ago
   // 2. Have email_notifications enabled
   // 3. Have NO rows in daily_usage
-  const { data: candidates, error: queryError } = await db
-    .from("users")
-    .select("id, username")
-    .eq("email_notifications", true)
-    .gte("created_at", windowStart.toISOString())
-    .lte("created_at", windowEnd.toISOString());
+  const { data: candidates, error: queryError } = await loadAllPages((start, end) =>
+    db.from("users")
+      .select("id, username, daily_usage(id)")
+      .limit(1, { referencedTable: "daily_usage" })
+      .eq("email_notifications", true)
+      .gte("created_at", windowStart.toISOString())
+      .lte("created_at", windowEnd.toISOString())
+      .order("id")
+      .range(start, end),
+  );
 
   if (queryError) {
     return NextResponse.json(
@@ -61,15 +66,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ sent: 0, skipped: 0 });
   }
 
-  // Filter out users who have any daily_usage rows
-  const userIds = candidates.map((u) => u.id);
-  const { data: usageRows } = await db
-    .from("daily_usage")
-    .select("user_id")
-    .in("user_id", userIds);
-
-  const usersWithUsage = new Set((usageRows ?? []).map((r) => r.user_id));
-  const eligibleUsers = candidates.filter((u) => !usersWithUsage.has(u.id));
+  const eligibleUsers = candidates.filter((u) => u.daily_usage?.length === 0);
 
   if (eligibleUsers.length === 0) {
     return NextResponse.json({ sent: 0, skipped: candidates.length });

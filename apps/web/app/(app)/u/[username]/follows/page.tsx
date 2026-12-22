@@ -1,9 +1,11 @@
+import { RetryButton } from "@/components/app/shared/RetryButton";
 import { getServiceClient } from "@/lib/supabase/service";
 import { getProfileAccessContext } from "@/lib/profile-access";
 import { getAuthIdentity } from "@/lib/supabase/auth";
 import { revalidatePath } from "next/cache";
 import { notFound } from "next/navigation";
 import Link from "next/link";
+import { ProfileLink } from "@/components/app/shared/ProfileLink";
 import { firstRelation } from "@/lib/utils/first-relation";
 import { Avatar } from "@/components/ui/Avatar";
 import type { Metadata } from "next";
@@ -66,25 +68,28 @@ export default async function FollowsPage({
   const { profile } = access;
   const db = getServiceClient();
 
+  let unavailable = false;
   let users: { id: string; username: string | null; display_name: string | null; avatar_url: string | null; bio: string | null }[] = [];
 
   if (activeTab === "following") {
-    const { data } = await db
+    const { data, error } = await db
       .from("follows")
       .select("following:users!follows_following_id_fkey(id, username, display_name, avatar_url, bio)")
       .eq("follower_id", profile.id)
       .order("created_at", { ascending: false });
 
+    unavailable = Boolean(error);
     users = ((data ?? []) as FollowingRelationRow[])
       .map((row) => firstRelation(row.following))
       .filter((user): user is FollowUserRow => Boolean(user));
   } else {
-    const { data } = await db
+    const { data, error } = await db
       .from("follows")
       .select("follower:users!follows_follower_id_fkey(id, username, display_name, avatar_url, bio)")
       .eq("following_id", profile.id)
       .order("created_at", { ascending: false });
 
+    unavailable = Boolean(error);
     users = ((data ?? []) as FollowerRelationRow[])
       .map((row) => firstRelation(row.follower))
       .filter((user): user is FollowUserRow => Boolean(user));
@@ -121,7 +126,12 @@ export default async function FollowsPage({
       </header>
 
       <div>
-        {users.length === 0 ? (
+        {unavailable ? (
+          <p role="alert" className="px-6 py-12 text-sm">
+            {activeTab === "following" ? "Following list" : "Followers"} unavailable.{" "}
+            <RetryButton />
+          </p>
+        ) : users.length === 0 ? (
           <p className="px-6 py-12 text-center text-sm text-muted">
             {activeTab === "following"
               ? "Not following anyone yet."
@@ -130,8 +140,8 @@ export default async function FollowsPage({
         ) : (
           users.map((user) => (
             <div key={user.id} className="flex items-center border-b border-border pr-6">
-              <Link
-                href={user.username ? `/u/${user.username}` : "#"}
+              <ProfileLink
+                username={user.username}
                 className="flex min-w-0 flex-1 items-center gap-4 px-6 py-4 hover:bg-subtle"
               >
                 <Avatar
@@ -151,7 +161,7 @@ export default async function FollowsPage({
                     <p className="mt-0.5 truncate text-sm text-muted">{user.bio}</p>
                   )}
                 </div>
-              </Link>
+              </ProfileLink>
               {access.isOwn && activeTab === "followers" && (
                 <form action={removeFollower.bind(null, username, user.id)}>
                   <button className="text-sm underline" type="submit" aria-label={`Remove ${user.username ?? "follower"}`}>Remove</button>

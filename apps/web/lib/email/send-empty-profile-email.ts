@@ -14,7 +14,7 @@ export async function sendEmptyProfileEmail({
   username,
 }: SendEmptyProfileEmailParams): Promise<void> {
   const resend = getResend();
-  if (!resend) return;
+  if (!resend) throw new Error("RESEND_API_KEY not configured");
 
   const appUrl = (
     process.env.NEXT_PUBLIC_APP_URL ?? "https://straude.com"

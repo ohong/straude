@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { getServiceClient } from "@/lib/supabase/service";
+import { loadAllPages } from "@/lib/data/all-pages";
 import { isAdmin } from "@/lib/admin";
 
 type ModelUsageRow = {
@@ -20,7 +21,9 @@ export async function GET() {
   }
 
   const db = getServiceClient();
-  const { data, error } = await db.rpc("admin_model_usage_by_day");
+  const { data, error } = await loadAllPages((start, end) =>
+    db.rpc("admin_model_usage_by_day").order("date").range(start, end),
+  );
 
   if (error) {
     return NextResponse.json({ error: error.message }, { status: 500 });

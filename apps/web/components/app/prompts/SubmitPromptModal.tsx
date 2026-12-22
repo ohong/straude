@@ -96,6 +96,7 @@ export function SubmitPromptModal({
   }
 
   async function handleSubmit() {
+    if (submitting) return;
     const trimmed = prompt.trim();
     if (!trimmed) {
       setError("Prompt is required");
@@ -120,6 +121,8 @@ export function SubmitPromptModal({
         return;
       }
       onSubmitted("Prompt submitted.");
+    } catch {
+      setError("Submission failed. Check your connection and try again.");
     } finally {
       setSubmitting(false);
     }
@@ -185,7 +188,7 @@ export function SubmitPromptModal({
                 onKeyDown={(e) => {
                   if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
                     e.preventDefault();
-                    void handleSubmit();
+                    e.currentTarget.form?.requestSubmit();
                   }
                 }}
                 error={!!error}

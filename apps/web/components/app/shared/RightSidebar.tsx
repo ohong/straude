@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { ProfileLink } from "@/components/app/shared/ProfileLink";
 import { useQuery } from "@tanstack/react-query";
 import { Avatar } from "@/components/ui/Avatar";
 import { Skeleton } from "@/components/ui/Skeleton";
@@ -109,8 +110,8 @@ function RightSidebar({ data }: { data: RightSidebarResponse }) {
         <ul className="flex flex-col gap-3">
           {data.topUsers.map((user, index) => (
             <li key={user.user_id}>
-              <Link
-                href={`/u/${user.username ?? ""}`}
+              <ProfileLink
+                username={user.username}
                 className="flex items-center gap-3 hover:text-accent"
               >
                 <span className="flex h-6 w-6 shrink-0 items-center justify-center text-xs font-semibold">
@@ -118,12 +119,12 @@ function RightSidebar({ data }: { data: RightSidebarResponse }) {
                 </span>
                 <Avatar src={user.avatar_url} alt={user.username ?? ""} size="sm" fallback={user.username ?? "?"} />
                 <span className="flex-1 truncate text-sm font-medium">
-                  {user.username}
+                  {user.username ?? "User"}
                 </span>
                 <span className="font-[family-name:var(--font-mono)] text-sm text-accent">
                   ${Math.round(Number(user.total_cost ?? 0)).toLocaleString("en-US")}
                 </span>
-              </Link>
+              </ProfileLink>
             </li>
           ))}
           {data.topUsers.length === 0 && (

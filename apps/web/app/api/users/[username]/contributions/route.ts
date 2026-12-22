@@ -40,8 +40,9 @@ export async function GET(_request: NextRequest, context: RouteContext) {
 
   const { data: posts } = await db
     .from("posts")
-    .select("daily_usage_id, daily_usage:daily_usage!posts_daily_usage_id_fkey(date)")
-    .eq("user_id", profile.id);
+    .select("daily_usage_id, daily_usage:daily_usage!posts_daily_usage_id_fkey!inner(date)")
+    .eq("user_id", profile.id)
+    .gte("daily_usage.date", startStr);
 
   const postDates = new Set(
     (posts ?? []).map((p) => {

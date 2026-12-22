@@ -43,11 +43,6 @@ export function ActivationFunnel({ data }: { data: FunnelStage[] }) {
       <div className="space-y-3 px-5 pb-5">
         {ordered.map((stage, i) => {
           const pct = max > 0 ? (stage.count / max) * 100 : 0;
-          const prevCount = i > 0 ? ordered[i - 1].count : null;
-          const dropoff =
-            prevCount && prevCount > 0
-              ? Math.round(((prevCount - stage.count) / prevCount) * 100)
-              : null;
 
           return (
             <div key={stage.stage}>
@@ -65,12 +60,9 @@ export function ActivationFunnel({ data }: { data: FunnelStage[] }) {
                   >
                     {stage.count}
                   </span>
-                  {dropoff !== null && (
-                    <span
-                      className="font-mono tabular-nums"
-                      style={{ color: "var(--admin-fg-muted)" }}
-                    >
-                      -{dropoff}%
+                  {stage.stage !== "signed_up" && ordered[0].count > 0 && (
+                    <span className="font-mono tabular-nums" style={{ color: "var(--admin-fg-muted)" }}>
+                      {Math.round(pct)}% of signups
                     </span>
                   )}
                 </span>

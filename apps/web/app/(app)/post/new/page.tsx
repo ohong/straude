@@ -1,3 +1,4 @@
+import { RetryButton } from "@/components/app/shared/RetryButton";
 import { createClient } from "@/lib/supabase/server";
 import { getAuthContext } from "@/lib/supabase/auth";
 import { redirect } from "next/navigation";
@@ -24,8 +25,8 @@ export default async function NewPostPage() {
     redirect("/login");
   }
 
-  // Fetch recent unedited posts (no title, no description, no images)
-  const { data: posts } = await supabase
+  // Fetch recent unedited posts (no custom title, no description, no images)
+  const { data: posts, error } = await supabase
     .from("posts")
     .select(
       `
@@ -35,7 +36,7 @@ export default async function NewPostPage() {
     `
     )
     .eq("user_id", identity.id)
-    .is("title", null)
+    .or("title.is.null,usage_generated_title.eq.true")
     .is("description", null)
     .or("images.is.null,images.eq.[]")
     .order("created_at", { ascending: false })
@@ -89,7 +90,9 @@ export default async function NewPostPage() {
           </section>
         )}
 
-        {unedited.length === 0 && (
+        {error ? (
+          <p role="alert">Recent posts unavailable. <RetryButton /></p>
+        ) : unedited.length === 0 && (
           <section>
             <p className="text-sm text-muted">
               No unedited posts &mdash; you&rsquo;re all caught up.

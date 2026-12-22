@@ -15,6 +15,12 @@ export default class SummaryReporter implements Reporter {
     if (result.status === "failed" || result.status === "timedOut") {
       const location = result.error?.location ?? test.location;
       console.error(`${result.status}: ${relative(process.cwd(), location.file)}:${location.line} (${test.title})`);
+      if (test.tags.includes("@native-workspace")) {
+        for (const error of result.errors) {
+          const message = error.message ?? error.value ?? "";
+          console.error(message.replace(/eyJ[\w-]+\.[\w-]+\.[\w-]+/g, "[redacted]"));
+        }
+      }
     }
     const entry = this.tests.get(test.id) ?? { test, attempts: [] };
     entry.attempts.push({ status: result.status, retry: result.retry, duration_ms: result.duration });

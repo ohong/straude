@@ -1,6 +1,9 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { useQueryClient } from "@tanstack/react-query";
+import { queryKeys } from "@/lib/query/keys";
 import { usePostHog } from "posthog-js/react";
 
 export function FollowButton({
@@ -11,6 +14,8 @@ export function FollowButton({
   initialRequested?: boolean;
   privateProfile?: boolean;
 }) {
+  const router = useRouter();
+  const queryClient = useQueryClient();
   const posthog = usePostHog();
   const [state, setState] = useState<"following" | "requested" | "none">(
     initialFollowing ? "following" : initialRequested ? "requested" : "none",
@@ -29,7 +34,8 @@ export function FollowButton({
       if (!res.ok) throw new Error("Follow failed");
       const data = await res.json();
       setState(data.following ? "following" : data.requested ? "requested" : "none");
-      if (privateProfile && previous === "following") window.location.reload();
+      void queryClient.invalidateQueries({ queryKey: queryKeys.rightSidebar() });
+      router.refresh();
       if (data.following || previous === "following") {
         posthog.capture(data.following ? "user_followed" : "user_unfollowed", { followed_username: username });
       }

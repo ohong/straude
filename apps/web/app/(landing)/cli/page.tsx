@@ -3,6 +3,7 @@ import { Footer } from "@/components/landing/Footer";
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
+  alternates: { canonical: "/cli" },
   title: "CLI Reference — Straude",
   description:
     "Complete reference for the Straude CLI — commands, flags, auto-push setup, and configuration.",
@@ -60,7 +61,7 @@ const cliFaqJsonLd = {
       name: "How do I install the Straude CLI?",
       acceptedAnswer: {
         "@type": "Answer",
-        text: "Run npx straude@latest — this logs you in and pushes today's Claude Code stats in one step. No global install required.",
+        text: "Run npx straude@latest — this logs you in and syncs today and the previous two days in one step. No global install required.",
       },
     },
     {
@@ -76,7 +77,7 @@ const cliFaqJsonLd = {
       name: "What data does Straude track from Claude Code?",
       acceptedAnswer: {
         "@type": "Answer",
-        text: "Straude reads your local Claude Code usage logs and tracks: cost per session, input/output tokens, models used, session count, and daily totals. All data stays local until you explicitly push it.",
+        text: "Straude reads your local Claude Code usage logs and tracks: cost per session, input/output tokens, models used, session count, and daily totals. Sync includes device and collector details. Separate CLI analytics are enabled by default. Set STRAUDE_TELEMETRY_DISABLED=1 to opt out.",
       },
     },
     {
@@ -98,7 +99,7 @@ export default function CliReferencePage() {
         dangerouslySetInnerHTML={{ __html: JSON.stringify(cliFaqJsonLd) }}
       />
       <Navbar variant="light" />
-      <main className="bg-background py-32 text-foreground md:py-40">
+      <main id="main-content" className="bg-background py-32 text-foreground md:py-40">
         <article className="mx-auto max-w-2xl px-6 md:px-8">
           <h1 className="text-3xl font-bold tracking-tight md:text-4xl">
             CLI Reference
@@ -115,7 +116,7 @@ export default function CliReferencePage() {
               <ol className="mt-3 list-decimal pl-6 space-y-2">
                 <li>
                   Run <Code>npx straude@latest</Code> — this logs you in and
-                  pushes today&apos;s stats in one step.
+                  syncs today and the previous two days in one step.
                 </li>
                 <li>
                   Your profile is live at{" "}
@@ -314,15 +315,18 @@ straude auto logs`}</Pre>
                   <strong>First run:</strong> backfills the last 3 days.
                 </li>
                 <li>
+                  <strong>Collector upgrade:</strong> re-syncs the last 30 days.
+                </li>
+                <li>
                   <strong>Already pushed today:</strong> re-syncs today only
                   (picks up new sessions).
                 </li>
                 <li>
-                  <strong>Gap &le; 7 days:</strong> syncs from your last push
+                  <strong>Gap under 7 days:</strong> syncs from your last push
                   date through today.
                 </li>
                 <li>
-                  <strong>Gap &gt; 7 days:</strong> syncs the earliest available seven-day batch within the 30-day window. Run again to continue.
+                  <strong>Gap of 7 days or more:</strong> syncs the earliest available seven-day batch within the 30-day window. Run again to continue.
                 </li>
               </ul>
             </section>
@@ -334,14 +338,14 @@ straude auto logs`}</Pre>
               </h2>
               <p className="mt-2">
                 The CLI uses one bundled{" "}
-                <strong>ccusage</strong> collector. It includes all 16 sources
+                <strong>ccusage</strong> collector. It includes all 18 sources
                 supported by the current release:
               </p>
               <ul className="mt-3 list-disc pl-6 space-y-1">
                 <li>
                   Claude Code, Codex, OpenCode, Amp, Droid, Codebuff, Hermes
                   Agent, pi-agent, Goose, OpenClaw, Kilo, Kimi, Qwen Code,
-                  GitHub Copilot CLI, Gemini CLI, and Grok Build CLI.
+                  GitHub Copilot CLI, Gemini CLI, Grok Build CLI, Antigravity, and ZCode.
                 </li>
               </ul>
               <p className="mt-2">
@@ -354,8 +358,7 @@ straude auto logs`}</Pre>
                 >
                   ccusage source support guide
                 </a>
-                . Antigravity and ZCode support is not in the released version
-                bundled here. Mistral Vibe is not currently supported by
+                . Mistral Vibe is not currently supported by
                 ccusage. The server deduplicates repeated dates safely.
               </p>
             </section>
@@ -445,7 +448,7 @@ straude --days 3
 straude --dry-run
 
 # Push a specific date
-straude --date 2026-03-20
+straude --date YYYY-MM-DD
 
 # Check your stats
 straude status

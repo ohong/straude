@@ -63,6 +63,8 @@ export function ResponsiveShellFrame({
           >
             <aside
               className="scrollbar-none h-full min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain transition-[width] duration-200"
+              id="left-panel"
+              inert={leftCollapsed}
               style={{ width: leftCollapsed ? 0 : "var(--app-left-panel-width)" }}
             >
               <div style={{ width: "var(--app-left-panel-width)" }}>
@@ -72,6 +74,8 @@ export function ResponsiveShellFrame({
             <button
               type="button"
               onClick={() => setLeftCollapsed((v) => !v)}
+              aria-expanded={!leftCollapsed}
+              aria-controls="left-panel"
               aria-label={leftCollapsed ? "Expand left panel" : "Collapse left panel"}
               className={cn(
                 "absolute top-1/2 right-0 z-20 flex -translate-y-1/2 translate-x-1/2 items-center justify-center rounded-full border border-border shadow-sm transition-all duration-200 hover:text-foreground",
@@ -100,6 +104,8 @@ export function ResponsiveShellFrame({
           >
             <aside
               className="scrollbar-none h-full min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain transition-[width] duration-200"
+              id="right-panel"
+              inert={rightCollapsed}
               style={{ width: rightCollapsed ? 0 : "var(--app-right-panel-width)" }}
             >
               <div style={{ width: "var(--app-right-panel-width)" }}>
@@ -109,6 +115,8 @@ export function ResponsiveShellFrame({
             <button
               type="button"
               onClick={() => setRightCollapsed((v) => !v)}
+              aria-expanded={!rightCollapsed}
+              aria-controls="right-panel"
               aria-label={rightCollapsed ? "Expand right panel" : "Collapse right panel"}
               className={cn(
                 "absolute top-1/2 left-0 z-20 flex -translate-y-1/2 -translate-x-1/2 items-center justify-center rounded-full border border-border shadow-sm transition-all duration-200 hover:text-foreground",

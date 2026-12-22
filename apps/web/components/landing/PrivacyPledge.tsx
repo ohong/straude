@@ -14,8 +14,8 @@ const ITEMS = [
     detail: "Which models you used — Opus, Sonnet, GPT, etc.",
   },
   {
-    label: "Session count",
-    detail: "How many sessions you ran that day. That's it.",
+    label: "Device and sync details",
+    detail: "Persistent installation ID, device name (your hostname by default), time zone, collector version, source IDs, pricing mode, request ID, and daily hashes.",
   },
 ];
 
@@ -55,9 +55,8 @@ export function PrivacyPledge() {
 
         <div className="px-8 py-6 space-y-3 flex-1">
           <p className="text-sm text-landing-muted leading-relaxed">
-            That&apos;s the complete list. Your prompts, code,
-            conversations, and file contents never leave your machine. The
-            CLI runs{" "}
+            Automatic sync never uploads prompts, code, conversations, or
+            project files. The CLI runs{" "}
             <a
               href="https://deepwiki.com/ryoppippi/ccusage"
               target="_blank"
@@ -67,6 +66,11 @@ export function PrivacyPledge() {
               ccusage
             </a>{" "}
             locally to calculate daily totals from supported coding tools.
+          </p>
+          <p className="text-sm text-landing-muted leading-relaxed">
+            Separately, the CLI sends operational events and aggregate usage to
+            PostHog by default. Set <code>STRAUDE_TELEMETRY_DISABLED=1</code> or{" "}
+            <code>DO_NOT_TRACK=1</code> to opt out.
           </p>
           <div className="pt-1">
             <Link
