@@ -260,6 +260,88 @@ describe("weekly review", () => {
   });
 });
 
+describe("weekly review comparison", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-11-25T18:00:00Z"));
+  });
+
+  afterEach(() => vi.useRealTimers());
+
+  function compare(tables: Record<string, Record<string, unknown>[]>, failedTable?: string) {
+    const fetch = async (input: RequestInfo | URL) => {
+      const url = new URL(String(input));
+      const table = url.pathname.split("/").at(-1)!;
+      expect(url.searchParams.get("user_id")).toBe("eq.user-1");
+      if (table === failedTable) return Response.json({ message: "query failed" }, { status: 500 });
+      if (table === "usage_submission_outcomes") {
+        expect(url.searchParams.get("outcome->>status")).toBe("eq.committed");
+      }
+      const rows = (tables[table] ?? []).filter((row) => url.searchParams.getAll("date").every((filter) => (
+        filter.startsWith("gte.") ? String(row.date) >= filter.slice(4) : String(row.date) <= filter.slice(4)
+      )));
+      const order = url.searchParams.get("order");
+      if (order?.endsWith(".desc")) {
+        const key = order.slice(0, -5);
+        rows.sort((a, b) => String(b[key]).localeCompare(String(a[key])));
+      }
+      return Response.json(url.searchParams.get("limit") === "1" ? rows.slice(0, 1) : rows);
+    };
+    const db = createClient("http://localhost:54321", "sb_publishable_placeholder", {
+      auth: { persistSession: false, autoRefreshToken: false },
+      global: { fetch },
+    });
+    return loadPersonalWeeklyReview(db, "user-1", { compare: true });
+  }
+
+  it("keeps recorded zero apart from unrecorded and never credits legacy remainders to a model", async () => {
+    const result = (await compare({
+      daily_usage: [
+        { ...day(monday, 0, [{ model: "shared", cost_usd: 0 }]), total_tokens: 0 },
+        { ...day(tuesday, 5, [{ model: "shared", cost_usd: 5 }]), total_tokens: 100 },
+        { ...day(previousMonday, 9, [
+          { model: "listed without cost", cost_usd: 0 },
+          { model: "legacy-unattributed", cost_usd: 9 },
+        ]), total_tokens: 200 },
+        { ...day(previousWednesday, 2, [{ model: "shared", cost_usd: 2 }]), total_tokens: 50 },
+        { ...day("2026-11-19", 99), total_tokens: 99 },
+      ],
+      usage_agent_daily: [
+        agent(tuesday, "codex", 5),
+        agent(previousMonday, LEGACY_TOOL, 9),
+        agent(previousWednesday, "claude", 2),
+      ],
+      usage_submission_outcomes: [
+        { created_at: "2026-11-24T09:00:00Z" },
+        { created_at: "2026-11-25T09:00:00Z" },
+      ],
+    }))!;
+
+    expect(result.previous).toMatchObject({ estimated_value_usd: 11, received_days: 2 });
+    expect(result.comparison).toEqual({
+      last_received_at: "2026-11-25T09:00:00Z",
+      latest_usage_date: tuesday,
+      expected_days: 3,
+      current_active_days: 1,
+      previous_active_days: 2,
+      models: [{ name: "shared", current_estimated_value_usd: 5, previous_estimated_value_usd: 2 }],
+      tools: [
+        { name: "codex", current_estimated_value_usd: 5, previous_estimated_value_usd: null },
+        { name: "claude", current_estimated_value_usd: null, previous_estimated_value_usd: 2 },
+      ],
+      previous_model_unattributed_usd: 9,
+      previous_tool_unattributed_usd: 9,
+    });
+  });
+
+  it("still returns the review when the receipt lookup fails", async () => {
+    const result = await compare({
+      daily_usage: [{ ...day(monday, 1), total_tokens: 1 }],
+    }, "usage_submission_outcomes");
+    expect(result?.comparison).toMatchObject({ last_received_at: null, latest_usage_date: monday });
+  });
+});
+
 describe("contribution strip across DST", () => {
   beforeEach(() => {
     vi.stubEnv("TZ", "America/New_York");
