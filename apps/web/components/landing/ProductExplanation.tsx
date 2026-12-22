@@ -47,11 +47,11 @@ export function ProductExplanation() {
             Keep the metrics that help you train.
           </h3>
           <p className="mt-3 text-pretty text-sm leading-relaxed text-landing-muted">
-            A Straude day can include token volume, estimated cost, model names,
-            and session count. Those aggregates become a consistent record you
-            can review across days instead of a pile of disconnected provider
-            logs. Streaks make consistency visible, while profiles and activity
-            posts give you a durable record of showing up.
+            A Straude day can include token volume, estimated cost, and model names.
+            Those aggregates become a consistent record you can review
+            across days instead of a pile of disconnected provider logs. Streaks
+            make consistency visible, while profiles and activity posts give you
+            a durable record of showing up.
           </p>
           <p className="mt-3 text-pretty text-sm leading-relaxed text-landing-muted">
             Cost figures are estimates for reflection and comparison. Provider

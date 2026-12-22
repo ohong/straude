@@ -6,6 +6,13 @@ not authorize a production deploy by itself.
 
 ## Release order
 
+For the December 21 fixes, deploy the web release that reads prompts and
+counts submissions through the service client before applying
+`20261221090800_prompt_author_visibility.sql`. Apply the usage migrations
+through `20261221090700` in timestamp order before running repairs or rollbacks.
+
+### Original CLI 0.2 rollout
+
 1. Apply `20260723133731_usage_submission_v2.sql` and
    `20260723135641_usage_reconciliation.sql` to an isolated staging database.
    Run `bun run --cwd apps/web test:integration` and retain the output.
@@ -93,9 +100,11 @@ select public.run_usage_repair_batch('<batch-uuid>', 500);
 ```
 
 Each merge and aggregate change records full before/after rows in
-`usage_corrections_ledger`. Proof-eligible identities require the same normalized
-hostname, at least two identical overlapping accounting fingerprints, and no
-divergent overlap. Ambiguous candidates are recorded but never changed.
+`usage_corrections_ledger`. Historical discovery requires a shared normalized
+hostname and at least two matching days with no divergent overlap. It compares
+stored device and per-agent usage, including prices, models and agent collector
+metadata. Automatic merges respect keep-separate decisions across both groups.
+Review remaining proof candidates for changed aliases or separation decisions.
 
 Verify after the final batch:
 
@@ -114,11 +123,18 @@ from public.usage_corrections_ledger
 where batch_id = '<batch-uuid>';
 ```
 
-If representative verification fails, restore that batch exactly:
+If verification fails, roll back the completed batch:
 
 ```sql
 select public.rollback_usage_repair_batch('<batch-uuid>');
 ```
+
+Rollback checks the recorded rows before restoring them. If a sync is in
+progress and the profile lock is busy, retry after the sync finishes. A conflict
+or missing evidence leaves the batch unchanged. Compare the reported ledger
+entry with the live row and investigate subsequent edits or syncs before
+planning a correction. Older batches with only a decision string instead of a
+complete decision row lack the evidence required for rollback. Do not force a restore over newer data.
 
 Do not edit ledger rows or manually merge candidates. Use `straude devices
 merge <candidate>` or `straude devices keep-separate <candidate>` for ambiguous

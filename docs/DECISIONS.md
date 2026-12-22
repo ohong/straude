@@ -14,6 +14,18 @@ A smaller snapshot can block every subsequent seven-day sync when the local logs
 
 During incremental sync and collector upgrades, the CLI advances past a historical `usage_regression_rejected` with a warning. The server still rejects the whole date, so the CLI excludes it from totals and only records a successful submission if another date succeeded. Explicit pushes stay strict so users can verify recovery after restoring their logs.
 
+## Rank only verified usage (2026-12-21)
+
+All four leaderboard views count only daily usage with `is_verified = true`. The daily view selects each user's latest verified date within its existing window so a newer manual import cannot displace it.
+
+Filtering in the views keeps every leaderboard reader consistent with the import page. Filtering in individual clients would leave other readers counting imports. The underlying usage rows, personal and site totals, levels and streaks stay unchanged.
+
+## Keep prompt reads on the server and guard repair rollbacks (2026-12-21)
+
+**Decision:** Only the server's service client reads prompt submissions. The server checks the session, filters visible prompts and omits anonymous authors from community responses. A repair rollback requires the recorded ledger count to match and the recorded results to match the current rows except for `updated_at`, which triggers refresh during restoration. Batches without a recorded count cannot be rolled back.
+
+**Why:** A row policy cannot hide an author's identity on a visible prompt. A masking view would need extra write handling to preserve moderation and author joins. Restoring a repair snapshot unconditionally could erase a later sync or post edit.
+
 ## Enforce codebase hygiene and safety invariants deterministically (2026-12-08)
 
 **Decision:** Move recurring codebase rules from prose guidelines into fast deterministic checks run locally and in CI:
@@ -208,7 +220,7 @@ Exercise user journeys in Playwright and the packaged CLI. Use integration tests
 
 **Why:** New users and stopped refresh jobs must not lose their chart. The live fallback retains main's five-minute distribution cache and fails clearly on query errors. Snapshot tables remain private, and the already-deployed migrations remain in history. User-facing leaderboard reads no longer use the leaderboard snapshot table.
 
-**Trade-off:** Radar percentiles may lag usage by up to 20 minutes before the live fallback takes over. This is separate from rank and spend totals, which remain live. The background refresh still computes leaderboard rows; removing that already-deployed work needs a separate migration.
+**Trade-off:** Radar percentiles may lag usage by up to 20 minutes before the live fallback takes over. This is separate from rank and spend totals, which remain live. The radar-only refresh keeps the ten-minute schedule (2026-12-21). The leaderboard views read live usage, so refreshing a second copy of their rows served no reader. Stopping both refreshes would force regular full-table scans on profile requests.
 
 ## Server Initial Data, Route Loading, and Bundle Analysis (2026-07-18)
 

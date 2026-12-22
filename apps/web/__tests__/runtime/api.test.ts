@@ -18,7 +18,7 @@ import { createClient as createSupabase } from "@supabase/supabase-js";
 import { NextRequest } from "next/server";
 import { afterEach, expect, it, vi } from "vitest";
 import { GET as prompts } from "@/app/api/prompts/route";
-import { GET as campaign } from "@/app/api/cron/nudge-empty-profile/route";
+import { GET as workspaceDetail } from "@/app/api/workspaces/[id]/route";
 import { GET as conversation, PATCH as markRead, POST as reply } from "@/app/api/messages/route";
 import { POST as poll } from "@/app/api/auth/cli/poll/route";
 import * as unsubscribe from "@/app/api/unsubscribe/route";
@@ -32,7 +32,6 @@ import { buildHeatmapGrid } from "@/lib/share-assets/heatmap";
 vi.mock("@/lib/admin", () => ({ isAdmin: () => true }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: vi.fn() }));
 vi.mock("@/lib/supabase/service", () => ({ getServiceClient: vi.fn() }));
-vi.mock("@/lib/email/resend", () => ({ getResend: () => null }));
 vi.mock("@/lib/utils/after", () => ({ after: vi.fn() }));
 
 const viewer = "00000000-0000-4000-8000-000000000001";
@@ -178,22 +177,30 @@ it("distinguishes a failed login lookup from a missing code", async () => {
   expect(await (await check()).json()).toEqual({ status: "expired" });
 });
 
-it("checks every campaign page before reporting eligible users and rejects unconfigured delivery", async () => {
-  vi.stubEnv("CRON_SECRET", "test");
-  let fail = false;
-  database((_, params) => {
-    const offset = Number(params.get("offset"));
-    if (offset && fail) return Response.json({ message: "lookup failed" }, { status: 400 });
-    if (!offset) return Response.json(Array.from({ length: 1000 }, (_, i) => ({ id: String(i), daily_usage: [{ id: i }] })));
-    return Response.json(offset === 1000 ? [{ id: viewer, username: "new", daily_usage: [] }] : []);
+it("redacts removed members in the workspace roster and invitation history", async () => {
+  database(() => Response.json({
+    members: [
+      { email: "former@example.test", removed_at: "2026-01-01" },
+      { email: "active@example.test", removed_at: null },
+    ],
+    invites: [
+      { email: "Former@example.test", created_at: "2025-12-31" },
+      { email: "former@example.test", created_at: "2026-01-01" },
+      { email: "former@example.test", created_at: "2026-01-02" },
+      { email: "pending@example.test", created_at: "2025-12-31" },
+    ],
+  }));
+  const response = await workspaceDetail(new Request("https://example.test/api/workspaces/" + viewer), {
+    params: Promise.resolve({ id: viewer }),
   });
-  expect(await (await campaign(request("api/cron/nudge-empty-profile"))).json()).toEqual({
-    dry_run: true, would_send: 1, users: [{ id: viewer, username: "new" }],
-  });
-  fail = true;
-  expect((await campaign(request("api/cron/nudge-empty-profile"))).status).toBe(500);
-  fail = false;
-  expect((await campaign(request("api/cron/nudge-empty-profile?send=true"))).status).toBe(500);
+  const detail = await response.json();
+  expect(detail.members).toEqual([
+    { email: null, removed_at: "2026-01-01" },
+    { email: "active@example.test", removed_at: null },
+  ]);
+  expect(detail.invites.map((invite: { email: string | null }) => invite.email)).toEqual([
+    null, null, "former@example.test", "pending@example.test",
+  ]);
 });
 
 it.each([84, 365])("gives each of %i calendar dates its own heatmap cell", (rangeDays) => {

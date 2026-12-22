@@ -240,7 +240,7 @@ export default async function AdminPage() {
           value={funnelRes.error ? "Unavailable" : totalUsers > 0 ? `${Math.round((activated / totalUsers) * 100)}%` : "\u2014"}
         />
         <StatCard
-          label="7d Retention"
+          label="Active share (7d)"
           value={funnelRes.error || wau === null ? "Unavailable" : activated > 0 ? `${Math.round((wau / activated) * 100)}%` : "\u2014"}
         />
       </div>
