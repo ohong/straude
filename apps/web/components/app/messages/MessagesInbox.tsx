@@ -67,10 +67,6 @@ interface SendMessageVariables {
 const EMPTY_THREADS: DirectMessageThread[] = [];
 const EMPTY_MESSAGES: LocalDirectMessage[] = [];
 
-function threadKey(thread: DirectMessageThread) {
-  return thread.counterpart_username ?? thread.counterpart_id;
-}
-
 function matchesConversation(user: ConversationUser | null | undefined, key: string | null) {
   return !!key && (user?.username === key || user?.id === key);
 }
@@ -140,9 +136,27 @@ export function MessagesInbox({
   const posthog = usePostHog();
   const queryClient = useQueryClient();
   const shellMode = useResponsiveShell();
-  const [activeUsername, setActiveUsername] = useState(initialUsername);
+  const threadsQuery = useQuery({
+    queryKey: queryKeys.messageThreads(),
+    queryFn: fetchThreads,
+    initialData: initialThreads,
+    staleTime: 10_000,
+  });
+
+  const threads = threadsQuery.data?.threads ?? EMPTY_THREADS;
+  const threadsLoading = threadsQuery.isPending && threads.length === 0;
+
+  // The API accepts an ID only after the first message exists.
+  const [selection, setSelection] = useState(
+    initialConversation?.messages.length ? initialConversation.counterpart?.id ?? initialUsername : initialUsername,
+  );
+  const activeKey = selection
+    ? threads.find((thread) => thread.counterpart_username === selection)?.counterpart_id ?? selection
+    : null;
+  if (selection !== activeKey) setSelection(activeKey);
+
   const [drafts, setDrafts] = useState<Record<string, string>>({});
-  const recipient = activeUsername ?? "";
+  const recipient = activeKey ?? "";
   const draft = drafts[recipient] ?? "";
   const setDraft = (value: string) => setDrafts(prev => ({ ...prev, [recipient]: value }));
   const [actionError, setError] = useState<string | null>(null);
@@ -161,32 +175,20 @@ export function MessagesInbox({
   const suppressNextScrollRef = useRef(false);
 
   const isPhone = shellMode === "phone";
-  const showThreadList = !isPhone || !activeUsername;
-  const showConversation = !isPhone || Boolean(activeUsername);
+  const showThreadList = !isPhone || !activeKey;
+  const showConversation = !isPhone || Boolean(activeKey);
 
-  const threadsQuery = useQuery({
-    queryKey: queryKeys.messageThreads(),
-    queryFn: fetchThreads,
-    initialData: initialThreads,
-    staleTime: 10_000,
-  });
-
-  const threads = threadsQuery.data?.threads ?? EMPTY_THREADS;
-  const threadsLoading = threadsQuery.isPending && threads.length === 0;
-
-  const firstUsername = threads[0] && threadKey(threads[0]);
-  if (!threadsLoading && !isPhone && !activeUsername && firstUsername) {
-    setActiveUsername(firstUsername);
+  const firstId = threads[0]?.counterpart_id;
+  if (!threadsLoading && !isPhone && !activeKey && firstId) {
+    setSelection(firstId);
   }
 
   const conversationQuery = useQuery({
-    queryKey: activeUsername
-      ? queryKeys.messageConversation(activeUsername)
-      : queryKeys.messageConversation(null),
-    queryFn: () => fetchConversation(activeUsername as string),
-    enabled: Boolean(activeUsername),
+    queryKey: queryKeys.messageConversation(activeKey),
+    queryFn: () => fetchConversation(activeKey as string),
+    enabled: Boolean(activeKey),
     initialData: () => {
-      if (initialConversation && matchesConversation(initialConversation.counterpart, activeUsername)) {
+      if (initialConversation && matchesConversation(initialConversation.counterpart, activeKey)) {
         return initialConversation;
       }
       return undefined;
@@ -194,7 +196,7 @@ export function MessagesInbox({
     staleTime: 10_000,
   });
 
-  const conversation = matchesConversation(conversationQuery.data?.counterpart, activeUsername)
+  const conversation = matchesConversation(conversationQuery.data?.counterpart, activeKey)
     ? conversationQuery.data
     : undefined;
   const counterpart = conversation?.counterpart ?? null;
@@ -203,12 +205,12 @@ export function MessagesInbox({
   const hasEarlierMessages = Boolean(conversation?.has_more);
   const messages = useMemo(
     () =>
-      activeUsername
-        ? [...cachedMessages, ...(optimisticMessages[activeUsername] ?? EMPTY_MESSAGES)]
+      activeKey
+        ? [...cachedMessages, ...(optimisticMessages[activeKey] ?? EMPTY_MESSAGES)]
         : cachedMessages,
-    [activeUsername, cachedMessages, optimisticMessages],
+    [activeKey, cachedMessages, optimisticMessages],
   );
-  const conversationLoading = !!activeUsername && conversationQuery.isPending && !conversation;
+  const conversationLoading = !!activeKey && conversationQuery.isPending && !conversation;
   const recipientLabel = counterpart?.username
     ? `@${counterpart.username}`
     : counterpart?.display_name?.trim() || "Straude user";
@@ -217,7 +219,7 @@ export function MessagesInbox({
 
   useEffect(() => {
     for (const thread of threads.slice(0, 3)) {
-      const key = threadKey(thread);
+      const key = thread.counterpart_id;
       queryClient.prefetchQuery({
         queryKey: queryKeys.messageConversation(key),
         queryFn: () => fetchConversation(key),
@@ -251,14 +253,14 @@ export function MessagesInbox({
       queryClient.setQueryData<ThreadsResponse>(queryKeys.messageThreads(), (prev) => {
         if (!prev) return prev;
         const markedThread = prev.threads.find(
-          (thread) => threadKey(thread) === username,
+          (thread) => thread.counterpart_id === username,
         );
         const clearedCount = markedThread?.unread_count ?? 0;
         return {
           ...prev,
           unread_count: Math.max(0, prev.unread_count - clearedCount),
           threads: prev.threads.map((thread) =>
-            threadKey(thread) === username
+            thread.counterpart_id === username
               ? { ...thread, unread_count: 0 }
               : thread,
           ),
@@ -301,16 +303,16 @@ export function MessagesInbox({
   });
 
   useEffect(() => {
-    if (!activeUsername || !counterpart || !currentUserId) return;
+    if (!activeKey || !counterpart || !currentUserId) return;
     const unread = messages.findLast(
       (message) => message.recipient_id === currentUserId && !message.read_at
     );
     if (unread && unread.id !== lastAttemptedRead.current && !markReadMutation.isPending) {
       lastAttemptedRead.current = unread.id;
-      markReadMutation.mutate(activeUsername);
+      markReadMutation.mutate(activeKey);
     }
   }, [
-    activeUsername,
+    activeKey,
     counterpart,
     currentUserId,
     markReadMutation,
@@ -328,7 +330,7 @@ export function MessagesInbox({
 
   async function loadEarlierMessages() {
     if (
-      !activeUsername ||
+      !activeKey ||
       !conversation ||
       !hasEarlierMessages ||
       loadingEarlier ||
@@ -345,12 +347,12 @@ export function MessagesInbox({
 
     try {
       const earlierConversation = await fetchConversation(
-        activeUsername,
+        activeKey,
         oldestMessage.created_at,
       );
       suppressNextScrollRef.current = true;
       queryClient.setQueryData<ConversationResponse>(
-        queryKeys.messageConversation(activeUsername),
+        queryKeys.messageConversation(activeKey),
         (prev) => {
           if (!prev) return earlierConversation;
 
@@ -376,14 +378,15 @@ export function MessagesInbox({
     }
   }
 
-  function selectConversation(username: string) {
+  function selectConversation(thread: DirectMessageThread) {
     setError(null);
-    setActiveUsername(username);
+    setSelection(thread.counterpart_id);
+    const username = thread.counterpart_username ?? thread.counterpart_id;
     window.history.replaceState(null, "", `/messages?with=${encodeURIComponent(username)}`);
   }
 
   function clearConversation() {
-    setActiveUsername(null);
+    setSelection(null);
     setError(null);
     window.history.replaceState(null, "", "/messages");
   }
@@ -543,7 +546,7 @@ export function MessagesInbox({
 
   async function handleSendMessage(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!activeUsername || !counterpart) {
+    if (!activeKey || !counterpart) {
       setError("Choose someone to message first.");
       return;
     }
@@ -557,7 +560,7 @@ export function MessagesInbox({
     setError(null);
     const optimisticId = `optimistic-${Date.now()}`;
     const createdAt = new Date().toISOString();
-    const conversationKey = queryKeys.messageConversation(activeUsername);
+    const conversationKey = queryKeys.messageConversation(activeKey);
     const previousConversation =
       queryClient.getQueryData<ConversationResponse>(conversationKey);
     const previousThreads =
@@ -581,7 +584,7 @@ export function MessagesInbox({
     setPendingAttachments([]);
     setOptimisticMessages((previous) => ({
       ...previous,
-      [activeUsername]: [...(previous[activeUsername] ?? []), optimisticMessage],
+      [activeKey]: [...(previous[activeKey] ?? []), optimisticMessage],
     }));
     window.setTimeout(() => {
       queryClient.setQueryData<ThreadsResponse>(queryKeys.messageThreads(), (prev) => {
@@ -590,7 +593,7 @@ export function MessagesInbox({
         return {
           ...prev,
           threads: prev.threads.map((thread) =>
-            threadKey(thread) === activeUsername
+            thread.counterpart_id === activeKey
               ? updateThreadAfterSend(thread, content, createdAt, hasAttachment)
               : thread,
           ),
@@ -599,7 +602,7 @@ export function MessagesInbox({
     }, 0);
     window.setTimeout(() => {
       sendMessageMutation.mutate({
-        username: activeUsername,
+        username: activeKey,
         content,
         pending: pendingAttachments,
         optimisticId,
@@ -682,13 +685,13 @@ export function MessagesInbox({
               {threads.map((thread) => {
                 const username = thread.counterpart_username;
 
-                const key = threadKey(thread);
-                const selected = key === activeUsername;
+                const key = thread.counterpart_id;
+                const selected = key === activeKey;
                 return (
                   <button
                     key={thread.counterpart_id}
                     type="button"
-                    onClick={() => selectConversation(key)}
+                    onClick={() => selectConversation(thread)}
                     aria-pressed={selected}
                     className={cn(
                       "flex w-full items-start gap-3 px-[var(--app-page-padding-x)] py-4 text-left hover:bg-subtle",
@@ -871,10 +874,10 @@ export function MessagesInbox({
                 </div>
               </div>
 
-              {markReadMutation.isError && markReadMutation.variables === activeUsername && (
+              {markReadMutation.isError && markReadMutation.variables === activeKey && (
                 <p role="alert" className="px-[var(--app-page-padding-x)] py-2 text-sm text-error">
                   Could not mark messages read.{" "}
-                  <button type="button" className="underline" onClick={() => markReadMutation.mutate(activeUsername)}>
+                  <button type="button" className="underline" onClick={() => markReadMutation.mutate(activeKey)}>
                     Retry
                   </button>
                 </p>

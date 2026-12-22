@@ -23,7 +23,7 @@ export async function generateMetadata({
 
   const { data: referrer } = await supabase
     .from("users")
-    .select("id, is_public")
+    .select("id, is_public, timezone")
     .eq("username", username)
     .single();
 
@@ -31,7 +31,7 @@ export async function generateMetadata({
     return { title: "Join Straude" };
   }
 
-  const { totalSpend } = await loadReferralSpend(referrer.id);
+  const { totalSpend } = await loadReferralSpend(referrer.id, referrer.timezone);
 
   const description =
     totalSpend > 0
@@ -64,7 +64,7 @@ export default async function JoinPage({
 
   const { data: referrer } = await supabase
     .from("users")
-    .select("id, username, display_name, avatar_url, is_public")
+    .select("id, username, display_name, avatar_url, is_public, timezone")
     .eq("username", username)
     .single();
 
@@ -75,7 +75,7 @@ export default async function JoinPage({
   // Fetch stats in parallel
   const [{ monthName, monthlySpend, weeklySpend, totalSpend }, streakResult] =
     await Promise.all([
-      loadReferralSpend(referrer.id),
+      loadReferralSpend(referrer.id, referrer.timezone),
       supabase.rpc("calculate_user_streak", {
         p_user_id: referrer.id,
         p_freeze_days: 0,

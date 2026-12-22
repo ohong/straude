@@ -130,6 +130,7 @@ export async function GET(request: Request) {
   // 5. Leaderboard neighbors
   let leaderboard: {
     rank: number;
+    cost: number;
     total_users: number;
     above: Array<{ username: string; cost: number; rank: number }>;
     below: Array<{ username: string; cost: number; rank: number }>;
@@ -182,7 +183,7 @@ export async function GET(request: Request) {
       rank: rank + (i + 1),
     }));
 
-    leaderboard = { rank, total_users: totalUsers, above, below };
+    leaderboard = { rank, cost: userCost, total_users: totalUsers, above, below };
   }
 
   const headers: Record<string, string> = {};

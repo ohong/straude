@@ -1,5 +1,6 @@
 import { ImageResponse } from "next/og";
 import { type NextRequest } from "next/server";
+import { getAuthIdentity } from "@/lib/supabase/auth";
 import { createClient } from "@/lib/supabase/server";
 import { ShareCardImage } from "@/lib/utils/share-image";
 import { DEFAULT_SHARE_THEME, type ShareThemeId } from "@/lib/share-themes";
@@ -22,8 +23,8 @@ export async function GET(request: NextRequest, context: RouteContext) {
     .from("posts")
     .select(
       `
-      id, title, description, images,
-      user:users!posts_user_id_fkey(username, avatar_url, display_name),
+      id, user_id, title, description, images,
+      user:users!posts_user_id_fkey(username, avatar_url, display_name, is_public),
       daily_usage:daily_usage!posts_daily_usage_id_fkey(cost_usd, input_tokens, output_tokens, models, is_verified)
     `
     )
@@ -35,6 +36,9 @@ export async function GET(request: NextRequest, context: RouteContext) {
   }
 
   const userRow = Array.isArray(post.user) ? post.user[0] : post.user;
+  if (!userRow?.is_public && (await getAuthIdentity())?.id !== post.user_id) {
+    return new Response("Post not found", { status: 404 });
+  }
   const usageRow = Array.isArray(post.daily_usage)
     ? post.daily_usage[0]
     : post.daily_usage;
@@ -87,6 +91,7 @@ export async function GET(request: NextRequest, context: RouteContext) {
       `attachment; filename="straude-${id.slice(0, 8)}.png"`
     );
 
+    if (!userRow?.is_public) response.headers.set("Cache-Control", "private, no-store");
     return response;
   } catch (err) {
     console.error("Share image generation failed:", err);

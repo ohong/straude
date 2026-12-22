@@ -65,7 +65,7 @@ it("retries the same offset and updates a closed dropdown only after a successfu
     }
     const offset = Number(new URL(url, window.location.href).searchParams.get("offset"));
     offsets.push(offset);
-    if (offsets.length === 2) throw new Error("Offline");
+    if (read || offsets.length === 2) throw new Error("Offline");
     return Response.json(page(offset));
   });
   const client = new QueryClient();
@@ -89,6 +89,9 @@ it("retries the same offset and updates a closed dropdown only after a successfu
     failWrite = false;
     button("Mark all read").click();
     await vi.waitFor(() => expect(button("Mark all read")).toBeUndefined());
+    expect(client.getQueryData(queryKeys.notifications({ type: null, limit: 20 }))).toEqual({
+      pages: [page(0), page(20)], pageParams: [0, 20],
+    });
     expect(client.getQueryData(queryKeys.notifications())).toEqual(page(0));
   } finally {
     root.unmount();
