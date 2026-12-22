@@ -41,6 +41,10 @@ Published CLI 0.3.0 includes private workspace sync and requires ccusage 20.0.26
 - **Navigation and accessibility.** Fixed keyboard access to contribution details, country selection, dialogs and public page content. Restored missing avatars and sitemap entries beyond the first 1,000 profiles.
 - **Reporting.** Admin charts load the full history and flag incomplete reads. Lifetime spend includes sessions already logged for the next UTC date. Corrected admin activity counts, chart ranges, model labels and activation percentages. Incomplete usage results no longer trigger inactivity reminders.
 
+- **Pin web deployments to Node.js 24.** The Vercel web project no longer inherits the default Node.js major.
+
+- **Patched web dependencies.** Updated Sharp and DOMPurify, which process team favicons, and brought the PostCSS override up to the version requested by Next.js.
+
 - **Documented local-development commands run on the supported Bun toolchain.** The worktree Supabase stack and legacy status lookup reuse the running Bun executable. Under Node, the legacy lookup finds `bun` on `PATH`. `dev:local` writes the local Supabase environment before starting the web app.
 
 - **Admin usage value is no longer labeled as revenue.** The concentration card, API, and database function now describe the `daily_usage.cost_usd` aggregate as estimated API-equivalent usage value rather than customer payments.
