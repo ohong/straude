@@ -113,6 +113,15 @@ function v2Body(
   };
 }
 
+async function submitDay(userId: string, date: string) {
+  const body = v2Body(crypto.randomUUID(), "a".repeat(64), { date });
+  const result = await db.query(
+    `SELECT public.submit_usage_day_v2($1, $2, 'cli', 'UTC', $3, $4, $5, $6, true) AS outcome`,
+    [userId, body.request_id, body.installation, body.collector, body.entries[0], "b".repeat(64)],
+  );
+  expect(result.rows[0].outcome.status).toBe("committed");
+}
+
 type ExpectedSource = {
   agent: string;
   total_tokens: number;
@@ -371,20 +380,17 @@ describe("POST /api/usage/submit (real Supabase)", () => {
     expect(devices.rows.every((row) => row.device_id === sharedWebId)).toBe(true);
   });
 
-  it("repairs a proof-eligible historical duplicate and rolls the batch back exactly", async () => {
-    const userId = await insertUser(db, { username: "v2_repair" });
-    const deviceA = "10000000-0000-4000-8000-000000000001";
-    const deviceB = "20000000-0000-4000-8000-000000000002";
+  async function seedDuplicate(userId: string, ...devices: string[]) {
     const yesterday = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
     const dates = [yesterday, today];
 
     await db.query(
       `INSERT INTO public.usage_installation_aliases (
          device_id, user_id, canonical_device_id, name, created_at, updated_at
-       ) VALUES
-         ($2, $1, $2, 'same-host', now() - interval '2 days', now() - interval '2 days'),
-         ($3, $1, $3, 'same-host', now() - interval '1 day', now() - interval '1 day')`,
-      [userId, deviceA, deviceB],
+       )
+       SELECT device, $1, device, 'same-host', now() - (cardinality($2::uuid[]) - n + 1) * interval '1 day', now()
+       FROM unnest($2::uuid[]) WITH ORDINALITY AS ids(device, n)`,
+      [userId, devices],
     );
     await db.query(
       `INSERT INTO public.usage_agent_daily (
@@ -404,7 +410,7 @@ describe("POST /api/usage/submit (real Supabase)", () => {
          '{"name":"ccusage","version":"20.0.26","pricing_mode":"online"}'::jsonb
        FROM unnest($2::date[]) AS day
        CROSS JOIN unnest($3::uuid[]) AS device`,
-      [userId, dates, [deviceA, deviceB]],
+      [userId, dates, devices],
     );
     await db.query(
       `INSERT INTO public.device_usage (
@@ -421,7 +427,7 @@ describe("POST /api/usage/submit (real Supabase)", () => {
          '{"name":"ccusage","version":"20.0.26","pricing_mode":"online"}'::jsonb
        FROM unnest($2::date[]) AS day
        CROSS JOIN unnest($3::uuid[]) AS device`,
-      [userId, dates, [deviceA, deviceB]],
+      [userId, dates, devices],
     );
     const daily = await db.query<{ id: string; date: string }>(
       `INSERT INTO public.daily_usage (
@@ -452,6 +458,23 @@ describe("POST /api/usage/submit (real Supabase)", () => {
         [userId, row.id, generated, row.date],
       );
     }
+  }
+
+  it("repairs a proof-eligible historical duplicate and rolls the batch back exactly", async () => {
+    const userId = await insertUser(db, { username: "v2_repair" });
+    const deviceA = "10000000-0000-4000-8000-000000000001";
+    const deviceB = "20000000-0000-4000-8000-000000000002";
+    const second = await insertUser(db, { username: "second_repair" });
+    await seedDuplicate(userId, deviceA, deviceB);
+    await seedDuplicate(second, crypto.randomUUID(), crypto.randomUUID());
+    const earlier = new Date(Date.now() - 2 * 86_400_000).toISOString().slice(0, 10);
+    await submitDay(second, earlier);
+    const unrelated = () => db.query(
+      "SELECT to_jsonb(d) AS snapshot FROM daily_usage d WHERE user_id = $1 AND date = $2",
+      [second, earlier],
+    );
+    const untouched = (await unrelated()).rows;
+    expect(untouched).toHaveLength(1);
 
     await db.query("SELECT public.discover_usage_device_candidates($1)", [userId]);
     const candidateBefore = await db.query(
@@ -475,7 +498,12 @@ describe("POST /api/usage/submit (real Supabase)", () => {
       "SELECT public.run_usage_repair_batch($1, 25) AS result",
       [batchId],
     );
-    expect(run.rows[0]!.result.complete).toBe(true);
+    expect(run.rows[0]!.result).toMatchObject({ complete: true, processed: 2 });
+    expect((await unrelated()).rows).toEqual(untouched);
+    const evidence = await db.query(
+      "SELECT * FROM usage_corrections_ledger WHERE batch_id = $1 AND after_row IS NULL", [batchId],
+    );
+    expect(evidence.rows).toEqual([]);
 
     const repaired = await db.query(
       `SELECT
@@ -501,7 +529,28 @@ describe("POST /api/usage/submit (real Supabase)", () => {
       custom_title: "Keep this custom title",
     });
 
-    await db.query("SELECT public.rollback_usage_repair_batch($1)", [batchId]);
+    const rollback = () => db.query("SELECT public.rollback_usage_repair_batch($1)", [batchId]);
+    for (const change of [
+      () => db.query("UPDATE posts SET description = 'Updated' WHERE user_id = $1 AND usage_generated_title", [userId]),
+      () => submitDay(userId, today),
+    ]) {
+      await db.query("BEGIN");
+      try {
+        await change();
+        await db.query("SAVEPOINT changed");
+        await expect(rollback()).rejects.toThrow("Rollback conflict");
+        await db.query("ROLLBACK TO changed");
+        const batch = await db.query("SELECT status FROM usage_repair_batches WHERE id = $1", [batchId]);
+        expect(batch.rows).toEqual([{ status: "completed" }]);
+      } finally {
+        await db.query("ROLLBACK");
+      }
+    }
+    await rollback();
+    expect((await unrelated()).rows).toEqual(untouched);
+    expect((await db.query(
+      "SELECT total_tokens::int FROM device_usage WHERE user_id = $1 AND date <> $2", [second, earlier],
+    )).rows).toEqual(Array(4).fill({ total_tokens: 160 }));
     const restored = await db.query(
       `SELECT
          (SELECT count(*)::int FROM public.device_usage WHERE user_id = $1) AS devices,
@@ -531,6 +580,99 @@ describe("POST /api/usage/submit (real Supabase)", () => {
       generated_title: expect.stringContaining("$0.50"),
       custom_title: "Keep this custom title",
     });
+  });
+
+  it.each([false, true])("repairs overlapping pairs and rolls back with keep-separate=%s", async (separate) => {
+    const userId = await insertUser(db);
+    const devices = [crypto.randomUUID(), crypto.randomUUID(), crypto.randomUUID()].sort();
+    await seedDuplicate(userId, ...devices);
+    await db.query("BEGIN");
+    try {
+      await db.query("SET LOCAL ROLE service_role");
+      await db.query("SET LOCAL TIME ZONE 'Asia/Tokyo'");
+      await db.query("SELECT discover_usage_device_candidates($1)", [userId]);
+      if (separate) {
+        await db.query(
+          `SELECT resolve_usage_device_candidate(user_id, id, 'keep_separate')
+           FROM usage_device_reconciliation_candidates
+           WHERE user_id = $1 AND device_id_a = $2 AND device_id_b = $3`,
+          [userId, devices[1], devices[2]],
+        );
+      }
+      const snapshot = async () => (await db.query(
+        `SELECT (SELECT jsonb_agg(d ORDER BY date, device_id) FROM device_usage d WHERE user_id = $1) AS devices,
+                (SELECT jsonb_agg(a ORDER BY date, device_id, agent) FROM usage_agent_daily a WHERE user_id = $1) AS agents,
+                (SELECT jsonb_agg(c ORDER BY id) FROM usage_device_reconciliation_candidates c WHERE user_id = $1) AS pairs,
+                (SELECT jsonb_agg(a ORDER BY device_id) FROM usage_installation_aliases a WHERE user_id = $1) AS aliases`,
+        [userId],
+      )).rows[0];
+      const before = await snapshot();
+      expect(before.devices).toHaveLength(6);
+      expect(before.pairs).toHaveLength(3);
+      const { rows: [{ id }] } = await db.query("SELECT start_usage_repair_batch('shared device') AS id");
+      const run = await db.query("SELECT run_usage_repair_batch($1, 25) AS result", [id]);
+      expect(run.rows[0].result).toMatchObject({ complete: true, processed: separate ? 1 : 2 });
+      const repaired = await snapshot();
+      expect(repaired.devices).toHaveLength(separate ? 4 : 2);
+      if (separate) {
+        expect(repaired.aliases[1].canonical_device_id).not.toBe(repaired.aliases[2].canonical_device_id);
+        expect(repaired.pairs.map((pair: { status: string }) => pair.status).sort()).toEqual([
+          "kept_separate", "kept_separate", "merged",
+        ]);
+        // Repair extends the user's decision to both pairs across the same groups. Sync must preserve it.
+        await db.query("SAVEPOINT sync");
+        const sync = await db.query(
+          `SELECT apply_usage_device_overlap_evidence(user_id, id, ARRAY[device_id_a], $2, $3) AS status
+           FROM usage_device_reconciliation_candidates WHERE user_id = $1 AND status = 'kept_separate'`,
+          [userId, today, { agents: [v2Agent()] }],
+        );
+        expect(sync.rows).toEqual([{ status: "kept_separate" }, { status: "kept_separate" }]);
+        expect((await snapshot()).aliases).toEqual(repaired.aliases);
+        await db.query("ROLLBACK TO sync");
+      } else {
+        expect(repaired.pairs).toEqual(Array(3).fill(expect.objectContaining({ status: "merged" })));
+      }
+      const decisions = await db.query(
+        `SELECT row_key, after_row FROM usage_corrections_ledger
+         WHERE batch_id = $1 AND table_name = 'usage_device_reconciliation_decisions'`, [id],
+      );
+      expect(decisions.rows).toHaveLength(separate ? 1 : 2);
+      for (const { row_key, after_row } of decisions.rows) {
+        expect(after_row).toMatchObject({ id: expect.any(String), decision: "merge" });
+        expect(after_row.id).toBe(row_key.id);
+      }
+      await db.query("SET LOCAL TIME ZONE 'America/Vancouver'");
+      await db.query("SELECT rollback_usage_repair_batch($1)", [id]);
+      await db.query("SET LOCAL TIME ZONE 'Asia/Tokyo'");
+      expect(await snapshot()).toEqual(before);
+    } finally {
+      await db.query("ROLLBACK");
+    }
+  });
+
+  it("rolls back older aggregate evidence serialized in a different time zone", async () => {
+    const userId = await insertUser(db);
+    await submitDay(userId, today);
+    await db.query("BEGIN");
+    try {
+      await db.query("SET LOCAL ROLE service_role");
+      await db.query("UPDATE daily_usage SET cost_usd = 1 WHERE user_id = $1", [userId]);
+      const { rows: [{ id }] } = await db.query("SELECT start_usage_repair_batch('aggregate') AS id");
+      await db.query("SELECT run_usage_repair_batch($1, 25)", [id]);
+      await db.query("SET LOCAL TIME ZONE 'Asia/Tokyo'");
+      const legacy = await db.query(
+        `UPDATE usage_corrections_ledger l SET after_row = to_jsonb(d)
+         FROM daily_usage d WHERE l.batch_id = $1 AND l.table_name = 'daily_usage'
+           AND d.id = (l.after_row ->> 'id')::uuid AND d.cost_usd = 0.25`, [id],
+      );
+      expect(legacy.rowCount).toBe(1);
+      await db.query("SET LOCAL TIME ZONE 'America/Vancouver'");
+      await db.query("SELECT rollback_usage_repair_batch($1)", [id]);
+      const restored = await db.query("SELECT cost_usd::float AS cost FROM daily_usage WHERE user_id = $1", [userId]);
+      expect(restored.rows).toEqual([{ cost: 1 }]);
+    } finally {
+      await db.query("ROLLBACK");
+    }
   });
 
   it("orders discovery and manual resolution locks without a deadlock", async () => {
@@ -1189,6 +1331,53 @@ describe("POST /api/usage/submit (real Supabase)", () => {
     });
   });
 
+  it("serializes deletion with syncs and revokes only non-owner workspace access", async () => {
+    const userId = await insertUser(db, { username: "deleting" });
+    const owner = await insertUser(db);
+    for (const role of ["member", "owner"]) {
+      await db.query(
+        `WITH space AS (
+           INSERT INTO workspaces(name, created_by) VALUES ($1, $2) RETURNING id
+         ), membership AS (
+           INSERT INTO workspace_members(workspace_id, user_id, role)
+           SELECT id, $3, $1 FROM space RETURNING workspace_id
+         )
+         INSERT INTO workspace_sources(workspace_id, user_id, installation_id, name)
+         SELECT workspace_id, $3, gen_random_uuid(), 'work' FROM membership`,
+        [role, role === "member" ? owner : userId, userId],
+      );
+    }
+
+    const other = await openTestDb();
+    try {
+      const { rows: [{ pid }] } = await other.query("SELECT pg_backend_pid() AS pid");
+      await db.query("BEGIN");
+      await submitDay(userId, today);
+      const deletion = other.query("SELECT public.delete_straude_account($1, 'deleting') AS ok", [userId]);
+      await expect.poll(async () => (await db.query(
+        "SELECT pg_backend_pid() = ANY(pg_blocking_pids($1)) AS blocked", [pid],
+      )).rows[0].blocked).toBe(true);
+      await db.query("COMMIT");
+      expect((await deletion).rows[0].ok).toBe(true);
+    } finally {
+      await db.query("ROLLBACK");
+      await other.end();
+    }
+
+    await expect(submitDay(userId, today)).rejects.toMatchObject({ code: "42501" });
+    for (const table of ["posts", "device_usage", "usage_agent_daily", "usage_installation_aliases", "usage_submission_outcomes"]) {
+      expect((await db.query(`SELECT 1 FROM ${table} WHERE user_id = $1`, [userId])).rows).toEqual([]);
+    }
+    expect((await db.query(
+      `SELECT role, removed_at IS NOT NULL AS removed, revoked_at IS NOT NULL AS revoked
+       FROM workspace_members JOIN workspace_sources USING (user_id, workspace_id)
+       WHERE user_id = $1 ORDER BY role`, [userId],
+    )).rows).toEqual([
+      { role: "member", removed: true, revoked: true },
+      { role: "owner", removed: false, revoked: false },
+    ]);
+  });
+
   it("erases owned v2 state with service credentials while preserving aggregate usage and other accounts", async () => {
     const userId = await insertUser(db, { username: "v2_delete" });
     const otherId = await insertUser(db, { username: "v2_preserve" });
@@ -1301,7 +1490,7 @@ describe("POST /api/usage/submit (real Supabase)", () => {
            'usage_web_installation_id', 'submit_usage_day_v2',
            'list_usage_device_candidates', 'discover_usage_device_candidates',
            'resolve_usage_device_candidate', 'start_usage_repair_batch',
-           'run_usage_repair_batch', 'rollback_usage_repair_batch',
+           'run_usage_repair_batch', 'rollback_usage_repair_batch', 'usage_repair_evidence_utc',
            'apply_usage_device_overlap_evidence', 'usage_device_day_token_fingerprint',
            'usage_entry_token_fingerprint'
          )`,
@@ -1311,7 +1500,7 @@ describe("POST /api/usage/submit (real Supabase)", () => {
     expect(functionRoles).not.toContain("anon");
     expect(functionRoles).not.toContain("authenticated");
     expect(functionRoles).not.toContain("PUBLIC");
-    expect(new Set(functionGrants.rows.filter((row) => row.grantee === "service_role").map((row) => row.routine_name)).size).toBe(11);
+    expect(new Set(functionGrants.rows.filter((row) => row.grantee === "service_role").map((row) => row.routine_name)).size).toBe(12);
 
     // Exercise PostgreSQL's permission boundary, including the new overlap helper.
     const privateCalls = [
