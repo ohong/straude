@@ -166,7 +166,7 @@ export function MessagesInbox({
   const [loadingEarlier, setLoadingEarlier] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
-  const readingHistory = useRef<string | null>(null);
+  const [readingHistory, setReadingHistory] = useState(false);
   const suppressNextScrollRef = useRef(false);
 
   const isPhone = shellMode === "phone";
@@ -261,11 +261,17 @@ export function MessagesInbox({
   }, [activeKey, queryClient]);
 
   useEffect(() => {
-    for (const thread of threads.slice(0, 3)) {
+    for (const [index, thread] of threads.entries()) {
       const key = thread.counterpart_id;
       if (key === activeKey) continue;
+      const queryKey = queryKeys.messageConversation(key);
+      const cached = queryClient.getQueryData<ConversationResponse>(queryKey);
+      if (cached && cached.messages.at(-1)?.id !== thread.last_message_id) {
+        void queryClient.invalidateQueries({ queryKey, refetchType: "none" });
+      }
+      if (index >= 3) continue;
       queryClient.prefetchQuery({
-        queryKey: queryKeys.messageConversation(key),
+        queryKey,
         queryFn: () => fetchConversation(key),
         staleTime: 10_000,
       });
@@ -347,7 +353,7 @@ export function MessagesInbox({
   });
 
   useEffect(() => {
-    if (!activeKey || !counterpart || !currentUserId) return;
+    if (readingHistory || !activeKey || !counterpart || !currentUserId) return;
     const unread = messages.findLast(
       (message) => message.recipient_id === currentUserId && !message.read_at
     );
@@ -361,6 +367,7 @@ export function MessagesInbox({
     currentUserId,
     markReadMutation,
     messages,
+    readingHistory,
   ]);
 
   useEffect(() => {
@@ -369,10 +376,9 @@ export function MessagesInbox({
       suppressNextScrollRef.current = false;
       return;
     }
-    if (readingHistory.current === counterpart.id) return;
-    readingHistory.current = null;
+    if (readingHistory) return;
     messagesEndRef.current?.scrollIntoView({ block: "end" });
-  }, [conversationLoading, counterpart, messages]);
+  }, [conversationLoading, counterpart, messages, readingHistory]);
 
   async function loadEarlierMessages() {
     if (
@@ -426,12 +432,14 @@ export function MessagesInbox({
 
   function selectConversation(thread: DirectMessageThread) {
     setError(null);
+    if (thread.counterpart_id !== activeKey) setReadingHistory(false);
     setSelection(thread.counterpart_id);
     const username = thread.counterpart_username ?? thread.counterpart_id;
     window.history.replaceState(null, "", `/messages?with=${encodeURIComponent(username)}`);
   }
 
   function clearConversation() {
+    setReadingHistory(false);
     setSelection(null);
     setError(null);
     window.history.replaceState(null, "", "/messages");
@@ -887,7 +895,7 @@ export function MessagesInbox({
               <div
                 onScroll={({ currentTarget }) => {
                   const { scrollTop, scrollHeight, clientHeight } = currentTarget;
-                  readingHistory.current = scrollHeight - clientHeight - scrollTop > 1 ? counterpart.id : null;
+                  setReadingHistory(scrollHeight - clientHeight - scrollTop > 1);
                 }}
                 className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-[var(--app-page-padding-x)] py-4"
               >

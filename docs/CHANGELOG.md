@@ -36,6 +36,10 @@ Published CLI 0.3.0 includes private workspace sync and requires ccusage 20.0.26
 
 ### Fixed
 
+- New messages stay unread while you browse older messages. Returning to the bottom marks them read.
+- Opening a conversation now shows the message from its latest inbox preview. Reopening a conversation on a phone scrolls to the newest message.
+- Workspace owners can see the email address on a new invitation sent after removing a member. Earlier invitations stay redacted.
+- Leaderboards now count only verified usage. A newer manual import no longer hides a synced day from the daily leaderboard.
 - The inbox refreshes when you return, keeping drafts and your place in older messages.
 - Workspace rosters and invitation history hide removed members’ email addresses.
 - Shared stats and recaps describe activity across coding agents.

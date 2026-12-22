@@ -1,5 +1,11 @@
 # Architecture & Design Decisions
 
+## Rank only verified usage (2026-12-21)
+
+All four leaderboard views count only daily usage with `is_verified = true`. The daily view selects each user's latest verified date within its existing window so a newer manual import cannot displace it.
+
+Filtering in the views keeps every leaderboard reader consistent with the import page. Filtering in individual clients would leave other readers counting imports. The underlying usage rows, personal and site totals, levels and streaks stay unchanged.
+
 ## Enforce codebase hygiene and safety invariants deterministically (2026-12-08)
 
 **Decision:** Move recurring codebase rules from prose guidelines into fast deterministic checks run locally and in CI:
