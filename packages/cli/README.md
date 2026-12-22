@@ -14,7 +14,7 @@ Running with no arguments performs a smart sync: logs you in if needed, then pus
 
 ## Requirements
 
-- Node 20+
+- Node.js `^20.20.0 || >=22.22.0`
 - Local session data from any source supported by ccusage.
 
 Straude invokes its installed [`ccusage`](https://github.com/ccusage/ccusage) dependency directly. It accepts any stable release `>=20.0.26`, while the repository lockfile keeps CI reproducible. Fresh Straude installs can therefore resolve newer collector support, including a future major whose output still satisfies Straude's strict schema and accounting checks; an existing installation keeps its current `node_modules` until the package is reinstalled or upgraded. Live LiteLLM pricing is required, and Straude retries when a first-party model on Claude Code or Codex has tokens but no price. Unpriced third-party models are excluded along with their tokens. Straude uses ccusage's unified per-agent report, so future source and model IDs do not need a Straude allowlist update.

@@ -218,6 +218,9 @@ export function parseCliArgs(args: string[]): ParsedCliArgs {
   if (options.auto && options.noAuto) {
     throw new CliArgumentError("--auto and --no-auto cannot be used together.");
   }
+  if (options.dryRun && options.auto) {
+    throw new CliArgumentError("--dry-run and --auto cannot be used together.");
+  }
 
   if (options.time !== undefined && (!options.auto || options.autoMechanism === "hooks")) {
     throw new CliArgumentError("--time requires --auto with the daily scheduler.");
@@ -245,7 +248,7 @@ export function assertSupportedNodeRuntime(version = process.versions.node): voi
   const major = match ? Number(match[1]) : Number.NaN;
   if (!Number.isSafeInteger(major) || major < 20) {
     throw new CliArgumentError(
-      `Straude requires Node.js 20 or newer (detected ${version}). Update Node.js and retry.`,
+      `Straude requires Node.js ^20.20.0 || >=22.22.0 (detected ${version}). Update Node.js and retry.`,
     );
   }
 }

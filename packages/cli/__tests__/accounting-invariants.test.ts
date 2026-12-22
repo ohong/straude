@@ -195,6 +195,8 @@ describe("CLI push date-range and argument invariants", () => {
       CliArgumentError,
     );
     expect(() => parseCliArgs(["push", "--days=3"])).toThrow(CliArgumentError);
+    expect(() => parseCliArgs(["--dry-run", "--auto"])).toThrow(CliArgumentError);
+    expect(() => parseCliArgs(["push", "--auto", "--dry-run"])).toThrow(CliArgumentError);
     expect(() => parseCliArgs(["status", "--days", "3"])).toThrow(CliArgumentError);
     expect(() => parseCliArgs(["workspace", "connect", "11111111-1111-4111-8111-111111111111"])).not.toThrow();
     expect(() => parseCliArgs(["--auto", "hooks", "status"])).toThrow(CliArgumentError);

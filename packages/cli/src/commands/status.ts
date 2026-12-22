@@ -1,3 +1,4 @@
+import { formatTokens } from "@straude/shared/format";
 import { loadWorkspaceSource } from "../lib/workspace-source.js";
 import { workspaceStatus } from "./workspace.js";
 import { requireAuth } from "../lib/auth.js";
@@ -25,6 +26,9 @@ export async function statusCommand(apiUrl?: string): Promise<void> {
     console.log(username ? `@${username}` : "Your account");
     console.log(`  Streak: ${dashboard.streak} day${dashboard.streak !== 1 ? "s" : ""}`);
     console.log(`  This week: $${dashboard.week_cost.toFixed(2)}`);
+    if (dashboard.total_output_tokens != null && dashboard.total_output_tokens > 0) {
+      console.log(`  ${formatTokens(dashboard.total_output_tokens)} lifetime output tokens`);
+    }
     if (dashboard.leaderboard) {
       console.log(`  Global rank: #${dashboard.leaderboard.rank}`);
     }

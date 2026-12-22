@@ -211,6 +211,10 @@ main()
   .catch((err: unknown) => {
     exitCode = classifyError(err);
     process.exitCode = exitCode;
+    if (err instanceof CliArgumentError) {
+      console.error(`${err.code}: ${err.message}`);
+      return;
+    }
     let config = null;
     try {
       config = loadConfig();
@@ -227,9 +231,7 @@ main()
         command: activeCommand ?? "unknown",
       });
     }
-    const prefix = err instanceof NonInteractiveLoginError
-      ? "AUTH_REQUIRED: "
-      : err instanceof CliArgumentError ? `${err.code}: ` : "Error: ";
+    const prefix = err instanceof NonInteractiveLoginError ? "AUTH_REQUIRED: " : "Error: ";
     console.error(`${prefix}${errorMessage(err)}`);
   })
   .finally(() =>

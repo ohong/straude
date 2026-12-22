@@ -28,7 +28,6 @@ const ERROR_CATEGORIES = new Map([
   ["ConfigCorruptError", "config_corrupt"],
   ["SyncStateCorruptError", "sync_state_corrupt"],
   ["InstallationIdentityError", "installation_identity"],
-  ["CliArgumentError", "invalid_arguments"],
   ["NonInteractiveLoginError", "authentication_required"],
   ["LoginCommandError", "login_failed"],
   ["TypeError", "type_error"],
