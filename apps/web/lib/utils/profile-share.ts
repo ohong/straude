@@ -1,6 +1,6 @@
 function buildProfileShareText(username: string) {
   return [
-    `My Claude Code stats on Straude`,
+    `My coding agent stats on Straude`,
     `52 weeks of tracked work by @${username}`,
   ].join("\n");
 }

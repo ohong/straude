@@ -29,6 +29,7 @@ export interface OpenStats {
   avgWeeklySpend: number;
   totalTokens: number;
   totalSessions: number;
+  daysLogged: number | null;
   avgStreak: number;
   totalStreaks: number;
   concentration: ConcentrationRow[];
@@ -157,6 +158,7 @@ function normalizeOpenStats(
     totalSpend: normalizeNumber(record.totalSpend),
     avgWeeklySpend: normalizeNumber(record.avgWeeklySpend),
     totalTokens: normalizeNumber(record.totalTokens),
+    daysLogged: typeof record.daysLogged === "number" ? record.daysLogged : null,
     totalSessions: normalizeNumber(record.totalSessions),
     avgStreak: normalizeNumber(record.avgStreak),
     totalStreaks: normalizeNumber(record.totalStreaks),
@@ -328,6 +330,7 @@ function buildOpenStats(params: {
     totalSpend,
     avgWeeklySpend,
     totalTokens,
+    daysLogged: usageRows.length,
     totalSessions,
     avgStreak,
     totalStreaks,
@@ -437,6 +440,7 @@ function createPlaceholderOpenStats(): OpenStats {
     totalSpend: 0,
     avgWeeklySpend: 0,
     totalTokens: 0,
+    daysLogged: null,
     totalSessions: 0,
     avgStreak: 0,
     totalStreaks: 0,

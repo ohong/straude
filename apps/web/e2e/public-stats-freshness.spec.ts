@@ -216,7 +216,7 @@ test.describe("public snapshot freshness (exclusive local database)", () => {
         expect(jsonLd.join(" ")).not.toContain('"@type":"FAQPage"');
         await capture(page, info, "open-unavailable");
         await openPage(page, "/");
-        await expect(page.getByText("Sessions Logged", { exact: false }).first()).toContainText("---");
+        await expect(page.getByText("Days Logged", { exact: false }).first()).toContainText("---");
         await expect(page.getByText("Snapshot Captured", { exact: false })).toHaveCount(0);
         await capture(page, info, "landing-unavailable");
       });
@@ -235,7 +235,7 @@ test.describe("public snapshot freshness (exclusive local database)", () => {
         expect(stats.concentrationBasis).toBe("percentiles");
         for (const [field, sqlField] of Object.entries({
           trackedUsers: "tracked_users", totalUsers: "total_users", totalSpend: "total_spend",
-          totalTokens: "total_tokens", totalSessions: "total_sessions", totalStreaks: "total_streaks",
+          totalTokens: "total_tokens", totalSessions: "total_sessions", daysLogged: "rows", totalStreaks: "total_streaks",
           avgStreak: "avg_streak", avgWeeklySpend: "avg_weekly_spend",
         })) expect(Number(stats[field]), field).toBeCloseTo(Number(expected[sqlField as keyof Totals]), 7);
         const concentration = stats.concentration as Array<{ segment: string; user_count: number; total_spend: number; pct_of_total: number }>;
@@ -252,7 +252,7 @@ test.describe("public snapshot freshness (exclusive local database)", () => {
         await expect(page.getByRole("row").filter({ has: page.getByRole("cell", { name: "Top 1%", exact: true }) })).toContainText(`${concentration.find(row => row.segment === "top_1")!.pct_of_total}%`);
         await capture(page, info, "open-fresh");
         await openPage(page, "/");
-        await expect(page.getByText("Sessions Logged", { exact: false }).first()).toContainText(expected.total_sessions.toLocaleString("en-US"));
+        await expect(page.getByText("Days Logged", { exact: false }).first()).toContainText(expected.rows.toLocaleString("en-US"));
         await expect(page.getByText("Latest Streak Days", { exact: false }).first()).toContainText(expected.total_streaks.toLocaleString("en-US"));
         await expect(page.getByText("Snapshot Captured", { exact: false }).first()).toContainText(receipt.snapshotDate);
         await capture(page, info, "landing-fresh");

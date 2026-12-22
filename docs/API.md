@@ -682,23 +682,6 @@ Send nudge emails to users who signed up ~24 hours ago but never pushed usage da
 
 - **Response**: `{ sent: number, skipped: number, errors?: string[] }`
 
-### `GET /api/cron/nudge-empty-profile`
-
-One-shot endpoint: send "empty profile" nudge emails to onboarded users with no usage data.
-
-- **Query params**:
-  - `send` — `true` to actually send (default: dry-run)
-- **Response (dry-run)**: `{ dry_run: true, would_send: number, users: { id, username }[] }`
-- **Response (send)**: `{ sent: number, skipped: number, errors?: string[] }`
-
-### `GET /api/cron/weekly-digest`
-
-One-time manual endpoint to send weekly digest activation emails to unactivated users.
-
-- **Query params**:
-  - `send` — `true` to actually send (default: dry-run)
-- **Response**: Digest send report
-
 ## Account and sharing
 
 ### `DELETE /api/users/me`
