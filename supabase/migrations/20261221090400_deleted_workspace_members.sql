@@ -177,8 +177,15 @@ $$;
 CREATE OR REPLACE FUNCTION private.remove_deleted_workspace_member()
 RETURNS trigger LANGUAGE plpgsql SECURITY INVOKER SET search_path = '' AS $$
 BEGIN
-  UPDATE public.workspace_members SET removed_at = now()
-  WHERE user_id = NEW.id AND role = 'member' AND removed_at IS NULL;
+  WITH removed AS (
+    UPDATE public.workspace_members SET removed_at = now()
+    WHERE user_id = NEW.id AND role = 'member' AND removed_at IS NULL
+    RETURNING workspace_id, email
+  )
+  UPDATE public.workspace_invites i SET revoked_at = now()
+  FROM removed m
+  WHERE i.workspace_id = m.workspace_id AND i.email = m.email
+    AND i.accepted_at IS NULL AND i.revoked_at IS NULL;
 
   UPDATE public.workspace_sources s SET revoked_at = now()
   FROM public.workspace_members m
