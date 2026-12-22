@@ -18,7 +18,7 @@ import {
 } from "@straude/shared/usage-protocol";
 import { isNewerCollectorVersion } from "../lib/collector-version.js";
 import { MAX_BACKFILL_DAYS, DEFAULT_SYNC_DAYS, CLI_VERSION } from "../config.js";
-import { apiRequest, ApiHttpError, ApiTimeoutError } from "../lib/api.js";
+import { apiErrorMessage, apiRequest, ApiHttpError, ApiTimeoutError } from "../lib/api.js";
 import { loadConfig, updateConfig, type StraudeConfig } from "../lib/auth.js";
 import {
   addCalendarDays,
@@ -57,7 +57,6 @@ import {
   TELEMETRY_SHUTDOWN_TIMEOUT_MS,
   errorMessage,
   reportUsagePushFailed,
-  shutdownTelemetryWithTimeout,
 } from "../lib/telemetry.js";
 import { NonInteractiveLoginError, loginCommand } from "./login.js";
 import type { DashboardData as DashboardResponse } from "../components/PushSummary.js";
@@ -101,6 +100,7 @@ interface SubmitBatchResult {
   exitCode: number;
   results: DatedUsageResult[];
   skippedDates: Set<string>;
+  failureMessage?: string;
   identityConflict: boolean;
   retryCount: number;
 }
@@ -393,6 +393,14 @@ function isCatchUp(batch: PendingUsageBatch, date: string): boolean {
     && !batch.explicit_dates?.includes(date);
 }
 
+function safeSyncMessage(message: string, tokens: Set<string>): string {
+  if (/<[!/?a-z]|\bbearer\s|\beyJ[\w-]+\.[\w-]+\./i.test(message)
+    || [...tokens].some(token => message.includes(token))) {
+    return "The server returned an invalid or sensitive error message.";
+  }
+  return message;
+}
+
 async function submitBatch(
   config: StraudeConfig,
   batch: PendingUsageBatch,
@@ -400,6 +408,7 @@ async function submitBatch(
   onSettled: (entry: UsageEntryV2, outcome: "accepted" | "skipped") => void,
 ): Promise<SubmitBatchResult> {
   let submitDeadline = Date.now() + SUBMIT_DEADLINE_MS;
+  const tokens = new Set([config.token]);
   const terminal = new Map<string, UsageOutcomeV2>();
   const skippedDates = new Set<string>();
   const today = new Date().toLocaleDateString("sv-SE", { timeZone: batch.request.timezone });
@@ -425,15 +434,28 @@ async function submitBatch(
             "X-Straude-CLI-Version": CLI_VERSION,
             "X-Straude-Retry-Attempt": String(attempt),
           },
-          timeoutMs: Math.max(1, submitDeadline - Date.now()),
+          timeoutMs: SUBMIT_DEADLINE_MS,
+          onInteractiveLogin: () => {
+            tokens.add(config.token);
+            submitDeadline = Date.now() + SUBMIT_DEADLINE_MS;
+          },
           deadlineAt: submitDeadline,
           maxRetries: 0,
           acceptedStatuses: [400, 409, 503],
-          onAcceptedError: (error) => { if (error.status === 503) serviceError = error; },
+          onAcceptedError: (error) => { serviceError = error; },
         },
       );
+      tokens.add(config.token);
       const parsed = parseUsageSubmitResponseV2(rawResponse);
       if (!parsed.ok) {
+        if (serviceError) {
+          serviceError = new ApiHttpError(
+            apiErrorMessage(rawResponse) ?? serviceError.message,
+            serviceError.status,
+            serviceError.retryAfterMs,
+          );
+          throw serviceError;
+        }
         throw new Error(
           `Invalid v2 usage response (${parsed.error.code}): ${parsed.error.message}`,
         );
@@ -540,6 +562,9 @@ async function submitBatch(
         complete: false,
         exitCode,
         results: [],
+        failureMessage: error instanceof SyntaxError
+          ? "The server returned invalid JSON."
+          : safeSyncMessage(errorMessage(error), tokens),
         skippedDates,
         identityConflict: false,
         retryCount: attempt,
@@ -553,7 +578,8 @@ async function submitBatch(
   const exitCode = outcomeExitCode(outcomes);
   for (const outcome of outcomes) {
     if (!outcome.error) continue;
-    console.error(`${outcome.date}: ${outcome.error.code}: ${outcome.error.message}`);
+    const detail = safeSyncMessage(`${outcome.error.code}: ${outcome.error.message}`, tokens);
+    console.error(`${outcome.date}: ${detail}`);
     reportUsagePushFailed(config, new Error("Usage date was rejected"), {
       command: "push",
       stage: "submit",
@@ -861,7 +887,24 @@ export async function pushCommand(
       }
       return coversUsage(entry, previous.request.entries[0]!, replacement !== "accepted");
     }
+    let syncedAny = false;
+    function reportFailure(result: SubmitBatchResult): number {
+      if (result.failureMessage && result.exitCode !== CLI_EXIT.AUTH_REQUIRED) {
+        console.error(`Sync error: ${result.failureMessage}`);
+      }
+      const summary = syncedAny ? "Usage was partially synced." : "No usage was synced.";
+      const guidance = result.identityConflict
+        ? "Device identity conflict. Run `straude devices` in an interactive terminal to resolve it."
+        : result.exitCode === CLI_EXIT.AUTH_REQUIRED
+        ? "AUTH_REQUIRED: Run `straude login` in an interactive terminal."
+        : result.exitCode === CLI_EXIT.PERMANENT
+        ? "Fix the reported error before retrying."
+        : "Saved dates will retry on the next sync.";
+      console.error(`${summary} ${guidance}`);
+      return result.exitCode;
+    }
     function retireCovered(entry: UsageEntryV2, replacement: PendingUsageBatch | "accepted" | "skipped") {
+      if (replacement === "accepted") syncedAny = true;
       const saved = oversized.get(entry.date);
       if (!saved) return;
       const remaining = saved.filter(previous => {
@@ -935,16 +978,7 @@ export async function pushCommand(
       const pendingResult = await submitBatch(config, pending, waitForRateLimit, retireCovered);
       printSkippedDates(pendingResult.skippedDates);
       if (!pendingResult.complete) {
-        console.error(
-          pendingResult.identityConflict
-            ? "Device identity conflict. Run `straude devices` in an interactive terminal to resolve it."
-            : pendingResult.exitCode === CLI_EXIT.AUTH_REQUIRED
-            ? "AUTH_REQUIRED: Run `straude login` in an interactive terminal."
-            : pendingResult.exitCode === CLI_EXIT.PERMANENT
-            ? "A saved request failed. Check the reported dates and configuration before retrying."
-            : "A prior usage batch remains unsynced and will be retried without recollecting.",
-        );
-        return pendingResult.exitCode;
+        return reportFailure(pendingResult);
       }
       finishPart(pending, backlog);
       if (pendingResult.skippedDates.size < pending.request.entries.length) {
@@ -996,7 +1030,6 @@ export async function pushCommand(
           pricingMode: CCUSAGE_DEFAULT_PRICING_MODE,
         }),
       });
-      await shutdownTelemetryWithTimeout();
       console.error(`\nFailed to collect usage: ${errorMessage(error)}`);
       return exitCode;
     } finally {
@@ -1118,6 +1151,7 @@ export async function pushCommand(
           submitted.complete = false;
           submitted.exitCode = result.exitCode;
           submitted.identityConflict = result.identityConflict;
+          submitted.failureMessage = result.failureMessage;
           break;
         }
         submitted.results.push(...result.results);
@@ -1129,19 +1163,7 @@ export async function pushCommand(
       syncSpinner.stop();
     }
     printSkippedDates(submitted.skippedDates);
-    if (!submitted.complete) {
-      console.error(
-        submitted.identityConflict
-          ? "Device identity conflict. Run `straude devices` in an interactive terminal to resolve it."
-          : submitted.exitCode === CLI_EXIT.AUTH_REQUIRED
-          ? "AUTH_REQUIRED: Run `straude login` in an interactive terminal."
-          : submitted.exitCode === CLI_EXIT.PERMANENT
-          ? "Usage was partially synced, but a date was permanently rejected. Fix the reported data or configuration before retrying."
-          : "Usage was only partially synced. Committed dates were preserved; remaining dates will retry from the durable outbox.",
-      );
-      await shutdownTelemetryWithTimeout();
-      return submitted.exitCode;
-    }
+    if (!submitted.complete) return reportFailure(submitted);
 
     reportOversized();
     if (requestedDates.some(date => oversized.has(date))) return CLI_EXIT.PERMANENT;

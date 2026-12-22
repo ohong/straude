@@ -19,6 +19,7 @@ export interface ApiRequestOptions extends RequestInit {
   maxRetries?: number;
   /** Non-2xx statuses whose JSON body is part of the caller's typed protocol. */
   acceptedStatuses?: readonly number[];
+  onInteractiveLogin?: () => void;
   onAcceptedError?: (error: ApiHttpError) => void;
 }
 
@@ -199,6 +200,14 @@ async function readJson(
   }
 }
 
+export function apiErrorMessage(body: unknown): string | undefined {
+  if (!body || typeof body !== "object" || !("error" in body)) return;
+  const { error } = body;
+  if (typeof error === "string") return error;
+  if (error && typeof error === "object" && "message" in error
+    && typeof error.message === "string") return error.message;
+}
+
 async function errorForResponse(
   response: Response,
   path: string,
@@ -210,10 +219,8 @@ async function errorForResponse(
       response,
       prepared.deadlineAt,
       prepared.timeoutMs,
-    ) as { error?: unknown };
-    if (typeof body.error === "string") message = body.error;
-    else if (body.error && typeof body.error === "object" && "message" in body.error
-      && typeof body.error.message === "string") message = body.error.message;
+    );
+    message = apiErrorMessage(body) ?? message;
   } catch (error) {
     if (error instanceof ApiTimeoutError) throw error;
     // Preserve the status fallback when the error body is not JSON.
@@ -318,7 +325,7 @@ async function doRequest<T>(
 export async function apiRequest<T>(
   config: StraudeConfig,
   path: string,
-  options: ApiRequestOptions = {},
+  { onInteractiveLogin, ...options }: ApiRequestOptions = {},
 ): Promise<T> {
   try {
     return await doRequest<T>(config, path, options);
@@ -338,7 +345,8 @@ export async function apiRequest<T>(
       if (!fresh || syncAccountKey(fresh) !== syncAccountKey(config)) throw error;
       config.token = fresh.token;
       config.username = fresh.username;
-      return doRequest<T>(config, path, { ...options, maxRetries: 0 });
+      onInteractiveLogin?.();
+      return doRequest<T>(config, path, { ...options, deadlineAt: undefined, maxRetries: 0 });
     }
     throw error;
   }

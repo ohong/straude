@@ -124,6 +124,37 @@ describe.skipIf(process.platform === "win32")("scheduler transactions with POSIX
     rmSync(home, { recursive: true, force: true });
   });
 
+  test("pauses the spinner until login fails on a missing token", async () => {
+    const { loginCommand } = await import("../src/commands/login.js");
+    const { Spinner } = await import("../src/lib/spinner.js");
+    const { loadConfig } = await import("../src/lib/auth.js");
+    vi.useFakeTimers();
+    vi.stubGlobal("fetch", async (url: string) => Response.json(url.endsWith("/init")
+      ? { code: "test", poll_secret: "test", verify_url: "http://localhost" }
+      : { status: "completed" }));
+    const tty = Object.getOwnPropertyDescriptor(process.stderr, "isTTY");
+    Object.defineProperty(process.stderr, "isTTY", { value: true, configurable: true });
+    const output = vi.spyOn(process.stderr, "write").mockReturnValue(true);
+    const spinner = new Spinner("sync");
+    try {
+      spinner.start();
+      const login = loginCommand("http://localhost", { openBrowser: false }).catch(error => error);
+      expect(output).toHaveBeenLastCalledWith(expect.stringContaining("\x1B[?25h"));
+      output.mockClear();
+      await vi.advanceTimersByTimeAsync(1900);
+      expect(output).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(100);
+      expect((await login).message).toContain("without an authentication token");
+      expect(loadConfig()).toBeNull();
+      expect(output).toHaveBeenCalledWith(expect.stringContaining("Syncing to Straude"));
+    } finally {
+      spinner.stop();
+      output.mockRestore();
+      if (tty) Object.defineProperty(process.stderr, "isTTY", tty);
+      else Reflect.deleteProperty(process.stderr, "isTTY");
+    }
+  });
+
   test("renaming preserves automation and an account switch removes it transactionally", async ({ onTestFinished }) => {
     const { configPath, wrapper } = await fixture();
     const { loginCommand } = await import("../src/commands/login.js");

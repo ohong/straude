@@ -91,8 +91,9 @@ function parseResolved(value: unknown): ResolvedCandidate {
 export async function devicesCommand(
   subcommand: string | null,
   candidateId: string | null,
+  apiUrl?: string,
 ): Promise<number> {
-  const config = loadConfig();
+  const config = loadConfig(apiUrl);
   if (!config) {
     console.error("AUTH_REQUIRED: Run `straude login` before managing devices.");
     return 2;

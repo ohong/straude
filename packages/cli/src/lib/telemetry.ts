@@ -142,7 +142,8 @@ export async function shutdownTelemetryWithTimeout(
   try {
     try {
       await Promise.race([
-        posthog._shutdown(timeoutMs),
+        // Let the CLI exit before the SDK logs its own shutdown timeout.
+        posthog._shutdown(timeoutMs * 2),
         new Promise<void>((resolve) => {
           timer = setTimeout(resolve, timeoutMs);
           timer.unref?.();

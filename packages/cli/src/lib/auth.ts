@@ -255,11 +255,12 @@ export function updateConfig(
   });
 }
 
-export function requireAuth(): StraudeConfig {
-  const config = loadConfig();
+export class AuthRequiredError extends Error {}
+
+export function requireAuth(apiUrl?: string): StraudeConfig {
+  const config = loadConfig(apiUrl);
   if (!config) {
-    console.error("Not logged in. Run `npx straude@latest login` first.");
-    process.exit(2);
+    throw new AuthRequiredError("Not logged in. Run `npx straude@latest login` first.");
   }
   return config;
 }

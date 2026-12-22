@@ -40,7 +40,7 @@ With no command argument, runs the push flow: logs in if needed, then syncs usag
 Authenticate with Straude via browser.
 
 1. Opens a browser to the Straude verification page
-2. Polls for confirmation every 2 seconds (up to 5 minutes)
+2. Polls for confirmation every 2 seconds (up to 10 minutes)
 3. Saves the auth token to `~/.straude/config.json`
 
 ```bash
