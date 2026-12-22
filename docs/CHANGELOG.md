@@ -4,17 +4,24 @@
 
 ### Release context
 
-Published CLI 0.3.0 includes private workspace sync and requires ccusage 20.0.26 or later. CLI 0.4.0 is prepared for the tag-driven release workflow.
+Published CLI 0.3.0 includes private workspace sync and requires ccusage 20.0.26 or later. CLI 0.4.1 is published. CLI 0.4.2 is pending release.
 
 ### Added
 
 - **Personal weekly review.** Open the review from Usage to compare active days, estimated API value, tools, and models across the same elapsed weekdays. See received coverage and the latest personal usage receipt alongside the comparison.
+- Public profile owners can open the GitHub card builder from the sharing panel.
 - **Deterministic static analysis and safety invariant checks.** Added `knip` (`bun run knip`) across all workspaces (replacing the apps/web-only `depcheck` wrapper in CI), enforced ESLint server-only component import boundaries and legacy Supabase key bans, extended `typecheck` to cover all `__tests__` suites across `@straude/shared`, `@straude/web`, and `packages/cli`, promoted `scripts/check-usage-migrations.mjs` into the fast `web-checks` CI job, and added zero-mock protocol/accounting/security/structural invariant tests (`packages/shared/__tests__/protocol-invariants.test.ts`, `apps/web/__tests__/runtime/safety-invariants.test.ts`, `packages/cli/__tests__/accounting-invariants.test.ts`).
 - **Optional build note after CLI sync.** When the latest synced day creates a post, the CLI offers a one-line title in an interactive terminal. Press Enter to skip. If saving the title fails, usage stays synced and the CLI prints a link to edit the post.
 - **Personal Usage page at `/usage`.** Spend and tokens by tool, model and day over 7, 30 or 90-day windows, with a daily cost/token chart, totals, share breakdowns and model/day tables.
 - **Duplicate devices are detected and merged at submit time.** When a hostname match quarantines a new installation, `submit_usage_day_v2` now compares the incoming per-agent token counts with the other device's stored rows for the same date and records `overlap_dates` (identical) and `divergent_dates` (different) on the reconciliation candidate. Once a pair has two or more identical days and no differing day, it merges through the existing resolve path and the submit continues against the merged identity, so `daily_usage` counts the day once. Otherwise the candidate stays `ambiguous` with the evidence attached. An explicit `kept_separate` decision stays in force while new matching or differing evidence is shown; only a deliberate user merge can reconsider it. Only future pushes are affected; nothing is backfilled.
 
 ### Changed
+
+- The CLI requires Node.js `^20.20.0 || >=22.22.0` and labels lifetime output tokens in summaries.
+- The homepage and recaps show days logged instead of counting devices as sessions.
+- Guests can browse the full Prometheus List. Suggestions still require sign-in.
+- The admin dashboard labels the seven-day activity percentage as Active share (7d).
+- **Privacy disclosures.** Clarified what usage sync shares, how to opt out of analytics and which third parties process data.
 
 - **Device reconciliation compares tokens, not cost or collector.** `resolve_usage_device_candidate` now treats rows as duplicates when the per-agent token counts match, instead of requiring identical cost, models and collector, which blocked merges whenever two collector versions priced the same tokens differently. The surviving canonical row keeps its own cost and collector. `GET /api/usage/devices` returns `divergent_dates`, and `straude devices` prints `N matching days, M differing days` for each candidate.
 - **Usage from ccusage older than 20.0.26 is rejected.** The minimum lives in `@straude/shared` as `CCUSAGE_MIN_VERSION` and is enforced by both the CLI and `POST /api/usage/submit`. A `source: "cli"` request (protocol v1 or v2) whose collector version is missing, unparseable, a prerelease or below the floor gets HTTP 426 with `code: "collector_outdated"` and `update_command: "npx straude@latest"`. Older releases double-counted Codex fork/subagent history and Claude requests copied across sessions. The `ccusage` dependency is now `>=20.0.26` (lockfile updated). Web JSON imports are exempt because pasted ccusage output carries no version.
@@ -25,10 +32,57 @@ Published CLI 0.3.0 includes private workspace sync and requires ccusage 20.0.26
 
 ### Removed
 
+- Retired the Session Surge achievement and the one-time weekly digest and empty-profile emails.
 - **Dead scripts, templates, assets, exports, and unused dependencies.** Deleted one-off launch/incident email templates (`reactivation-email`, `winback-email`, `send-ph-email`), one-off Fal.ai OG experiment scripts (`generate-og*.ts`, `_lib.ts`), `scripts/knowledge-silo.ts`, `packages/cli/src/lib/debug.ts`, 9 unused `apps/web/public/` starter SVGs and variant PNGs, unused root/CLI/web dependencies (`@21st-sdk/agent`, `motion`, `web`, `@pppp606/ink-chart`, `chalk`, `@fal-ai/client`), stale config entries (`CLERK_SECRET_KEY` in `turbo.json`, `api.producthunt.com` in CSP), and dead/superseded functions, types, and test-only exports (`saveConfig`, `updateLastPushDate`, `savePendingBatches`, `rotateLog`, `localCalendarDate`, `promptYesNo`, `LevelDialogTrigger`, `sendCommentNotificationEmail`, `_parseTime`/`_buildWrapperScript`/`_buildPlist`, and 6 unused interfaces in `apps/web/types/index.ts`).
 - **Low-signal unit tests.** Delete 26 unit test files and trim individual tests from 27 more (about 3,100 lines) in `apps/web/__tests__` and `packages/cli/__tests__`. The removed tests echoed mocked Supabase rows back, pinned copy, markup or call counts, or repeated trivial input validation, so they broke on refactors without catching bugs. Tests for pricing math, auth and ownership, SSRF and URL validation, idempotency, rate limits, date edges and CLI parsing stay. `test:favicons` no longer lists the deleted `team-badge` unit test.
 
 ### Fixed
+
+- Retrying a split CLI sync skips unchanged days that already synced and sends any newer usage.
+- CLI sync shows permanently rejected dates and reasons even when another date fails to retry.
+- The CLI chart uses the same seven days as the weekly total in your profile time zone.
+- The CLI now enforces the published Node.js requirement of `^20.20.0 || >=22.22.0`.
+- The CLI rejects `--dry-run --auto` before changing any settings.
+- **CLI sign-in.** Login prompts stay visible for the full ten-minute code lifetime. Sync gets a fresh timeout after browser sign-in, and a missing token triggers an immediate error.
+- **CLI sync errors.** The CLI reports the cause and distinguishes a partial sync from a failed sync. Authentication failures return exit code 2.
+- **CLI server selection.** Status, workspace status and device commands reject `--api-url` when saved credentials belong to another server.
+- **CLI shutdown.** Slow telemetry no longer prints a timeout warning on exit.
+- **CLI sync and login.** Sync picks up dates queued by 0.4.1, resumes split uploads without repeating completed days after interruptions or collector upgrades, and uses the original time zone for retries. Login no longer prints “Logged in as successfully” for accounts without a username.
+- **Large CLI syncs resume by day.** Straude splits saved usage before uploading and retries unsettled dates. A smaller scan can no longer erase an oversized day before the server accepts the correction. An oversized day stays saved while other dates sync. Migration retries keep normal safeguards for newer dates. Interactive `--days` pushes wait for the server’s retry time when rate limited.
+- **Automatic sync follows the signed-in account and server.** Renaming your account keeps schedules and hooks. Switching accounts or server origins disables them. Queued dates and uploads saved by CLI 0.4.1 still sync when the server URL includes a path.
+- **CLI leaderboard totals** use the same period as the ranking when the server supplies it. The chart keeps its seven-day total.
+- **Background sync recovers after interruptions.** The CLI recovers abandoned queue and outbox locks even if another process reuses the same ID. Queued `--date` and `--days` retries still report rejected usage during automatic sync. Scheduled runs and hooks installed from a temporary package cache use a compatible CLI version.
+- **Private workspace sync reports incomplete coverage.** A rejected day no longer blocks other dates, and a partial receipt no longer counts as a successful sync.
+- **CLI totals retain priced usage** when another tool reports the same model without a price. Status and sync commands distinguish expired sessions from temporary failures.
+- New messages stay unread while you browse older messages. Returning to the bottom marks them read.
+- Sending a reply while reading older messages scrolls to your reply.
+- Opening a conversation now shows the message from its latest inbox preview. Reopening a conversation on a phone scrolls to the newest message.
+- Workspace owners can see the email address on a new invitation sent after removing a member. Earlier invitations stay redacted.
+- Leaderboards now count only verified usage. A newer manual import no longer hides a synced day from the daily leaderboard.
+- The inbox refreshes when you return, keeping drafts and your place in older messages.
+- Workspace rosters and invitation history hide removed members’ email addresses.
+- Shared stats and recaps describe activity across coding agents.
+- **Privacy and mentions.** Anonymous community prompts hide the author. Private post mentions respect access, preserve username case and honor separate email preferences.
+- **Messages and notifications.** Conversations work without usernames. Email links and inbox rows open the same history and drafts. Read notifications stay read across loaded pages even when a refresh fails. Switching threads clears the previous history, failed reads can be retried and follow decisions refresh counts and suggestions.
+- **Posts and comments.** Approved followers can see private session statistics. Only the owner can share a private session, and link previews hide its details. Editing preserves newer text, waits for uploads and leaves generated titles in sync after unrelated changes. Loading more comments keeps replies and shows each new comment once.
+- **Profiles and feeds.** Settings fields lock during saves to prevent lost edits. Profile links update after settings changes, accounts without usernames have readable labels and feed tabs restore scroll positions beyond the first page. Backfilled sessions appear in activity-date order.
+- **Local dates.** The CLI dashboard, referral spending windows and month labels, profile contributions and Ship Week now use the profile timezone, including around midnight and New Year.
+- **Usage and sharing.** Corrected lifetime and referral totals, tied ranks, achievement awards, daylight-saving gaps in heatmaps, and monthly recap previews. Concurrent syncs no longer double-count crew spend toward Coach. Stats card previews and downloads refresh after sync.
+- **Recovery.** Partial imports show saved posts and identify failed dates. Workspace loading and creation errors appear separately. Failed social actions and clipboard operations give clearer feedback.
+- **Navigation and accessibility.** Fixed keyboard access to contribution details, country selection, dialogs and public page content. Restored missing avatars and sitemap entries beyond the first 1,000 profiles.
+- **Reporting.** Admin charts load the full history and flag incomplete reads. Lifetime spend includes sessions already logged for the next UTC date. Corrected admin activity counts, chart ranges, model labels and activation percentages. Incomplete usage results no longer trigger inactivity reminders.
+- Private levels and achievements are visible only to their owners and approved followers. Direct database reads can no longer reveal anonymous prompt authors.
+- New accounts are provisioned once. Deleting an account blocks late syncs and level updates, disconnects workspace sources and revokes outstanding invitations for the memberships removed.
+- Automatic device merges respect devices you chose to keep separate, even through a third device. Repairs clear resolved pairs so they no longer block sync. Merges leave unrelated days and post titles alone.
+- Overlapping repairs can be undone in reverse order across time zones. Rollbacks stop if the repair history is incomplete or a later sync or edit changed the data.
+
+- **Pin web deployments to Node.js 24.** The Vercel web project no longer inherits the default Node.js major.
+
+- **Patched web dependencies.** Updated Sharp and DOMPurify, which process team favicons, and brought the PostCSS override up to the version requested by Next.js.
+
+- **Documented local-development commands run on the supported Bun toolchain.** The worktree Supabase stack and legacy status lookup reuse the running Bun executable. Under Node, the legacy lookup finds `bun` on `PATH`. `dev:local` writes the local Supabase environment before starting the web app.
+
+- **Admin usage value is no longer labeled as revenue.** The concentration card, API, and database function now describe the `daily_usage.cost_usd` aggregate as estimated API-equivalent usage value rather than customer payments.
 
 - **Cookie consent parser fails closed on malformed percent-encoding.** `parseCookieConsent` now catches `URIError` from `decodeURIComponent` and returns `null` directly instead of relying on callers to wrap it in `try/catch`.
 
@@ -882,6 +936,12 @@ Published CLI 0.3.0 includes private workspace sync and requires ccusage 20.0.26
 - **Project CLAUDE.md.** Documents stack, conventions, documentation workflow, SSR rules, and landing page voice guidelines.
 
 ---
+
+## CLI 0.4.1 — 2026-12-11
+
+### Fixed
+
+- Automatic catch-up now warns and continues when Straude rejects a smaller snapshot for a past date. Skipped dates stay out of sync totals. Explicit retries and today's sync still report rejections.
 
 ## 0.1.1 (2026-02-18)
 

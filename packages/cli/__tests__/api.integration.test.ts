@@ -15,11 +15,13 @@ import type { StraudeConfig } from "../src/lib/auth.js";
  * response body, or honor `res.headers.get`. With a real server, every byte
  * the production code writes and reads is exercised.
  *
- * We mock at one boundary: `auth.updateConfig`, because the real implementation
+ * We isolate sync health and mock `auth.updateConfig`, because the real implementation
  * writes to `~/.straude/config.json` and we don't want test runs touching the
  * user's actual config. That mock is captured-and-asserted, not faked-and-
  * forgotten.
  */
+
+vi.mock("../src/lib/sync-health.js", () => ({ recordSyncHealth: vi.fn() }));
 
 vi.mock("../src/lib/auth.js", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../src/lib/auth.js")>();
@@ -308,6 +310,30 @@ describe("apiRequest — sliding token refresh", () => {
 });
 
 describe("apiRequest — silent re-auth on 401", () => {
+  it("retries a submission even when browser login outlasts its deadline", async () => {
+    mockIsInteractive.mockReturnValue(true);
+    const deadlineAt = Date.now() + 15_000;
+    setAuthRefreshStrategy(async () => {
+      vi.setSystemTime(deadlineAt + 1);
+      return { ...configFor(), token: testToken("alice", 4) };
+    });
+    plan.push({ status: 401, body: { error: "Unauthorized" } });
+    plan.push({ status: 200, body: { ok: true } });
+    try {
+      const result = await apiRequest(configFor(), "/api/usage/submit", {
+        method: "POST",
+        body: JSON.stringify({ entries: [] }),
+        deadlineAt,
+        maxRetries: 0,
+      });
+      expect(result).toEqual({ ok: true });
+      expect(recorded).toHaveLength(2);
+      expect(recorded[1]!.headers.authorization).toBe(`Bearer ${testToken("alice", 4)}`);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("retries once after the refresh strategy resolves a fresh config", async () => {
     mockIsInteractive.mockReturnValue(true);
     const refreshStrategy = vi.fn(async () => ({

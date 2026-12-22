@@ -42,6 +42,8 @@ interface ExecError extends Error {
   killed?: boolean;
 }
 
+export class CollectorTimeoutError extends Error {}
+
 interface ExecResult {
   stdout: string;
   stderr: string;
@@ -308,7 +310,7 @@ function execCcusageAsync(args: string[], timeoutMs?: number): Promise<ExecResul
       }
       const error = err as ExecError;
       if (error.killed || error.signal === "SIGTERM") {
-        reject(new Error(
+        reject(new CollectorTimeoutError(
           `ccusage timed out. Try running \`${formatCommand(["daily", "--json"])}\` directly to verify it works.`,
         ));
         return;
@@ -486,7 +488,6 @@ function withoutUnpricedModels(entry: CcusageDailyEntry): CcusageDailyEntry | nu
   const unpriced = entry.agentBreakdown.flatMap((agent) => agent.modelBreakdown.filter(isUnpriced));
   if (unpriced.length === 0) return entry;
 
-  const dropped = new Set(unpriced.map((model) => model.model));
   const agentBreakdown = entry.agentBreakdown.flatMap((agent): CcusageAgentEntry[] => {
     const removed = agent.modelBreakdown.filter(isUnpriced);
     if (removed.length === 0) return [agent];
@@ -495,20 +496,34 @@ function withoutUnpricedModels(entry: CcusageDailyEntry): CcusageDailyEntry | nu
     return [{
       ...agent,
       ...usageWithout(agent, removed),
-      models: agent.models.filter((model) => !dropped.has(model)),
+      models: modelBreakdown.map((model) => model.model),
       modelBreakdown,
     }];
   });
   if (agentBreakdown.length === 0) return null;
 
-  const modelBreakdown = entry.modelBreakdown?.filter((model) => !dropped.has(model.model));
+  const retained = new Map<string, ModelBreakdownEntry>();
+  for (const row of agentBreakdown.flatMap((agent) => agent.modelBreakdown)) {
+    const total = retained.get(row.model);
+    if (!total) {
+      retained.set(row.model, { ...row });
+      continue;
+    }
+    total.inputTokens += row.inputTokens;
+    total.outputTokens += row.outputTokens;
+    total.reasoningOutputTokens += row.reasoningOutputTokens;
+    total.cacheCreationTokens += row.cacheCreationTokens;
+    total.cacheReadTokens += row.cacheReadTokens;
+    total.totalTokens += row.totalTokens;
+    total.cost_usd += row.cost_usd;
+  }
   return {
     ...entry,
     ...usageWithout({ ...entry, reasoningOutputTokens: entry.reasoningOutputTokens ?? 0 }, unpriced),
     agents: agentBreakdown.map((agent) => agent.agent),
     agentBreakdown,
-    models: entry.models.filter((model) => !dropped.has(model)),
-    modelBreakdown: modelBreakdown && modelBreakdown.length > 0 ? modelBreakdown : undefined,
+    models: [...retained.keys()],
+    modelBreakdown: [...retained.values()],
   };
 }
 
@@ -900,7 +915,7 @@ export async function collectCcusageUsageAsync(
           `Live pricing did not recover inside the ${Math.round(recoveryBudgetMs / 1_000)}-second budget.`,
         );
       }
-      throw new Error("ccusage exceeded the configured local scan deadline.");
+      throw new CollectorTimeoutError("ccusage exceeded the configured local scan deadline.");
     }
     try {
       const result = await execCcusageAsync(

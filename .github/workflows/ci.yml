@@ -168,7 +168,7 @@ jobs:
           if-no-files-found: warn
 
   ci:
-    if: always()
+    if: ${{ !cancelled() }}
     needs: [web-checks, web-runtime, native-runtime, cli-package, cli-package-matrix]
     runs-on: ubuntu-24.04
     steps:

@@ -27,11 +27,12 @@ const SHORT_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "S
 
 interface ContributionGraphProps {
   data: ContributionDay[];
+  today: string;
   onCellClick?: (date: string) => void;
   className?: string;
 }
 
-export function ContributionGraph({ data, onCellClick, className }: ContributionGraphProps) {
+export function ContributionGraph({ data, today, onCellClick, className }: ContributionGraphProps) {
   const [tooltip, setTooltip] = useState<{
     x: number;
     y: number;
@@ -46,11 +47,10 @@ export function ContributionGraph({ data, onCellClick, className }: Contribution
   }
 
   // Build grid for the current year: Jan 1 – Dec 31
-  const year = new Date().getFullYear();
+  const year = Number(today.slice(0, 4));
+  const [activeDate, setActiveDate] = useState(today);
   const jan1 = new Date(year, 0, 1);
   const dec31 = new Date(year, 11, 31);
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
 
   // Grid starts on the Sunday of the week containing Jan 1
   const gridStart = new Date(jan1);
@@ -97,9 +97,9 @@ export function ContributionGraph({ data, onCellClick, className }: Contribution
   const svgWidth = numWeeks * STEP;
   const svgHeight = DAYS * STEP + MONTH_LABEL_HEIGHT;
 
-  const handleMouseEnter = useCallback(
-    (e: React.MouseEvent<SVGRectElement>, dateLabel: string, cost: number) => {
-      const rect = (e.target as SVGRectElement).getBoundingClientRect();
+  const inspectDay = useCallback(
+    (e: React.SyntheticEvent<SVGRectElement>, dateLabel: string, cost: number) => {
+      const rect = e.currentTarget.getBoundingClientRect();
       setTooltip({
         x: rect.left + rect.width / 2,
         y: rect.top,
@@ -130,8 +130,8 @@ export function ContributionGraph({ data, onCellClick, className }: Contribution
         viewBox={`0 0 ${svgWidth} ${svgHeight}`}
         className="block w-full"
         style={{ height: "auto" }}
-        role="img"
-        aria-label={`Contribution graph for ${new Date().getFullYear()}`}
+        role="group"
+        aria-label={`Contribution graph for ${year}`}
       >
         {/* Month labels */}
         {monthLabels.map((m, i) => (
@@ -147,11 +147,11 @@ export function ContributionGraph({ data, onCellClick, className }: Contribution
         ))}
 
         {/* Cells */}
-        {cells.map((cell) => {
+        {cells.map((cell, index) => {
           const entry = lookup.get(cell.key);
           const cost = entry?.cost_usd ?? 0;
           const hasPost = entry?.has_post ?? false;
-          const isFuture = cell.date > today;
+          const isFuture = cell.key > today;
 
           const isInteractive = onCellClick && hasPost;
           const dateLabel = formatDateLabel(cell.date);
@@ -165,21 +165,34 @@ export function ContributionGraph({ data, onCellClick, className }: Contribution
               height={CELL_SIZE}
               rx={2}
               fill={isFuture ? "var(--app-subtle)" : getCellColor(cost)}
-              stroke={hasPost ? "#999" : "none"}
+              stroke={hasPost ? "var(--app-muted)" : "none"}
               strokeWidth={hasPost ? 1 : 0}
-              className={cn(isInteractive && "cursor-pointer", isInteractive && "outline-none focus:ring-2 focus:ring-accent")}
-              tabIndex={isInteractive ? 0 : undefined}
-              role={isInteractive ? "button" : undefined}
-              aria-label={isInteractive ? `${dateLabel} — $${cost.toFixed(2)}` : undefined}
-              onMouseEnter={(e) => handleMouseEnter(e, dateLabel, cost)}
+              className={cn("focus-visible:outline-2 focus-visible:outline-accent", isInteractive && "cursor-pointer")}
+              tabIndex={cell.key === activeDate ? 0 : -1}
+              role={isInteractive ? "button" : "img"}
+              aria-label={`${dateLabel} — $${formatCurrency(cost)}`}
+              onMouseEnter={(e) => inspectDay(e, dateLabel, cost)}
               onMouseLeave={handleMouseLeave}
-              onFocus={(e) => handleMouseEnter(e as unknown as React.MouseEvent<SVGRectElement>, dateLabel, cost)}
+              onFocus={(e) => {
+                setActiveDate(cell.key);
+                inspectDay(e, dateLabel, cost);
+              }}
               onBlur={handleMouseLeave}
-              onClick={() => {
+              onClick={(e) => {
+                e.currentTarget.focus();
+                inspectDay(e, dateLabel, cost);
                 if (isInteractive) onCellClick(cell.key);
               }}
               onKeyDown={(e) => {
-                if (isInteractive && (e.key === "Enter" || e.key === " ")) {
+                const offsets: Record<string, number> = { ArrowLeft: -7, ArrowRight: 7, ArrowUp: -1, ArrowDown: 1 };
+                const offset = offsets[e.key];
+                if (offset) {
+                  e.preventDefault();
+                  const days = e.currentTarget.ownerSVGElement?.querySelectorAll("rect");
+                  days?.[index + offset]?.focus();
+                } else if (e.key === "Escape") {
+                  setTooltip(null);
+                } else if (isInteractive && (e.key === "Enter" || e.key === " ")) {
                   e.preventDefault();
                   onCellClick(cell.key);
                 }
@@ -193,7 +206,7 @@ export function ContributionGraph({ data, onCellClick, className }: Contribution
         <div
           className="pointer-events-none fixed z-50 -translate-x-1/2 -translate-y-full rounded-[4px] bg-foreground px-3 py-2 text-sm text-background shadow-lg"
           style={{
-            left: tooltip.x,
+            left: `clamp(6rem, ${tooltip.x}px, 100vw - 6rem)`,
             top: tooltip.y - 8,
           }}
         >

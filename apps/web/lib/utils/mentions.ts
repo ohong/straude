@@ -10,12 +10,12 @@
 // This allows (@user), "@user", etc. while still excluding email-like user@name.
 const MENTION_RE = /(?:^|(?<=[^a-zA-Z0-9_-]))@([a-zA-Z0-9_-]{1,39})\b/g;
 
-/** Extract unique lowercase usernames from text. */
+/** Extract unique usernames from text. */
 export function parseMentions(text: string): string[] {
   const matches = text.matchAll(MENTION_RE);
   const usernames = new Set<string>();
   for (const m of matches) {
-    usernames.add(m[1].toLowerCase());
+    usernames.add(m[1]);
   }
   return Array.from(usernames);
 }
@@ -35,6 +35,6 @@ export function getMentionQuery(
 /** Replace @user with [@user](/u/user) markdown links. */
 export function mentionsToMarkdownLinks(text: string): string {
   return text.replace(MENTION_RE, (full, username: string) => {
-    return `[@${username}](/u/${username.toLowerCase()})`;
+    return `[@${username}](/u/${username})`;
   });
 }

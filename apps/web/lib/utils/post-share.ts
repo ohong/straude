@@ -27,7 +27,7 @@ export function buildPostShareText(post: ShareablePost) {
   if (title) {
     lines.push(title);
   } else {
-    lines.push("Tracked a Claude Code session");
+    lines.push("Tracked a coding agent session");
   }
 
   const details: string[] = [];

@@ -79,10 +79,7 @@ export function buildHeatmapGrid(
 
   const cursor = new Date(gridStart);
   while (cursor <= endDate) {
-    const diffDays = Math.floor(
-      (cursor.getTime() - gridStart.getTime()) / 86_400_000
-    );
-    const weekIndex = Math.floor(diffDays / 7);
+    const weekIndex = Math.floor(cells.length / 7);
     const dayIndex = cursor.getDay();
     const key = formatDateKey(cursor);
     const inRange = cursor >= startDate && cursor <= endDate;

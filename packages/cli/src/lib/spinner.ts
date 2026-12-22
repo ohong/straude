@@ -24,7 +24,22 @@ const SYNC_MESSAGES = [
 
 const FRAMES = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"] as const;
 
+const activeSpinners = new Set<Spinner>();
+
+function restoreCursor(): void {
+  process.stderr.write("\r\x1B[2K\x1B[?25h");
+}
+
+export function pauseActiveSpinners(): () => void {
+  const paused = [...activeSpinners];
+  for (const spinner of paused) spinner.pause();
+  return () => {
+    for (const spinner of paused) spinner.resume();
+  };
+}
+
 export class Spinner {
+  private paused = false;
   private messages: string[];
   private interval: ReturnType<typeof setInterval> | null = null;
   private messageInterval: ReturnType<typeof setInterval> | null = null;
@@ -38,7 +53,10 @@ export class Spinner {
   }
 
   start(): void {
-    if (!process.stderr.isTTY) return;
+    if (!process.stderr.isTTY || activeSpinners.has(this)) return;
+    if (!activeSpinners.size) process.once("exit", restoreCursor);
+    activeSpinners.add(this);
+    this.paused = false;
 
     process.stderr.write("\x1B[?25l"); // hide cursor
 
@@ -55,20 +73,26 @@ export class Spinner {
     this.render();
   }
 
-  stop(finalMessage?: string): void {
+  resume(): void {
+    if (this.paused) this.start();
+  }
+
+  pause(): void {
+    if (!activeSpinners.delete(this)) return;
+    this.paused = true;
+    if (!activeSpinners.size) process.off("exit", restoreCursor);
     if (this.interval) clearInterval(this.interval);
     if (this.messageInterval) clearInterval(this.messageInterval);
     this.interval = null;
     this.messageInterval = null;
 
-    if (!process.stderr.isTTY) return;
+    restoreCursor();
+  }
 
-    // Clear the spinner line and show cursor
-    process.stderr.write(`\r\x1B[2K\x1B[?25l`);
-    if (finalMessage) {
-      process.stderr.write(`${finalMessage}\n`);
-    }
-    process.stderr.write("\x1B[?25h"); // show cursor
+  stop(finalMessage?: string): void {
+    this.pause();
+    this.paused = false;
+    if (process.stderr.isTTY && finalMessage) process.stderr.write(`${finalMessage}\n`);
   }
 
   private render(): void {

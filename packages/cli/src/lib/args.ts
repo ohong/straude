@@ -5,7 +5,7 @@ const MAX_TIMEOUT_SECONDS = 3_600;
 const COMMANDS = new Set(["push", "login", "status", "auto", "devices", "workspace", "help"]);
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-const VALUE_FLAGS = new Set(["--date", "--days", "--timeout", "--time", "--api-url"]);
+const VALUE_FLAGS = new Set(["--date", "--days", "--timeout", "--time", "--api-url", "--sync-account"]);
 
 interface ParsedCliOptions {
   workOnly?: true;
@@ -18,6 +18,7 @@ interface ParsedCliOptions {
   days?: number;
   timeoutMs?: number;
   apiUrl?: string;
+  syncAccount?: string;
   help?: true;
   version?: true;
   debug?: true;
@@ -88,6 +89,9 @@ export function parseCliArgs(args: string[]): ParsedCliArgs {
       const value = requireValue(args, index, argument);
       index += 1;
       switch (argument) {
+        case "--sync-account":
+          options.syncAccount = value;
+          break;
         case "--date":
           try {
             options.date = assertCalendarDate(value);
@@ -164,16 +168,15 @@ export function parseCliArgs(args: string[]): ParsedCliArgs {
   }
 
   let command: string | null = positional[0] ?? null;
-  let subcommand: string | null = positional[1] ?? null;
-  let operand: string | null = positional[2] ?? null;
+  const subcommand: string | null = positional[1] ?? null;
+  const operand: string | null = positional[2] ?? null;
   if (positional.length > 3) {
     throw new CliArgumentError(`Unexpected argument: ${positional[3]}`);
   }
   if (command === "hooks" && options.auto) {
+    if (subcommand !== null) throw new CliArgumentError(`Unexpected argument: ${subcommand}`);
     options.autoMechanism = "hooks";
     command = null;
-    subcommand = null;
-    operand = null;
   }
   if (command && !COMMANDS.has(command)) {
     throw new CliArgumentError(`Unknown command: ${command}`);
@@ -215,12 +218,19 @@ export function parseCliArgs(args: string[]): ParsedCliArgs {
   if (options.auto && options.noAuto) {
     throw new CliArgumentError("--auto and --no-auto cannot be used together.");
   }
+  if (options.dryRun && options.auto) {
+    throw new CliArgumentError("--dry-run and --auto cannot be used together.");
+  }
 
+  if (options.time !== undefined && (!options.auto || options.autoMechanism === "hooks")) {
+    throw new CliArgumentError("--time requires --auto with the daily scheduler.");
+  }
   if (options.workOnly && (command !== "workspace" || subcommand !== "connect")) {
     throw new CliArgumentError("--work-only is only valid with workspace connect.");
   }
   const resolvedCommand = command ?? "push";
-  const pushOnly = options.date !== undefined
+  const pushOnly = options.syncAccount !== undefined
+    || options.date !== undefined
     || options.days !== undefined
     || options.timeoutMs !== undefined
     || options.dryRun === true
@@ -234,11 +244,13 @@ export function parseCliArgs(args: string[]): ParsedCliArgs {
 }
 
 export function assertSupportedNodeRuntime(version = process.versions.node): void {
-  const match = /^(\d+)\./.exec(version);
-  const major = match ? Number(match[1]) : Number.NaN;
-  if (!Number.isSafeInteger(major) || major < 20) {
+  const match = /^(\d+)\.(\d+)\.(\d+)$/.exec(version);
+  const major = Number(match?.[1]);
+  const minor = Number(match?.[2]);
+  const supported = (major === 20 && minor >= 20) || (major === 22 && minor >= 22) || major > 22;
+  if (!supported) {
     throw new CliArgumentError(
-      `Straude requires Node.js 20 or newer (detected ${version}). Update Node.js and retry.`,
+      `Straude requires Node.js ^20.20.0 || >=22.22.0 (detected ${version}). Update Node.js and retry.`,
     );
   }
 }

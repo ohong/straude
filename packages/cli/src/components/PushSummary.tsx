@@ -1,3 +1,4 @@
+import { addCalendarDays, listCalendarDates } from '../lib/calendar.js';
 import React from 'react';
 import { Box, Text } from 'ink';
 import { formatTokens } from '@straude/shared/format';
@@ -10,12 +11,14 @@ export interface DashboardData {
   username: string | null;
   level: number | null;
   streak: number;
+  window_end?: string;
   daily: Array<{ date: string; cost_usd: number }>;
   week_cost: number;
   prev_week_cost: number;
   leaderboard: {
     rank: number;
     total_users: number;
+    cost?: number;
     above: Array<{ username: string | null; cost: number; rank: number }>;
     below: Array<{ username: string | null; cost: number; rank: number }>;
   } | null;
@@ -26,33 +29,26 @@ export interface DashboardData {
   total_output_tokens?: number;
 }
 
-interface PostResult {
-  date: string;
-  post_url: string;
-  action: 'created' | 'updated';
-}
-
 export interface PushSummaryProps {
   dashboard: DashboardData;
-  results?: PostResult[];
+  postUrl?: string;
 }
 
-export function PushSummary({ dashboard, results }: PushSummaryProps) {
+export function PushSummary({ dashboard, postUrl }: PushSummaryProps) {
   const username = dashboard.username?.trim();
   // Last 7 days for bar chart
-  const last7 = dashboard.daily.slice(-7);
+  const today = dashboard.window_end ?? new Date().toISOString().slice(0, 10);
+  const costs = new Map(dashboard.daily.map(row => [row.date, row.cost_usd]));
+  const last7 = listCalendarDates(addCalendarDays(today, -6), today)
+    .map(date => ({ date, cost_usd: costs.get(date) ?? 0 }));
 
   // Percentile from leaderboard
   const percentile = dashboard.leaderboard && dashboard.leaderboard.total_users > 0
     ? Math.max(1, Math.round((dashboard.leaderboard.rank / dashboard.leaderboard.total_users) * 100))
     : null;
 
-  // Latest post URL for the footer link
-  const latestResult = results && results.length > 0 ? results[results.length - 1] : null;
-
   return (
     <Box flexDirection="column" paddingX={1} paddingY={1}>
-      {/* Header: straude · @username · Lv N · 🔥 Xd · 42.3M tokens */}
       <Box>
         <Text color={theme.accent} bold>straude</Text>
         <Text color={theme.muted}> · </Text>
@@ -70,7 +66,7 @@ export function PushSummary({ dashboard, results }: PushSummaryProps) {
         {dashboard.total_output_tokens != null && dashboard.total_output_tokens > 0 && (
           <>
             <Text color={theme.muted}> · </Text>
-            <Text color={theme.text}>{formatTokens(dashboard.total_output_tokens)} tokens</Text>
+            <Text color={theme.text}>{formatTokens(dashboard.total_output_tokens)} lifetime output tokens</Text>
           </>
         )}
       </Box>
@@ -98,16 +94,16 @@ export function PushSummary({ dashboard, results }: PushSummaryProps) {
           <LeaderboardSnippet
             leaderboard={dashboard.leaderboard}
             username={dashboard.username}
-            userCost={dashboard.week_cost}
+            userCost={dashboard.leaderboard.cost ?? dashboard.week_cost}
           />
         </Box>
       )}
 
       {/* Compact footer: link to latest post */}
-      {latestResult && (
+      {postUrl && (
         <Box marginTop={1}>
           <Text color={theme.positive}>✓ </Text>
-          <Text color={theme.muted}>{latestResult.post_url}</Text>
+          <Text color={theme.muted}>{postUrl}</Text>
         </Box>
       )}
     </Box>

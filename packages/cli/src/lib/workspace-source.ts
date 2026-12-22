@@ -32,7 +32,7 @@ export function loadWorkspaceSource(path = WORKSPACE_SOURCE_FILE): WorkspaceSour
       || (value.source_id !== undefined && !UUID.test(value.source_id))
       || ((value.source_id === undefined) !== (value.start_date === undefined))) throw new Error();
     if (value.start_date !== undefined) assertCalendarDate(value.start_date);
-    return value;
+    return { ...value, workspace_id: value.workspace_id.toLowerCase() };
   } catch (error) {
     // Keep this file in place, including across subsequent attempts. Renaming a
     // corrupt privacy marker would turn the next invocation into a public sync.

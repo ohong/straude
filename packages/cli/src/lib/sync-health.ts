@@ -3,12 +3,14 @@ import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { CONFIG_DIR } from "../config.js";
 import type { StraudeConfig } from "./auth.js";
+import { loadWorkspaceSource } from "./workspace-source.js";
 import { syncAccountKey } from "./sync-account.js";
 
 const HEALTH_FILE = join(CONFIG_DIR, "sync-health.json");
 
 interface SyncHealth {
   account_key: string;
+  workspace_id?: string;
   last_success_at?: string;
   auth_required_at?: string;
 }
@@ -22,7 +24,7 @@ export function readSyncHealth(config: StraudeConfig): SyncHealth | null {
     const value: unknown = JSON.parse(readFileSync(HEALTH_FILE, "utf8"));
     if (!value || typeof value !== "object") return null;
     const health = value as Record<string, unknown>;
-    if (health.account_key !== syncAccountKey(config)) return null;
+    if (health.account_key !== syncAccountKey(config) || health.workspace_id !== loadWorkspaceSource()?.workspace_id) return null;
     return {
       account_key: health.account_key as string,
       ...(isTimestamp(health.last_success_at) ? { last_success_at: health.last_success_at } : {}),
@@ -47,6 +49,7 @@ export function recordSyncHealth(config: StraudeConfig, outcome: "success" | "au
           ...(previous?.last_success_at ? { last_success_at: previous.last_success_at } : {}),
           auth_required_at: now,
         };
+    health.workspace_id = loadWorkspaceSource()?.workspace_id;
     mkdirSync(CONFIG_DIR, { recursive: true, mode: 0o700 });
     writeFileSync(temporary, JSON.stringify(health) + "\n", { mode: 0o600 });
     renameSync(temporary, HEALTH_FILE);

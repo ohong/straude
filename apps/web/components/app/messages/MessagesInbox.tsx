@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   useMutation,
@@ -15,6 +14,7 @@ import { Textarea } from "@/components/ui/Textarea";
 import { cn } from "@/lib/utils/cn";
 import { compressImage } from "@/lib/utils/compress-image";
 import { usePostHog } from "posthog-js/react";
+import { ProfileLink } from "@/components/app/shared/ProfileLink";
 import { useResponsiveShell } from "@/components/app/shared/useResponsiveShell";
 import { timeAgo } from "@/lib/utils/format";
 import { queryKeys } from "@/lib/query/keys";
@@ -57,6 +57,7 @@ interface ConversationResponse {
 
 interface SendMessageVariables {
   username: string;
+  recipientId: string;
   content: string;
   pending: PendingAttachment[];
   optimisticId: string;
@@ -66,6 +67,10 @@ interface SendMessageVariables {
 
 const EMPTY_THREADS: DirectMessageThread[] = [];
 const EMPTY_MESSAGES: LocalDirectMessage[] = [];
+
+function matchesConversation(user: ConversationUser | null | undefined, key: string | null) {
+  return !!key && (user?.username === key || user?.id === key);
+}
 
 async function fetchThreads(): Promise<ThreadsResponse> {
   const res = await fetch("/api/messages/threads", { cache: "no-store" });
@@ -129,21 +134,31 @@ export function MessagesInbox({
   initialThreads?: ThreadsResponse;
   initialConversation?: ConversationResponse | null;
 }) {
-  const router = useRouter();
   const posthog = usePostHog();
   const queryClient = useQueryClient();
   const shellMode = useResponsiveShell();
-  const [activeUsername, setActiveUsername] = useState(initialUsername);
+  const threadsQuery = useQuery({
+    queryKey: queryKeys.messageThreads(),
+    queryFn: fetchThreads,
+    initialData: initialThreads,
+    staleTime: 10_000,
+  });
+
+  const threads = threadsQuery.data?.threads ?? EMPTY_THREADS;
+  const threadsLoading = threadsQuery.isPending && threads.length === 0;
+
+  // The API accepts an ID only after the first message exists.
+  const [selection, setSelection] = useState(
+    initialConversation?.messages.length ? initialConversation.counterpart?.id ?? initialUsername : initialUsername,
+  );
+  const activeKey = selection
+    ? threads.find((thread) => thread.counterpart_username === selection)?.counterpart_id ?? selection
+    : null;
+  if (selection !== activeKey) setSelection(activeKey);
+
   const [drafts, setDrafts] = useState<Record<string, string>>({});
-  const recipient = activeUsername ?? "";
-  const draft = drafts[recipient] ?? "";
-  const setDraft = (value: string) => setDrafts(prev => ({ ...prev, [recipient]: value }));
   const [actionError, setError] = useState<string | null>(null);
   const [attachmentsByUser, setAttachmentsByUser] = useState<Record<string, PendingAttachment[]>>({});
-  const pendingAttachments = attachmentsByUser[recipient] ?? [];
-  function setPendingAttachments(value: PendingAttachment[] | ((prev: PendingAttachment[]) => PendingAttachment[])) {
-    setAttachmentsByUser(prev => ({ ...prev, [recipient]: typeof value === "function" ? value(prev[recipient] ?? []) : value }));
-  }
   const [optimisticMessages, setOptimisticMessages] = useState<
     Record<string, LocalDirectMessage[]>
   >({});
@@ -151,74 +166,119 @@ export function MessagesInbox({
   const [loadingEarlier, setLoadingEarlier] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const [readingHistory, setReadingHistory] = useState(false);
   const suppressNextScrollRef = useRef(false);
 
   const isPhone = shellMode === "phone";
-  const showThreadList = !isPhone || !activeUsername;
-  const showConversation = !isPhone || Boolean(activeUsername);
+  const showThreadList = !isPhone || !activeKey;
+  const showConversation = !isPhone || Boolean(activeKey);
 
-  const threadsQuery = useQuery({
-    queryKey: queryKeys.messageThreads(),
-    queryFn: fetchThreads,
-    initialData: initialThreads,
-    placeholderData: (previousData) => previousData,
-    staleTime: 10_000,
-  });
+  const firstId = threads[0]?.counterpart_id;
+  if (!threadsLoading && !isPhone && !activeKey && firstId) {
+    setSelection(firstId);
+  }
 
-  const threads = threadsQuery.data?.threads ?? EMPTY_THREADS;
-  const threadsLoading = threadsQuery.isPending && threads.length === 0;
+  async function refreshConversation(key: string) {
+    const latest = await fetchConversation(key);
+    const cached = () => queryClient.getQueryData<ConversationResponse>(queryKeys.messageConversation(key));
+    const previous = cached();
+    if (!previous?.messages.length || !latest.has_more) return latest;
 
-  if (!threadsLoading && !isPhone && !activeUsername && threads[0]?.counterpart_username) {
-    setActiveUsername(threads[0].counterpart_username);
+    // Bridge a gap larger than one page before joining the visible history.
+    const known = new Set(previous.messages.map(message => message.id));
+    let page = latest;
+    let messages = latest.messages;
+    while (page.has_more && page.messages.length && !page.messages.some(message => known.has(message.id))) {
+      page = await fetchConversation(key, page.messages[0]!.created_at);
+      messages = [...page.messages, ...messages];
+    }
+    // Earlier messages may have loaded while we were fetching the gap.
+    const history = cached() ?? previous;
+    const start = messages.findIndex(message => message.id === history.messages[0]?.id);
+    if (start >= 0) {
+      return { ...latest, messages: messages.slice(start), has_more: start > 0 || page.has_more };
+    }
+    const overlap = history.messages.findIndex(message => message.id === messages[0]?.id);
+    if (overlap < 0) return { ...latest, messages, has_more: page.has_more };
+    return { ...latest, messages: [...history.messages.slice(0, overlap), ...messages], has_more: history.has_more };
   }
 
   const conversationQuery = useQuery({
-    queryKey: activeUsername
-      ? queryKeys.messageConversation(activeUsername)
-      : queryKeys.messageConversation(null),
-    queryFn: () => fetchConversation(activeUsername as string),
-    enabled: Boolean(activeUsername),
+    queryKey: queryKeys.messageConversation(activeKey),
+    queryFn: () => refreshConversation(activeKey as string),
+    enabled: Boolean(activeKey),
     initialData: () => {
-      if (
-        activeUsername &&
-        initialConversation?.counterpart?.username === activeUsername
-      ) {
+      if (initialConversation && matchesConversation(initialConversation.counterpart, activeKey)) {
         return initialConversation;
       }
       return undefined;
     },
-    placeholderData: (previousData) => previousData,
     staleTime: 10_000,
   });
 
-  const conversation = conversationQuery.data;
+  const conversation = matchesConversation(conversationQuery.data?.counterpart, activeKey)
+    ? conversationQuery.data
+    : undefined;
   const counterpart = conversation?.counterpart ?? null;
+  const recipient = counterpart?.id ?? "";
+  const draft = drafts[recipient] ?? "";
+  const setDraft = (value: string) => setDrafts(prev => ({ ...prev, [recipient]: value }));
+  const pendingAttachments = attachmentsByUser[recipient] ?? [];
+  function setPendingAttachments(value: PendingAttachment[] | ((prev: PendingAttachment[]) => PendingAttachment[])) {
+    setAttachmentsByUser(prev => ({ ...prev, [recipient]: typeof value === "function" ? value(prev[recipient] ?? []) : value }));
+  }
   const currentUserId = conversation?.current_user_id ?? null;
   const cachedMessages = conversation?.messages ?? EMPTY_MESSAGES;
   const hasEarlierMessages = Boolean(conversation?.has_more);
   const messages = useMemo(
     () =>
-      activeUsername
-        ? [...cachedMessages, ...(optimisticMessages[activeUsername] ?? EMPTY_MESSAGES)]
+      recipient
+        ? [...cachedMessages, ...(optimisticMessages[recipient] ?? EMPTY_MESSAGES)]
         : cachedMessages,
-    [activeUsername, cachedMessages, optimisticMessages],
+    [recipient, cachedMessages, optimisticMessages],
   );
-  const conversationLoading = conversationQuery.isPending && !conversation;
-  const conversationIsCurrent = counterpart?.username === activeUsername;
+  const conversationLoading = !!activeKey && conversationQuery.isPending && !conversation;
+  const recipientLabel = counterpart?.username
+    ? `@${counterpart.username}`
+    : counterpart?.display_name?.trim() || "Straude user";
 
   const error = actionError ?? conversationQuery.error?.message;
 
   useEffect(() => {
-    for (const thread of threads.slice(0, 3)) {
-      if (!thread.counterpart_username) continue;
+    function refresh() {
+      if (document.visibilityState !== "visible") return;
+      void queryClient.refetchQueries({ queryKey: queryKeys.messageThreads(), type: "active" }, { cancelRefetch: false });
+      if (activeKey) {
+        void queryClient.refetchQueries({ queryKey: queryKeys.messageConversation(activeKey), type: "active" }, { cancelRefetch: false });
+      }
+    }
+    window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      window.removeEventListener("focus", refresh);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [activeKey, queryClient]);
+
+  useEffect(() => {
+    for (const [index, thread] of threads.entries()) {
+      const key = thread.counterpart_id;
+      if (key === activeKey) continue;
+      const queryKey = queryKeys.messageConversation(key);
+      const cached = queryClient.getQueryData<ConversationResponse>(queryKey);
+      if (cached && cached.messages.at(-1)?.id !== thread.last_message_id) {
+        void queryClient.invalidateQueries({ queryKey, refetchType: "none" });
+      }
+      if (index >= 3) continue;
       queryClient.prefetchQuery({
-        queryKey: queryKeys.messageConversation(thread.counterpart_username),
-        queryFn: () => fetchConversation(thread.counterpart_username as string),
+        queryKey,
+        queryFn: () => fetchConversation(key),
         staleTime: 10_000,
       });
     }
-  }, [queryClient, threads]);
+  }, [activeKey, queryClient, threads]);
 
+  const lastAttemptedRead = useRef<string | null>(null);
   const markReadMutation = useMutation({
     mutationFn: async (username: string) => {
       const res = await fetch("/api/messages", {
@@ -243,14 +303,14 @@ export function MessagesInbox({
       queryClient.setQueryData<ThreadsResponse>(queryKeys.messageThreads(), (prev) => {
         if (!prev) return prev;
         const markedThread = prev.threads.find(
-          (thread) => thread.counterpart_username === username,
+          (thread) => thread.counterpart_id === username,
         );
         const clearedCount = markedThread?.unread_count ?? 0;
         return {
           ...prev,
           unread_count: Math.max(0, prev.unread_count - clearedCount),
           threads: prev.threads.map((thread) =>
-            thread.counterpart_username === username
+            thread.counterpart_id === username
               ? { ...thread, unread_count: 0 }
               : thread,
           ),
@@ -293,19 +353,21 @@ export function MessagesInbox({
   });
 
   useEffect(() => {
-    if (!activeUsername || !conversationIsCurrent || !currentUserId) return;
-    const hasUnread = messages.some(
+    if (readingHistory || !activeKey || !counterpart || !currentUserId) return;
+    const unread = messages.findLast(
       (message) => message.recipient_id === currentUserId && !message.read_at
     );
-    if (hasUnread && !markReadMutation.isPending) {
-      markReadMutation.mutate(activeUsername);
+    if (unread && unread.id !== lastAttemptedRead.current && !markReadMutation.isPending) {
+      lastAttemptedRead.current = unread.id;
+      markReadMutation.mutate(activeKey);
     }
   }, [
-    activeUsername,
-    conversationIsCurrent,
+    activeKey,
+    counterpart,
     currentUserId,
     markReadMutation,
     messages,
+    readingHistory,
   ]);
 
   useEffect(() => {
@@ -314,12 +376,13 @@ export function MessagesInbox({
       suppressNextScrollRef.current = false;
       return;
     }
-    messagesEndRef.current?.scrollIntoView({ block: "end" });
-  }, [conversationLoading, counterpart, messages]);
+    if (readingHistory) return;
+    messagesEndRef.current?.scrollIntoView({ block: "end", behavior: "instant" });
+  }, [conversationLoading, counterpart, messages, readingHistory]);
 
   async function loadEarlierMessages() {
     if (
-      !activeUsername ||
+      !activeKey ||
       !conversation ||
       !hasEarlierMessages ||
       loadingEarlier ||
@@ -336,12 +399,12 @@ export function MessagesInbox({
 
     try {
       const earlierConversation = await fetchConversation(
-        activeUsername,
+        activeKey,
         oldestMessage.created_at,
       );
       suppressNextScrollRef.current = true;
       queryClient.setQueryData<ConversationResponse>(
-        queryKeys.messageConversation(activeUsername),
+        queryKeys.messageConversation(activeKey),
         (prev) => {
           if (!prev) return earlierConversation;
 
@@ -367,16 +430,19 @@ export function MessagesInbox({
     }
   }
 
-  function selectConversation(username: string) {
+  function selectConversation(thread: DirectMessageThread) {
     setError(null);
-    setActiveUsername(username);
-    router.replace(`/messages?with=${encodeURIComponent(username)}`);
+    if (thread.counterpart_id !== activeKey) setReadingHistory(false);
+    setSelection(thread.counterpart_id);
+    const username = thread.counterpart_username ?? thread.counterpart_id;
+    window.history.replaceState(null, "", `/messages?with=${encodeURIComponent(username)}`);
   }
 
   function clearConversation() {
-    setActiveUsername(null);
+    setReadingHistory(false);
+    setSelection(null);
     setError(null);
-    router.replace("/messages");
+    window.history.replaceState(null, "", "/messages");
   }
 
   function handleFileSelect(e: React.ChangeEvent<HTMLInputElement>) {
@@ -479,15 +545,15 @@ export function MessagesInbox({
     },
     onError: (err, variables) => {
       setError((err as Error).message || "Failed to send message");
-      setDrafts(prev => ({ ...prev, [variables.username]: prev[variables.username] || variables.content }));
+      setDrafts(prev => ({ ...prev, [variables.recipientId]: prev[variables.recipientId] || variables.content }));
       setAttachmentsByUser(prev => ({
         ...prev,
-        [variables.username]: [...variables.pending, ...(prev[variables.username] ?? [])],
+        [variables.recipientId]: [...variables.pending, ...(prev[variables.recipientId] ?? [])],
       }));
 
       setOptimisticMessages((previous) => ({
         ...previous,
-        [variables.username]: (previous[variables.username] ?? []).map((message) =>
+        [variables.recipientId]: (previous[variables.recipientId] ?? []).map((message) =>
           message.id === variables.optimisticId
             ? { ...message, delivery_status: "failed" }
             : message,
@@ -500,7 +566,7 @@ export function MessagesInbox({
     },
     onSuccess: (message, variables) => {
       posthog.capture("message_sent", {
-        recipient_username: variables.username,
+        recipient_username: message.recipient?.username ?? null,
         has_attachment: variables.pending.length > 0,
       });
 
@@ -510,7 +576,7 @@ export function MessagesInbox({
 
       setOptimisticMessages((previous) => ({
         ...previous,
-        [variables.username]: (previous[variables.username] ?? []).filter(
+        [variables.recipientId]: (previous[variables.recipientId] ?? []).filter(
           (item) => item.id !== variables.optimisticId,
         ),
       }));
@@ -520,7 +586,7 @@ export function MessagesInbox({
           prev
             ? {
                 ...prev,
-                messages: [...prev.messages, { ...message, delivery_status: "sent" }],
+                messages: [...prev.messages.filter(item => item.id !== message.id), { ...message, delivery_status: "sent" }],
               }
             : prev,
       );
@@ -534,7 +600,7 @@ export function MessagesInbox({
 
   async function handleSendMessage(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!activeUsername || !counterpart?.username || !conversationIsCurrent) {
+    if (!activeKey || !counterpart) {
       setError("Choose someone to message first.");
       return;
     }
@@ -548,7 +614,7 @@ export function MessagesInbox({
     setError(null);
     const optimisticId = `optimistic-${Date.now()}`;
     const createdAt = new Date().toISOString();
-    const conversationKey = queryKeys.messageConversation(activeUsername);
+    const conversationKey = queryKeys.messageConversation(activeKey);
     const previousConversation =
       queryClient.getQueryData<ConversationResponse>(conversationKey);
     const previousThreads =
@@ -569,10 +635,11 @@ export function MessagesInbox({
     };
 
     setDraft("");
+    setReadingHistory(false);
     setPendingAttachments([]);
     setOptimisticMessages((previous) => ({
       ...previous,
-      [activeUsername]: [...(previous[activeUsername] ?? []), optimisticMessage],
+      [recipient]: [...(previous[recipient] ?? []), optimisticMessage],
     }));
     window.setTimeout(() => {
       queryClient.setQueryData<ThreadsResponse>(queryKeys.messageThreads(), (prev) => {
@@ -581,7 +648,7 @@ export function MessagesInbox({
         return {
           ...prev,
           threads: prev.threads.map((thread) =>
-            thread.counterpart_username === activeUsername
+            thread.counterpart_id === activeKey
               ? updateThreadAfterSend(thread, content, createdAt, hasAttachment)
               : thread,
           ),
@@ -590,7 +657,8 @@ export function MessagesInbox({
     }, 0);
     window.setTimeout(() => {
       sendMessageMutation.mutate({
-        username: activeUsername,
+        username: activeKey,
+        recipientId: recipient,
         content,
         pending: pendingAttachments,
         optimisticId,
@@ -649,6 +717,13 @@ export function MessagesInbox({
                 ))}
               </div>
             </div>
+          ) : threadsQuery.isError && threads.length === 0 ? (
+            <p role="alert" className="p-4 text-sm text-error">
+              Could not load messages.{" "}
+              <button type="button" className="underline" onClick={() => void threadsQuery.refetch()}>
+                Retry
+              </button>
+            </p>
           ) : threads.length === 0 ? (
             <div className="px-[var(--app-page-padding-x)] py-12 text-center">
               <p className="text-sm text-muted text-pretty">
@@ -665,14 +740,14 @@ export function MessagesInbox({
             <div className="divide-y divide-border">
               {threads.map((thread) => {
                 const username = thread.counterpart_username;
-                if (!username) return null;
 
-                const selected = username === activeUsername;
+                const key = thread.counterpart_id;
+                const selected = key === activeKey;
                 return (
                   <button
-                    key={thread.last_message_id}
+                    key={thread.counterpart_id}
                     type="button"
-                    onClick={() => selectConversation(username)}
+                    onClick={() => selectConversation(thread)}
                     aria-pressed={selected}
                     className={cn(
                       "flex w-full items-start gap-3 px-[var(--app-page-padding-x)] py-4 text-left hover:bg-subtle",
@@ -693,9 +768,9 @@ export function MessagesInbox({
                       <div className="flex items-start justify-between gap-3">
                         <div className="min-w-0">
                           <p className="truncate text-sm font-semibold">
-                            {thread.counterpart_display_name ?? `@${thread.counterpart_username}`}
+                            {thread.counterpart_display_name?.trim() || (username ? `@${username}` : "Straude user")}
                           </p>
-                          {thread.counterpart_display_name && (
+                          {username && thread.counterpart_display_name && (
                             <p className="truncate text-xs text-muted">
                               @{thread.counterpart_username}
                             </p>
@@ -749,8 +824,8 @@ export function MessagesInbox({
           </button>
 
           {counterpart ? (
-            <Link
-              href={`/u/${encodeURIComponent(counterpart.username ?? "")}`}
+            <ProfileLink
+              username={counterpart.username}
               className="flex min-w-0 items-center gap-3 hover:opacity-80"
             >
               <Avatar
@@ -761,15 +836,15 @@ export function MessagesInbox({
               />
               <div className="min-w-0">
                 <p className="truncate text-sm font-semibold">
-                  {counterpart.display_name ?? `@${counterpart.username}`}
+                  {counterpart.display_name?.trim() || recipientLabel}
                 </p>
-                {counterpart.display_name && (
+                {counterpart.username && counterpart.display_name && (
                   <p className="truncate text-xs text-muted">
                     @{counterpart.username}
                   </p>
                 )}
               </div>
-            </Link>
+            </ProfileLink>
           ) : (
             <div>
               <p className="text-sm font-semibold text-balance">Direct messages</p>
@@ -818,11 +893,17 @@ export function MessagesInbox({
             </div>
           ) : (
             <>
-              <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-[var(--app-page-padding-x)] py-4">
+              <div
+                onScroll={({ currentTarget }) => {
+                  const { scrollTop, scrollHeight, clientHeight } = currentTarget;
+                  setReadingHistory(scrollHeight - clientHeight - scrollTop > 1);
+                }}
+                className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-[var(--app-page-padding-x)] py-4"
+              >
                 <div className="flex min-h-full flex-col justify-end gap-3">
                 {messages.length === 0 ? (
                   <div className="rounded-2xl border border-dashed border-border px-4 py-5 text-sm text-muted text-pretty">
-                    No messages yet. Send the first note to @{counterpart.username}.
+                    No messages yet. Send the first note to {recipientLabel}.
                   </div>
                 ) : (
                   <>
@@ -851,10 +932,18 @@ export function MessagesInbox({
                     ))}
                   </>
                 )}
-                  <div ref={messagesEndRef} />
+                  <div ref={messagesEndRef} className="scroll-mb-4" />
                 </div>
               </div>
 
+              {markReadMutation.isError && markReadMutation.variables === activeKey && (
+                <p role="alert" className="px-[var(--app-page-padding-x)] py-2 text-sm text-error">
+                  Could not mark messages read.{" "}
+                  <button type="button" className="underline" onClick={() => markReadMutation.mutate(activeKey)}>
+                    Retry
+                  </button>
+                </p>
+              )}
               {error && (
                 <div
                   className="mx-[var(--app-page-padding-x)] mb-3 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
@@ -870,7 +959,7 @@ export function MessagesInbox({
               >
                 <form onSubmit={handleSendMessage} onPaste={handlePaste}>
                   <label htmlFor="dm-composer" className="mb-2 block text-sm font-medium">
-                    Message @{counterpart.username}
+                    Message {recipientLabel}
                   </label>
 
                   <PendingAttachmentList
@@ -927,7 +1016,6 @@ export function MessagesInbox({
                       type="submit"
                       disabled={
                         sendMessageMutation.isPending ||
-                        !conversationIsCurrent ||
                         (draft.trim().length === 0 && pendingAttachments.length === 0)
                       }
                     >

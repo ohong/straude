@@ -11,7 +11,7 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { username } = await params;
   const title = `@${username}'s Stats — Straude`;
-  const description = `See @${username}'s Claude Code stats on Straude.`;
+  const description = `See @${username}'s coding agent stats on Straude.`;
   const pageUrl = `/stats/${username}`;
 
   return {
@@ -54,7 +54,7 @@ export default async function StatsPage({
   const imageUrl = `/api/stats/${profile.username}/image`;
 
   return (
-    <main className="flex min-h-screen flex-col items-center justify-center bg-[#f8efe5] px-4 py-10">
+    <main id="main-content" className="flex min-h-screen flex-col items-center justify-center bg-[#f8efe5] px-4 py-10">
       <div className="w-full max-w-5xl">
         <div className="mb-6 text-center">
           <p className="text-xs font-semibold uppercase tracking-[0.24em] text-[#8B6B57]">
@@ -67,7 +67,7 @@ export default async function StatsPage({
             {profile.display_name?.trim() || `@${profile.username}`}
           </h1>
           <p className="mt-2 text-sm text-[#705D4F] sm:text-base">
-            52 weeks of Claude Code usage. Tracked, visualized, shareable.
+            52 weeks of coding agent usage. Tracked, visualized, shareable.
           </p>
         </div>
 
@@ -85,7 +85,7 @@ export default async function StatsPage({
 
         <div className="mt-6 flex flex-col items-center gap-3 text-center">
           <p className="max-w-2xl text-sm text-[#705D4F]">
-            Track your Claude Code usage, publish your best sessions, and build
+            Track your coding agent usage, publish your best sessions, and build
             a streak people can actually see.
           </p>
           <Link

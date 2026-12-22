@@ -1,20 +1,15 @@
+import { formatTokens } from "@straude/shared/format";
 import { loadWorkspaceSource } from "../lib/workspace-source.js";
 import { workspaceStatus } from "./workspace.js";
 import { requireAuth } from "../lib/auth.js";
 import { apiRequest } from "../lib/api.js";
 import type { DashboardData } from "../components/PushSummary.js";
 
-export async function statusCommand(): Promise<void> {
-  if (loadWorkspaceSource()) return workspaceStatus();
-  const config = requireAuth();
+export async function statusCommand(apiUrl?: string): Promise<void> {
+  if (loadWorkspaceSource()) return workspaceStatus(apiUrl);
+  const config = requireAuth(apiUrl);
 
-  let dashboard: DashboardData;
-  try {
-    dashboard = await apiRequest<DashboardData>(config, "/api/cli/dashboard");
-  } catch (err) {
-    console.error(`Failed to fetch status: ${(err as Error).message}`);
-    process.exit(1);
-  }
+  const dashboard = await apiRequest<DashboardData>(config, "/api/cli/dashboard");
 
   try {
     const { render } = await import("ink");
@@ -25,12 +20,15 @@ export async function statusCommand(): Promise<void> {
       createElement(PushSummary, { dashboard }),
     );
     await waitUntilExit();
-  } catch (err) {
+  } catch {
     // Fallback: plain text if Ink fails
     const username = dashboard.username?.trim();
     console.log(username ? `@${username}` : "Your account");
     console.log(`  Streak: ${dashboard.streak} day${dashboard.streak !== 1 ? "s" : ""}`);
     console.log(`  This week: $${dashboard.week_cost.toFixed(2)}`);
+    if (dashboard.total_output_tokens != null && dashboard.total_output_tokens > 0) {
+      console.log(`  ${formatTokens(dashboard.total_output_tokens)} lifetime output tokens`);
+    }
     if (dashboard.leaderboard) {
       console.log(`  Global rank: #${dashboard.leaderboard.rank}`);
     }

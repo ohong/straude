@@ -81,13 +81,13 @@ function LevelDialogPopup({ level }: { level: number }) {
   return (
     <Dialog.Portal>
       <Dialog.Backdrop className="fixed inset-0 z-40 bg-black/50" />
-      <Dialog.Popup className="fixed left-1/2 top-1/2 z-50 w-[min(94vw,480px)] -translate-x-1/2 -translate-y-1/2 rounded-md border border-border bg-background shadow-xl">
+      <Dialog.Popup className="fixed left-1/2 top-1/2 z-50 max-h-[90dvh] w-[min(94vw,480px)] overflow-y-auto -translate-x-1/2 -translate-y-1/2 rounded-md border border-border bg-background shadow-xl">
         <div className="flex items-center justify-between border-b border-border px-4 py-3">
           <Dialog.Title className="text-sm font-semibold">
             What level of AI adoption are you?
           </Dialog.Title>
-          <Dialog.Close className="rounded-sm p-1 text-muted hover:text-foreground">
-            <X size={16} aria-label="Close" />
+          <Dialog.Close aria-label="Close" className="rounded-sm p-1 text-muted hover:text-foreground">
+            <X size={16} aria-hidden />
           </Dialog.Close>
         </div>
         <div className="flex flex-col gap-1 px-3 py-2.5">

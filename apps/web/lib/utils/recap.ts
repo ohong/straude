@@ -71,7 +71,7 @@ export function getPeriodRange(period: "week" | "month"): {
       start: formatDateKey(monday),
       end: formatDateKey(sunday),
       totalDays: 7,
-      label: `My Week in Claude Code · ${fmt(monday)}–${fmt(sunday)}${yearSuffix}`,
+      label: `My Weekly Coding Agent Stats · ${fmt(monday)}–${fmt(sunday)}${yearSuffix}`,
     };
   }
 
@@ -88,7 +88,7 @@ export function getPeriodRange(period: "week" | "month"): {
     start: formatDateKey(firstDay),
     end: formatDateKey(lastDay),
     totalDays: lastDay.getDate(),
-    label: `My Month in Claude Code · ${monthName}`,
+    label: `My Monthly Coding Agent Stats · ${monthName}`,
   };
 }
 

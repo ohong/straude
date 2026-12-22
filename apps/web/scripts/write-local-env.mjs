@@ -36,6 +36,7 @@ if (existingFile && !existingFile.isFile()) {
 }
 const existingVars = existingFile ? parseEnv(readFileSync(envPath, "utf8")) : new Map();
 
+const appUrl = existingVars.get("NEXT_PUBLIC_APP_URL")?.trim();
 const managedEntries = new Map([
   ["NEXT_PUBLIC_SUPABASE_URL", status.apiUrl],
   ["NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY", status.publishableKey],
@@ -45,11 +46,11 @@ const managedEntries = new Map([
   ["SUPABASE_LOCAL_MAIL_URL", status.mailUrl],
   ["SUPABASE_LOCAL_STORAGE_URL", status.storageUrl],
   ["SUPABASE_LOCAL_STORAGE_S3_URL", status.storageS3Url],
-  ["NEXT_PUBLIC_APP_URL", existingVars.get("NEXT_PUBLIC_APP_URL") ?? "http://localhost:3000"],
-  ["PORTLESS_URL", existingVars.get("PORTLESS_URL") ?? "http://localhost:3000"],
-  ["CLI_JWT_SECRET", existingVars.get("CLI_JWT_SECRET") ?? randomSecret("straude-local-cli")],
-  ["CRON_SECRET", existingVars.get("CRON_SECRET") ?? randomSecret("straude-local-cron")],
-  ["UNSUBSCRIBE_SECRET", existingVars.get("UNSUBSCRIBE_SECRET") ?? randomSecret("straude-local-unsub")],
+  ["NEXT_PUBLIC_APP_URL", appUrl && !/^https:\/\/straude\.com\/?$/.test(appUrl) ? appUrl : "http://localhost:3000"],
+  ["PORTLESS_URL", existingVars.get("PORTLESS_URL") || "http://localhost:3000"],
+  ["CLI_JWT_SECRET", existingVars.get("CLI_JWT_SECRET")?.trim() || randomSecret("straude-local-cli")],
+  ["CRON_SECRET", existingVars.get("CRON_SECRET")?.trim() || randomSecret("straude-local-cron")],
+  ["UNSUBSCRIBE_SECRET", existingVars.get("UNSUBSCRIBE_SECRET")?.trim() || randomSecret("straude-local-unsub")],
   ["RESEND_FROM_EMAIL", existingVars.get("RESEND_FROM_EMAIL") ?? "notifications@local.straude"],
   ["ADMIN_USER_IDS", existingVars.get("ADMIN_USER_IDS") ?? ""],
   ["RESEND_API_KEY", existingVars.get("RESEND_API_KEY") ?? ""],

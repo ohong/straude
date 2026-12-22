@@ -30,6 +30,16 @@ describe("built CLI private routing", () => {
     expect(readFileSync(outbox, "utf8")).toBe("must not be read as private usage");
   });
 
+  it("refuses an old scheduled command even when another account enables automation", async () => {
+    writeFileSync(join(home, ".straude/config.json"), JSON.stringify({
+      ...config, token: "other-account", auto_push: { enabled: true },
+    }));
+    const result = await spawnCli({ args: ["push", "--non-interactive", "--sync-account", syncAccountKey(config)], home });
+    expect(result.exitCode).toBe(1);
+    expect(result.stderr).toContain("no longer authorized");
+    expect(result.stdout).not.toContain("Pushing usage");
+  });
+
   it("refuses background push after switching credentials and retains privacy", async () => {
     route();
     writeFileSync(join(home, ".straude/config.json"), JSON.stringify({ ...config, token: "other-account" }));

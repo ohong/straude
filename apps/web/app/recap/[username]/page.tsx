@@ -5,35 +5,35 @@ import { fillContributionDays, getRecapData } from "@/lib/utils/recap";
 import { formatCurrency, formatTokens, getCellColor } from "@/lib/utils/format";
 import type { Metadata } from "next";
 import Link from "next/link";
-import {
-  getBackgroundById,
-  getPalette,
-  DEFAULT_BACKGROUND_ID,
-} from "@/lib/recap-backgrounds";
+import { getPalette } from "@/lib/recap-backgrounds";
+import { recapOptions } from "./options";
 
-export async function generateMetadata({
-  params,
-}: {
+type Props = {
   params: Promise<{ username: string }>;
-}): Promise<Metadata> {
+  searchParams: Promise<{ period?: string; bg?: string }>;
+};
+
+export async function generateMetadata({ params, searchParams }: Props): Promise<Metadata> {
   const { username } = await params;
+  const { period, bg } = recapOptions(await searchParams);
+  const path = `/recap/${encodeURIComponent(username)}`;
+  const query = new URLSearchParams({ period, bg: bg.id });
+  const url = `${path}?${query}`;
+  const images = [`${path}/opengraph-image?${query}`];
+  const title = `@${username}'s Recap — Straude`;
+  const description = `See @${username}'s coding agent usage recap on Straude`;
   return {
-    title: `@${username}'s Recap — Straude`,
-    description: `See @${username}'s Claude Code usage recap on Straude`,
+    title,
+    description,
+    alternates: { canonical: url },
+    openGraph: { title, description, url, images },
+    twitter: { card: "summary_large_image", title, description, images },
   };
 }
 
-export default async function PublicRecapPage({
-  params,
-  searchParams,
-}: {
-  params: Promise<{ username: string }>;
-  searchParams: Promise<{ period?: string; bg?: string }>;
-}) {
+export default async function PublicRecapPage({ params, searchParams }: Props) {
   const { username } = await params;
-  const { period: periodParam, bg: bgParam } = await searchParams;
-  const period = periodParam === "month" ? "month" : ("week" as const);
-  const bg = getBackgroundById(bgParam ?? DEFAULT_BACKGROUND_ID);
+  const { period, bg } = recapOptions(await searchParams);
   const palette = getPalette(bg);
 
   const supabase = await createClient();
@@ -68,7 +68,7 @@ export default async function PublicRecapPage({
   );
 
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center bg-background p-4">
+    <main id="main-content" className="flex min-h-screen flex-col items-center justify-center bg-background p-4">
       {/* Card preview */}
       <div
         className="relative w-full max-w-[600px] overflow-hidden border border-border"
@@ -119,7 +119,7 @@ export default async function PublicRecapPage({
           </div>
 
           {/* Stats grid */}
-          <div className="mt-8 grid grid-cols-4 gap-4">
+          <div className="mt-8 grid grid-cols-3 gap-2 sm:gap-4">
             <div>
               <p
                 className="text-[0.65rem] font-medium uppercase tracking-widest"
@@ -152,20 +152,6 @@ export default async function PublicRecapPage({
                 >
                   days
                 </span>
-              </p>
-            </div>
-            <div>
-              <p
-                className="text-[0.65rem] font-medium uppercase tracking-widest"
-                style={{ color: palette.textSubtle }}
-              >
-                Sessions
-              </p>
-              <p
-                className="font-[family-name:var(--font-mono)] text-xl font-bold tabular-nums"
-                style={{ color: palette.text }}
-              >
-                {data.session_count}
               </p>
             </div>
             <div>
@@ -221,7 +207,7 @@ export default async function PublicRecapPage({
       {/* CTA */}
       <div className="mt-8 text-center">
         <p className="text-sm text-muted">
-          Track your Claude Code usage
+          Track your coding agent usage
         </p>
         <Link
           href="/"
@@ -231,7 +217,7 @@ export default async function PublicRecapPage({
           Join Straude
         </Link>
       </div>
-    </div>
+    </main>
   );
 }
 

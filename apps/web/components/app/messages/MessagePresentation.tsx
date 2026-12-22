@@ -1,5 +1,6 @@
 "use client";
 
+import { Dialog } from "@base-ui-components/react/dialog";
 import Image from "next/image";
 import { isLocalSupabaseImage } from "@/lib/supabase/local-url";
 import { FileText, Loader2, X } from "lucide-react";
@@ -191,40 +192,33 @@ export function MessageImageLightbox({
   onClose: () => void;
 }) {
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label="Image preview"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/85"
-      onClick={onClose}
-      onKeyDown={(event) => {
-        if (event.key === "Escape") onClose();
-      }}
-    >
-      <button
-        type="button"
-        onClick={onClose}
-        className="absolute top-4 right-4 z-10 rounded-full bg-white/10 p-2 text-white hover:bg-white/20"
-        aria-label="Close preview"
-        autoFocus
-      >
-        <X size={24} />
-      </button>
-      <div
-        className="relative max-h-[85vh] max-w-[90vw]"
-        style={{ width: "90vw", height: "85vh" }}
-        onClick={(event) => event.stopPropagation()}
-      >
-        <Image
-          src={imageUrl}
-          unoptimized={isLocalSupabaseImage(imageUrl)}
-          alt=""
-          fill
-          className="object-contain"
-          sizes="90vw"
-          priority
-        />
-      </div>
-    </div>
+    <Dialog.Root open onOpenChange={(open) => { if (!open) onClose(); }}>
+      <Dialog.Portal>
+        <Dialog.Backdrop className="fixed inset-0 z-40 bg-foreground/85" />
+        <Dialog.Popup
+          aria-label="Image preview"
+          className="fixed inset-0 z-50 flex items-center justify-center"
+          onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}
+        >
+          <Dialog.Close
+            className="absolute top-4 right-4 z-10 rounded-full bg-background p-2 text-foreground"
+            aria-label="Close preview"
+          >
+            <X size={24} aria-hidden />
+          </Dialog.Close>
+          <div className="relative h-[85dvh] w-[90vw]">
+            <Image
+              src={imageUrl}
+              unoptimized={isLocalSupabaseImage(imageUrl)}
+              alt=""
+              fill
+              className="object-contain"
+              sizes="90vw"
+              priority
+            />
+          </div>
+        </Dialog.Popup>
+      </Dialog.Portal>
+    </Dialog.Root>
   );
 }

@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { useHydrated } from "@/lib/utils/useHydrated";
-import { createPortal } from "react-dom";
+import { AlertDialog } from "@base-ui-components/react/alert-dialog";
+import { useClipboardFeedback } from "@/lib/utils/useClipboardFeedback";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import Link from "next/link";
@@ -80,7 +81,10 @@ export default function SettingsClient({
   const [emailDmNotifications, setEmailDmNotifications] = useState(initialProfile.email_dm_notifications ?? true);
   const [timezone, setTimezone] = useState(initialProfile.timezone ?? "");
   const crewCount = initialProfile.crew_count;
-  const [refCopied, setRefCopied] = useState(false);
+  const { copied, copyText } = useClipboardFeedback();
+  const [copiedUsername, setCopiedUsername] = useState<string | null>(null);
+  const [copyFailed, setCopyFailed] = useState(false);
+  const refCopied = copied && !copyFailed && copiedUsername === profile?.username;
   const [avatarUploading, setAvatarUploading] = useState(false);
   const avatarInputRef = useRef<HTMLInputElement>(null);
   const [deleteOpen, setDeleteOpen] = useState(false);
@@ -125,7 +129,9 @@ export default function SettingsClient({
         throw new Error(data.error ?? "Failed to save avatar");
       }
 
-      setProfile((prev) => (prev ? { ...prev, avatar_url: url } : prev));
+      const data = await patchRes.json();
+      setProfile((prev) => (prev ? { ...prev, avatar_url: data.avatar_url } : prev));
+      router.refresh();
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -166,6 +172,15 @@ export default function SettingsClient({
       }
 
       setProfile((prev) => (prev ? { ...prev, ...data } : data));
+      router.refresh();
+      setUsername(data.username ?? "");
+      setDisplayName(data.display_name ?? "");
+      setBio(data.bio ?? "");
+      setHeardAbout(data.heard_about ?? "");
+      setLink(data.link ?? "");
+      setCountry(data.country ?? "");
+      setGithubUsername(data.github_username ?? "");
+      setIsPublic(data.is_public);
       setTeamUrl(data.team_url ?? "");
       setTimezone(data.timezone ?? timezone);
       setSaved(true);
@@ -194,6 +209,7 @@ export default function SettingsClient({
       }
       const data = await res.json();
       setProfile((prev) => (prev ? { ...prev, ...data } : data));
+      router.refresh();
       setTeamUrl("");
     } catch {
       setError("We could not clear your team. Check your connection and try again.");
@@ -207,7 +223,14 @@ export default function SettingsClient({
   }
 
   return (
-    <>
+    <AlertDialog.Root open={deleteOpen} onOpenChange={(open) => {
+      if (deleting) return;
+      if (open) {
+        setDeleteConfirm("");
+        setDeleteError(null);
+      }
+      setDeleteOpen(open);
+    }}>
       <header className="sticky top-0 z-10 flex h-14 flex-wrap items-center justify-between gap-3 border-b border-border bg-background px-[var(--app-page-padding-x)]">
         <h3 className="text-lg font-medium">Settings</h3>
         <Link
@@ -258,7 +281,7 @@ export default function SettingsClient({
         </div>
 
         {/* ── Profile ── */}
-        <fieldset className="min-w-0 space-y-6 border-t border-border pt-6">
+        <fieldset disabled={saving} className="min-w-0 space-y-6 border-t border-border pt-6">
           <legend className="text-sm font-semibold uppercase tracking-widest text-muted">Profile</legend>
 
           <div>
@@ -426,20 +449,23 @@ export default function SettingsClient({
             />
           </div>
 
-          {username && (
+          {profile.is_public && profile.username && (
             <div>
               <p className="mb-1 text-xs font-semibold uppercase tracking-widest text-muted">Referral Link</p>
               <div className="flex items-center gap-2">
                 <code className="flex-1 overflow-x-auto rounded border border-border bg-subtle px-3 py-2 font-[family-name:var(--font-mono)] text-sm">
-                  straude.com/join/{username}
+                  https://straude.com/join/{profile.username}
                 </code>
                 <button
                   type="button"
-                  onClick={() => {
-                    navigator.clipboard.writeText(`https://straude.com/join/${username}`);
-                    setRefCopied(true);
-                    setTimeout(() => setRefCopied(false), 2000);
-                    void captureConsentedPostHogEvent("referral_link_copied", { username });
+                  onClick={async () => {
+                    const username = profile.username;
+                    const success = await copyText(`https://straude.com/join/${username}`);
+                    setCopyFailed(!success);
+                    if (success) {
+                      setCopiedUsername(username);
+                      void captureConsentedPostHogEvent("referral_link_copied", { username });
+                    }
                   }}
                   className="inline-flex items-center gap-1.5 border border-border px-3 py-2 text-sm font-semibold hover:bg-subtle"
                   style={{ borderRadius: 4 }}
@@ -448,6 +474,7 @@ export default function SettingsClient({
                   {refCopied ? "Copied" : "Copy"}
                 </button>
               </div>
+              {copyFailed && <p role="alert" className="text-xs text-error">Select and copy the link above manually.</p>}
               <p className="mt-1 text-xs text-muted">
                 Share this link to invite others.{crewCount > 0 ? ` ${crewCount} recruited so far.` : ""}
               </p>
@@ -456,7 +483,7 @@ export default function SettingsClient({
         </fieldset>
 
         {/* ── Notifications ── */}
-        <fieldset className="min-w-0 mt-8 space-y-4 border-t border-border pt-6">
+        <fieldset disabled={saving} className="min-w-0 mt-8 space-y-4 border-t border-border pt-6">
           <legend className="text-sm font-semibold uppercase tracking-widest text-muted">Notifications</legend>
 
           <div className="space-y-1.5">
@@ -521,7 +548,7 @@ export default function SettingsClient({
         </fieldset>
 
         {/* ── Privacy & Account ── */}
-        <fieldset className="min-w-0 mt-8 space-y-4 border-t border-border pt-6">
+        <fieldset disabled={saving} className="min-w-0 mt-8 space-y-4 border-t border-border pt-6">
           <legend className="text-sm font-semibold uppercase tracking-widest text-muted">Privacy &amp; Account</legend>
 
           <div className="space-y-1.5">
@@ -578,55 +605,50 @@ export default function SettingsClient({
             Once you delete your account, all of your data&mdash;usage logs, posts, comments, and profile&mdash;will be permanently removed. This cannot be undone.
           </p>
 
-          <button
+          <AlertDialog.Trigger
             type="button"
-            onClick={() => {
-              setDeleteConfirm("");
-              setDeleteError(null);
-              setDeleteOpen(true);
-            }}
             className="rounded-[4px] border border-error/30 px-5 py-2.5 text-sm font-semibold text-error transition-colors hover:bg-error/10"
           >
             Delete your account
-          </button>
+          </AlertDialog.Trigger>
         </fieldset>
       </form>
 
-      {deleteOpen &&
-        createPortal(
-          <DeleteAccountDialog
-            username={profile.username ?? ""}
-            confirmValue={deleteConfirm}
-            onConfirmChange={setDeleteConfirm}
-            deleting={deleting}
-            error={deleteError}
-            inputRef={deleteInputRef}
-            onClose={() => setDeleteOpen(false)}
-            onDelete={async () => {
-              setDeleting(true);
-              setDeleteError(null);
+      <AlertDialog.Portal>
+        <DeleteAccountDialog
+          username={profile.username ?? ""}
+          confirmValue={deleteConfirm}
+          onConfirmChange={setDeleteConfirm}
+          deleting={deleting}
+          error={deleteError}
+          inputRef={deleteInputRef}
+          onClose={() => setDeleteOpen(false)}
+          onDelete={async () => {
+            setDeleting(true);
+            setDeleteError(null);
 
+            try {
               const res = await fetch("/api/users/me", {
                 method: "DELETE",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({ username: profile.username ?? null }),
               });
-
               if (!res.ok) {
                 const data = await res.json().catch(() => ({}));
                 setDeleteError(data.error ?? "Failed to delete account");
-                setDeleting(false);
                 return;
               }
-
-              const supabase = createClient();
-              await supabase.auth.signOut();
+              await createClient().auth.signOut();
               router.push("/");
-            }}
-          />,
-          document.body,
-        )}
-    </>
+            } catch {
+              setDeleteError("Could not confirm deletion. Check your connection and try again.");
+            } finally {
+              setDeleting(false);
+            }
+          }}
+        />
+      </AlertDialog.Portal>
+    </AlertDialog.Root>
   );
 }
 
@@ -652,49 +674,23 @@ function DeleteAccountDialog({
   const confirmSentence = `${username ? `I, ${username},` : "I"} wish to delete my Straude account. I understand this cannot be undone.`;
   const canDelete = confirmValue === confirmSentence;
 
-  useEffect(() => {
-    const originalOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    inputRef.current?.focus();
-    return () => {
-      document.body.style.overflow = originalOverflow;
-    };
-  }, [inputRef]);
-
-  useEffect(() => {
-    function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape" && !deleting) {
-        onClose();
-      }
-    }
-    document.addEventListener("keydown", handleKeyDown);
-    return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [onClose, deleting]);
-
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
-      onClick={(event) => {
-        if (event.target === event.currentTarget && !deleting) onClose();
-      }}
-    >
-      <div
-        role="alertdialog"
-        aria-modal="true"
-        aria-labelledby="delete-account-title"
-        aria-describedby="delete-account-desc"
-        className="w-full max-w-md rounded-[8px] border border-border bg-background shadow-xl"
+    <>
+      <AlertDialog.Backdrop className="fixed inset-0 z-40 bg-foreground/50" onClick={() => { if (!deleting) onClose(); }} />
+      <AlertDialog.Popup
+        initialFocus={inputRef}
+        className="fixed top-1/2 left-1/2 z-50 max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-[8px] border border-border bg-background shadow-xl"
       >
         <div className="border-b border-border px-5 py-4">
-          <h2 id="delete-account-title" className="text-lg font-semibold text-error">
+          <AlertDialog.Title className="text-lg font-semibold text-error">
             Are you sure you want to do this?
-          </h2>
+          </AlertDialog.Title>
         </div>
 
         <div className="space-y-4 px-5 py-5">
-          <p id="delete-account-desc" className="text-sm text-muted">
+          <AlertDialog.Description className="text-sm text-muted">
             This will permanently delete your account and all associated data including usage logs, posts, comments, followers, and your profile. <strong className="text-foreground">This action cannot be undone.</strong>
-          </p>
+          </AlertDialog.Description>
 
           <div>
             <label htmlFor="delete-confirm-input" className="mb-1.5 block text-sm">
@@ -715,7 +711,7 @@ function DeleteAccountDialog({
             />
           </div>
 
-          {error && <p className="text-sm text-error">{error}</p>}
+          {error && <p role="alert" className="text-sm text-error">{error}</p>}
         </div>
 
         <div className="flex items-center justify-end gap-3 border-t border-border px-5 py-4">
@@ -736,7 +732,7 @@ function DeleteAccountDialog({
             {deleting ? "Deleting\u2026" : "Delete this account"}
           </button>
         </div>
-      </div>
-    </div>
+      </AlertDialog.Popup>
+    </>
   );
 }

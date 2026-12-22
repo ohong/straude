@@ -57,7 +57,10 @@ function Editor({ post, autoEdit = false }: EditorProps) {
   const fileRef = useRef<HTMLInputElement>(null);
   const dragIndexRef = useRef<number | null>(null);
 
+  const busy = saving || generating || uploadingCount > 0;
+
   function startEditing() {
+    setError(null);
     const draft = readDraft(post.id);
     if (draft.title !== undefined) setTitle(draft.title);
     if (draft.description !== undefined) setDescription(draft.description);
@@ -69,10 +72,14 @@ function Editor({ post, autoEdit = false }: EditorProps) {
   useEffect(() => {
     if (!editing) return;
     const timer = setTimeout(() => {
-      localStorage.setItem(`straude_draft_${post.id}`, JSON.stringify({ title, description, images }));
+      localStorage.setItem(`straude_draft_${post.id}`, JSON.stringify({
+        title: title === (post.title ?? "") ? undefined : title,
+        description,
+        images,
+      }));
     }, 500);
     return () => clearTimeout(timer);
-  }, [editing, title, description, images, post.id]);
+  }, [editing, title, description, images, post.id, post.title]);
 
   // Warn before leaving with unsaved changes
   useEffect(() => {
@@ -89,31 +96,33 @@ function Editor({ post, autoEdit = false }: EditorProps) {
   async function handleDelete() {
     setDeleting(true);
     setError(null);
-    const res = await fetch(`/api/posts/${post.id}`, { method: "DELETE" });
-    if (res.ok) {
+    try {
+      const res = await fetch(`/api/posts/${post.id}`, { method: "DELETE" });
+      if (!res.ok) throw new Error();
       posthog.capture("post_deleted", { post_id: post.id });
       localStorage.removeItem(`straude_draft_${post.id}`);
       router.push("/feed");
-    } else {
+    } catch {
       setError("Failed to delete. Please try again.");
-      setDeleteOpen(false);
+    } finally {
+      setDeleting(false);
     }
-    setDeleting(false);
   }
 
   async function handleSave() {
     setSaving(true);
     setError(null);
-    const res = await fetch(`/api/posts/${post.id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        title: title || null,
-        description: description || null,
-        images,
-      }),
-    });
-    if (res.ok) {
+    try {
+      const res = await fetch(`/api/posts/${post.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ...(title !== (post.title ?? "") && { title: title || null }),
+          description: description || null,
+          images,
+        }),
+      });
+      if (!res.ok) throw new Error();
       posthog.capture("post_saved", {
         post_id: post.id,
         has_title: Boolean(title),
@@ -123,39 +132,45 @@ function Editor({ post, autoEdit = false }: EditorProps) {
       localStorage.removeItem(`straude_draft_${post.id}`);
       setEditing(false);
       router.refresh();
-    } else {
+    } catch {
       setError("Failed to save. Please try again.");
+    } finally {
+      setSaving(false);
     }
-    setSaving(false);
   }
 
   async function handleGenerateCaption() {
     if (images.length === 0) return;
     setGenerating(true);
-    const res = await fetch("/api/ai/generate-caption", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        images,
-        usage: post.daily_usage
-          ? {
-              costUSD: post.daily_usage.cost_usd,
-              totalTokens: post.daily_usage.total_tokens,
-              inputTokens: post.daily_usage.input_tokens,
-              outputTokens: post.daily_usage.output_tokens,
-              models: post.daily_usage.models,
-              sessionCount: post.daily_usage.session_count,
-            }
-          : null,
-      }),
-    });
-    if (res.ok) {
+    setError(null);
+    try {
+      const res = await fetch("/api/ai/generate-caption", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          images,
+          usage: post.daily_usage
+            ? {
+                costUSD: post.daily_usage.cost_usd,
+                totalTokens: post.daily_usage.total_tokens,
+                inputTokens: post.daily_usage.input_tokens,
+                outputTokens: post.daily_usage.output_tokens,
+                models: post.daily_usage.models,
+                sessionCount: post.daily_usage.session_count,
+              }
+            : null,
+        }),
+      });
+      if (!res.ok) throw new Error();
       const data = await res.json();
-      setTitle(data.title);
-      setDescription(data.description);
+      setTitle((current) => current === title ? data.title : current);
+      setDescription((current) => current === description ? data.description : current);
       posthog.capture("caption_generated", { post_id: post.id, image_count: images.length });
+    } catch {
+      setError("Failed to generate a caption. Please try again.");
+    } finally {
+      setGenerating(false);
     }
-    setGenerating(false);
   }
 
   async function uploadFiles(files: File[]) {
@@ -232,7 +247,7 @@ function Editor({ post, autoEdit = false }: EditorProps) {
           <Pencil size={14} className="mr-1.5" />
           Edit post
         </Button>
-        <AlertDialog.Root open={deleteOpen} onOpenChange={setDeleteOpen}>
+        <AlertDialog.Root open={deleteOpen} onOpenChange={(open) => { setError(null); setDeleteOpen(open); }}>
           <AlertDialog.Trigger
             className="inline-flex items-center justify-center rounded-[4px] bg-transparent text-foreground border-none hover:text-accent font-semibold px-3 py-2 text-xs transition-[filter,background-color,color,transform] duration-150 active:scale-[0.97] disabled:opacity-50"
             disabled={deleting}
@@ -249,6 +264,7 @@ function Editor({ post, autoEdit = false }: EditorProps) {
               <AlertDialog.Description className="mt-2 text-sm text-pretty text-muted">
                 This action cannot be undone.
               </AlertDialog.Description>
+              {error && <p role="alert" className="text-sm text-error">{error}</p>}
               <div className="mt-4 flex justify-end gap-2">
                 <AlertDialog.Close className="rounded-sm border border-border px-3 py-2 text-sm font-medium text-foreground hover:bg-subtle">
                   Cancel
@@ -270,18 +286,19 @@ function Editor({ post, autoEdit = false }: EditorProps) {
   }
 
   return (
-    <div className="border-b border-border px-4 py-4 sm:px-6" onPaste={handlePaste}>
+    <div className="border-b border-border px-4 py-4 sm:px-6" onPaste={saving ? undefined : handlePaste} inert={saving}>
       <div className="flex items-center justify-between mb-4">
         <h3 className="text-sm font-semibold uppercase tracking-widest text-muted text-balance">
           Edit Post
         </h3>
-        <button onClick={() => setEditing(false)} className="text-muted hover:text-foreground" aria-label="Close editor">
+        <button onClick={() => setEditing(false)} className="text-muted hover:text-foreground" disabled={busy} aria-label="Close editor">
           <X size={18} />
         </button>
       </div>
 
       <div className="flex flex-col gap-3">
         <Input
+          aria-label="Post title"
           value={title}
           onChange={(e) => setTitle(e.target.value)}
           placeholder="e.g. Refactored the auth flow, Shipped dark mode, Debugged for 3 hours..."
@@ -344,6 +361,7 @@ function Editor({ post, autoEdit = false }: EditorProps) {
                 />
                 <button
                   type="button"
+                  aria-label={`Remove image ${i + 1}`}
                   onClick={() => removeImage(i)}
                   className="absolute -top-1.5 -right-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-foreground text-background text-xs after:absolute after:inset-[-6px] after:content-['']"
                 >
@@ -352,8 +370,9 @@ function Editor({ post, autoEdit = false }: EditorProps) {
                 {i > 0 && (
                   <button
                     type="button"
+                    aria-label={`Move image ${i + 1} left`}
                     onClick={() => moveImage(i, i - 1)}
-                    className="absolute bottom-1 left-1 flex h-5 w-5 items-center justify-center rounded-full bg-background/80 text-foreground opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity after:absolute after:inset-[-6px] after:content-['']"
+                    className="absolute bottom-1 left-1 flex h-5 w-5 items-center justify-center rounded-full bg-background/80 text-foreground opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-visible:opacity-100 transition-opacity after:absolute after:inset-[-6px] after:content-['']"
                   >
                     <ChevronLeft size={12} />
                   </button>
@@ -361,8 +380,9 @@ function Editor({ post, autoEdit = false }: EditorProps) {
                 {i < images.length - 1 && (
                   <button
                     type="button"
+                    aria-label={`Move image ${i + 1} right`}
                     onClick={() => moveImage(i, i + 1)}
-                    className="absolute bottom-1 right-1 flex h-5 w-5 items-center justify-center rounded-full bg-background/80 text-foreground opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity after:absolute after:inset-[-6px] after:content-['']"
+                    className="absolute bottom-1 right-1 flex h-5 w-5 items-center justify-center rounded-full bg-background/80 text-foreground opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-visible:opacity-100 transition-opacity after:absolute after:inset-[-6px] after:content-['']"
                   >
                     <ChevronRight size={12} />
                   </button>
@@ -424,14 +444,21 @@ function Editor({ post, autoEdit = false }: EditorProps) {
 
         {error && <p role="alert" className="text-sm text-error">{error}</p>}
         <div className="flex justify-end gap-2 mt-1">
-          <Button variant="secondary" size="sm" onClick={() => {
+          <Button variant="secondary" size="sm" disabled={busy} onClick={() => {
             const isDirty = title !== (post.title ?? "") || description !== (post.description ?? "") || JSON.stringify(images) !== JSON.stringify(post.images ?? []);
-            if (error && isDirty && !window.confirm("You have unsaved changes. Discard them?")) return;
+            if (error && isDirty) {
+              if (!window.confirm("You have unsaved changes. Discard them?")) return;
+              localStorage.removeItem(`straude_draft_${post.id}`);
+              setTitle(post.title ?? "");
+              setDescription(post.description ?? "");
+              setImages(post.images ?? []);
+              setError(null);
+            }
             setEditing(false);
           }}>
             Cancel
           </Button>
-          <Button size="sm" onClick={handleSave} disabled={saving || description.length > 5000}>
+          <Button size="sm" onClick={handleSave} disabled={busy || description.length > 5000}>
             {saving ? "Saving..." : "Save changes"}
           </Button>
         </div>

@@ -160,11 +160,11 @@ Runs Vitest against a migrated local Supabase stack (`apps/web/__tests__/integra
 
 ```bash
 cd apps/web
-bunx playwright install chromium   # First time only
+bunx playwright install chromium webkit   # First time only
 bun run test:e2e
 ```
 
-Uses Playwright with Chromium. E2E specs live in `apps/web/e2e/`.
+Uses Chromium for desktop journeys and WebKit for mobile journeys. E2E specs live in `apps/web/e2e/`.
 
 ### Static Analysis & Type Checking
 
