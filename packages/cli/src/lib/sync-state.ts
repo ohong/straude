@@ -149,6 +149,11 @@ function parseOutbox(value: unknown): OutboxState | null {
   for (const candidate of record.batches) {
     if (typeof candidate !== "object" || candidate === null || Array.isArray(candidate)) return null;
     const batch = candidate as Record<string, unknown>;
+    if (batch.after_request_id && batch.deferred) {
+      const deferred = batch.deferred as Record<string, unknown>;
+      batch.watermark_date = deferred.watermark_date;
+      batch.migration_pending = deferred.migration_pending;
+    }
     if (typeof batch.account_key !== "string" || !/^[a-f0-9]{64}$/.test(batch.account_key)) return null;
     const parsedRequest = parseUsageSubmitV2(batch.request);
     if (!parsedRequest.ok) return null;
@@ -210,6 +215,21 @@ function parseOutbox(value: unknown): OutboxState | null {
   return { version: OUTBOX_VERSION, batches };
 }
 
+// Older schedulers ignore dependencies. Expose progress only after the
+// predecessor commits, even if an older reader rewrites the version-1 file.
+function writeOutbox(path: string, batches: PendingUsageBatch[]): void {
+  const validated = parseOutbox({ version: OUTBOX_VERSION, batches });
+  if (!validated) throw new Error("Refusing to persist an invalid Straude outbox.");
+  atomicWriteJson(path, {
+    version: OUTBOX_VERSION,
+    batches: validated.batches.map(batch => {
+      if (!batch.after_request_id) return batch;
+      const { watermark_date, migration_pending, ...rest } = batch;
+      return { ...rest, migration_pending: false, deferred: { watermark_date, migration_pending } };
+    }),
+  });
+}
+
 export function loadPendingBatches(
   paths: SyncStatePaths = DEFAULT_PATHS,
 ): PendingUsageBatch[] {
@@ -268,9 +288,7 @@ export function upsertPendingBatch(
       );
       if (index === -1) batches.push(...parts);
       else batches.splice(index, 1, ...parts);
-      const validated = parseOutbox({ version: OUTBOX_VERSION, batches });
-      if (!validated) throw new Error("Refusing to persist an invalid Straude outbox.");
-      atomicWriteJson(paths.outbox, validated);
+      writeOutbox(paths.outbox, batches);
     },
   );
   return parts;
@@ -305,9 +323,7 @@ export function replacePendingBatch(
       for (const next of batches) {
         if (next.after_request_id === previous.request.request_id) next.after_request_id = parts.at(-1)!.request.request_id;
       }
-      const validated = parseOutbox({ version: OUTBOX_VERSION, batches });
-      if (!validated) throw new Error("Refusing to persist an invalid Straude outbox.");
-      atomicWriteJson(paths.outbox, validated);
+      writeOutbox(paths.outbox, batches);
     },
   );
   return parts;
@@ -335,9 +351,7 @@ export function removePendingBatch(
       const batches = loadPendingBatches(paths)
         .filter((batch) => batch.request.request_id !== requestId);
       unlockNext(batches);
-      const validated = parseOutbox({ version: OUTBOX_VERSION, batches });
-      if (!validated) throw new Error("Refusing to persist an invalid Straude outbox.");
-      atomicWriteJson(paths.outbox, validated);
+      writeOutbox(paths.outbox, batches);
     },
   );
   if (committed) unlockNext(committed.remaining);

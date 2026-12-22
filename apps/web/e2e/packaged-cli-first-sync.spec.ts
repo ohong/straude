@@ -396,7 +396,7 @@ test.describe("installed CLI and browser first sync", () => {
       expect((await cli.state("config")).token === rotated.token, "Next request accepted the persisted rotated credential without replacing it").toBe(true);
       const expired = signedToken({ sub: profile.id, iat: now - 31 * 86400, oiat: now - 31 * 86400, exp: now - 86400 });
       await cli.save("config", { ...rotated, token: expired });
-      const expiredStatus = await cli.run(["status", "--non-interactive"], 1);
+      const expiredStatus = await cli.run(["status", "--non-interactive"], 2);
       expect(expiredStatus.stdout + expiredStatus.stderr).not.toContain("Opening browser");
       // Dashboard reads do not record accepted usage or submission health.
       await expect(readFile(join(cli.root, "home", ".straude", "sync-health.json"), "utf8")).rejects.toMatchObject({ code: "ENOENT" });

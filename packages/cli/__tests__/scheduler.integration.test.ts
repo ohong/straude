@@ -124,17 +124,17 @@ describe.skipIf(process.platform === "win32")("scheduler transactions with POSIX
     rmSync(home, { recursive: true, force: true });
   });
 
-  test("renaming preserves automation and an account switch removes it transactionally", async () => {
+  test("renaming preserves automation and an account switch removes it transactionally", async ({ onTestFinished }) => {
     const { configPath, wrapper } = await fixture();
     const { loginCommand } = await import("../src/commands/login.js");
     const { enableAutoPush } = await import("../src/commands/auto.js");
     const { loadConfig } = await import("../src/lib/auth.js");
-    const { automationKey } = await import("../src/lib/sync-account.js");
+    const { syncAccountKey } = await import("../src/lib/sync-account.js");
     Object.defineProperty(process, "platform", { value: "linux" });
     const token = (sub: string) => `x.${Buffer.from(JSON.stringify({ sub })).toString("base64url")}.x`;
     const config = { ...autoConfig(), token: token("first"), last_push_date: "2026-07-01", username: "" };
     enableAutoPush(config);
-    expect(readFileSync(wrapper, "utf8")).toContain("--sync-account " + automationKey(config));
+    expect(readFileSync(wrapper, "utf8")).toContain("--sync-account " + syncAccountKey(config));
     vi.useFakeTimers();
     const login = async (sub: string, username: string, url = config.api_url) => {
       vi.stubGlobal("fetch", async (url: string) => Response.json(url.endsWith("/init")
@@ -145,9 +145,13 @@ describe.skipIf(process.platform === "win32")("scheduler transactions with POSIX
       await vi.advanceTimersByTimeAsync(2100);
       return settled;
     };
+    const log = vi.spyOn(console, "log");
+    onTestFinished(() => { log.mockRestore(); });
     expect(await login("first", "renamed")).toBeUndefined();
+    expect(log).toHaveBeenCalledWith("Logged in as @renamed");
     expect(loadConfig()?.last_push_date).toBe(config.last_push_date);
     expect(await login("first", "", config.api_url + "/")).toBeUndefined();
+    expect(log).toHaveBeenCalledWith("Logged in successfully");
     expect(loadConfig()?.auto_push?.enabled).toBe(true);
     fault.renamePath = configPath;
     expect(await login("second", "")).toBe(fault.error);
@@ -159,16 +163,6 @@ describe.skipIf(process.platform === "win32")("scheduler transactions with POSIX
     expect(loadConfig()?.auto_push).toBeUndefined();
     expect(existsSync(wrapper)).toBe(false);
     expect(existsSync(crontab)).toBe(false);
-
-    const staging = { ...config, api_url: config.api_url + "/staging" };
-    expect(await login("first", "", staging.api_url)).toBeUndefined();
-    enableAutoPush(staging);
-    const stagingCommand = readFileSync(wrapper, "utf8");
-    expect(await login("first", "", config.api_url + "/production")).toBeUndefined();
-    expect(loadConfig()?.auto_push).toBeUndefined();
-    expect(existsSync(wrapper)).toBe(false);
-    enableAutoPush(loadConfig()!);
-    expect(readFileSync(wrapper, "utf8")).not.toBe(stagingCommand);
   });
 
   test("enrolls with a mixed-case workspace ID and no cron executable", async () => {

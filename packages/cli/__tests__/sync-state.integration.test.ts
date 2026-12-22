@@ -1,4 +1,4 @@
-import { automationKey, syncAccountKey } from "../src/lib/sync-account.js";
+import { syncAccountKey } from "../src/lib/sync-account.js";
 import { randomUUID } from "node:crypto";
 import {
   existsSync,
@@ -213,7 +213,7 @@ async function isolatedSync() {
   const { _setCcusageCommandForTests } = await import("../src/lib/ccusage.js");
   _setCcusageCommandForTests({ cmd: process.execPath, args: ["-e", 'console.log("[]")', "--"] });
   const { pushCommand } = await import("../src/commands/push.js");
-  return { config, configFile, directory, account_key: automationKey(config), pushCommand };
+  return { config, configFile, directory, account_key: syncAccountKey(config), pushCommand };
 }
 
 it("refuses to send stored credentials to an API override before push or workspace enrollment", async () => {
@@ -270,10 +270,11 @@ function day(date: string, count: number, agent = "source", perModel = 1) {
   return { date, ...row, metadata: { agents: [agent] }, agents: [{ agent, ...row }] };
 }
 
-it("replays and settles plain-origin uploads and queued dates saved before upgrade", async () => {
+it.each(["", "/straude"])("replays uploads and queued dates saved before upgrade at %s", async suffix => {
   const { config, configFile, directory, pushCommand } = await isolatedSync();
   const paths = syncStatePathsForDirectory(directory);
-  const account = syncAccountKey(config);
+  config.api_url += suffix;
+  const account = syncAccountKey({ ...config, api_url: new URL(config.api_url).origin });
   const saved = { ...batch(), account_key: account };
   upsertPendingBatch(saved, paths);
   const queue = paths.queue + "." + account;
@@ -290,48 +291,6 @@ it("replays and settles plain-origin uploads and queued dates saved before upgra
   expect(sent).toEqual([saved.request.request_id]);
   expect(loadPendingBatches(paths)).toEqual([]);
   expect(JSON.parse(readFileSync(queue, "utf8")).dates).toEqual({});
-});
-
-it("replays pending usage and queued dates only at their original API path", async () => {
-  const { config, configFile, directory, pushCommand } = await isolatedSync();
-  const { localDateToCalendarDate, addCalendarDays } = await import("../src/lib/calendar.js");
-  const paths = syncStatePathsForDirectory(directory);
-  const staging = { ...config, api_url: config.api_url + "/staging" };
-  const date = addCalendarDays(localDateToCalendarDate(new Date()), -1);
-  const key = automationKey(staging);
-  const owner = await acquireSyncLease({ paths, accountKey: key, dates: [], interactive: false });
-  writeFileSync(configFile, JSON.stringify(staging));
-  expect(await pushCommand({ date, nonInteractive: true })).toBe(0);
-  owner!.release();
-
-  const { _setCcusageCommandForTests } = await import("../src/lib/ccusage.js");
-  const collect = (daily: ReturnType<typeof day>[]) => _setCcusageCommandForTests({
-    cmd: process.execPath, args: ["-e", "console.log(process.argv[1])", JSON.stringify({ daily }), "--"],
-  });
-  collect([day(date, 1)]);
-  vi.stubGlobal("fetch", async () => Response.json({}, { status: 503, headers: { "retry-after": "60" } }));
-  expect(await pushCommand({ date, nonInteractive: true })).not.toBe(0);
-  expect(loadPendingBatches(paths).map(part => part.account_key)).toEqual([key]);
-  collect([]);
-  const sent: string[] = [];
-  vi.stubGlobal("fetch", async (url: string, options: RequestInit) => {
-    sent.push(url);
-    const request = JSON.parse(String(options.body));
-    return Response.json({ request_id: request.request_id, outcomes: [{ date: request.entries[0].date, status: "committed" }] });
-  });
-  const queued = (account: string) => Object.keys(JSON.parse(readFileSync(paths.queue + "." + account, "utf8")).dates);
-  for (const suffix of ["/production", ""]) {
-    writeFileSync(configFile, JSON.stringify({ ...config, api_url: config.api_url + suffix }));
-    expect(await pushCommand({ days: 1, nonInteractive: true })).toBe(0);
-    expect(sent).toEqual([]);
-    expect(queued(key)).toEqual([date]);
-  }
-  writeFileSync(configFile, JSON.stringify({ ...staging, auto_push: { enabled: true } }));
-  expect(await pushCommand({ days: 1, syncAccount: syncAccountKey(config), nonInteractive: true })).toBe(1);
-  expect(await pushCommand({ days: 1, nonInteractive: true })).toBe(0);
-  expect(sent).toEqual([staging.api_url + "/api/usage/submit"]);
-  expect(queued(key)).toEqual([]);
-  expect(loadPendingBatches(paths)).toEqual([]);
 });
 
 it("keeps queued explicit retries strict through coalescing and outbox replay", async () => {
@@ -434,7 +393,7 @@ it("settles skipped split parts and counts only accepted usage across the sync",
   expect(loadPendingBatches(paths)).toEqual([]);
 });
 
-it("keeps migration open across oversized snapshots until the full day is accepted", async () => {
+it("keeps oversized snapshots without extending migration authority to later dates", async () => {
   const { config, configFile, directory, pushCommand } = await isolatedSync();
   const { addCalendarDays, localDateToCalendarDate } = await import("../src/lib/calendar.js");
   const { _setCcusageCommandForTests } = await import("../src/lib/ccusage.js");
@@ -446,11 +405,13 @@ it("keeps migration open across oversized snapshots until the full day is accept
   _setCcusageCommandForTests({ cmd: process.execPath, args: ["-e",
     "process.stdout.write(require('fs').readFileSync(process.argv[1]))", fixture, "--"] });
   const accepted: string[] = [];
+  const corrections: string[] = [];
   let reject = false;
   vi.stubGlobal("fetch", async (url: string, options: RequestInit) => {
     if (!url.endsWith("/submit")) return Response.json({}, { status: 404 });
     const request: PendingUsageBatch["request"] = JSON.parse(String(options.body));
-    const outcomes = request.entries.map(({ date }) => {
+    const outcomes = request.entries.map(({ date, authoritative_correction }) => {
+      if (authoritative_correction) corrections.push(date);
       if (reject) return { date, status: "permanent_error", error: { code: "usage_regression_rejected", message: "rejected" } };
       accepted.push(date);
       return { date, status: "committed" };
@@ -480,16 +441,20 @@ it("keeps migration open across oversized snapshots until the full day is accept
   expect(loadPendingBatches(paths)).toHaveLength(1);
   reject = false;
 
-  // Move the unresolved day outside the rolling migration window.
+  const tomorrow = addCalendarDays(today, 1);
+  vi.setSystemTime(new Date(tomorrow + "T12:00:00"));
+  expect(await push(day(tomorrow, 1))).toBe(1);
+  expect(corrections).not.toContain(tomorrow);
+
   const later = addCalendarDays(today, 2);
   vi.setSystemTime(new Date(later + "T12:00:00"));
-  expect(await push()).toBe(0);
-  expect(state().usage_protocol_v2_migration_completed_at).toBeUndefined();
   expect(await push(day(later, 1))).toBe(0);
-  expect(state().usage_protocol_v2_migration_completed_at).toBeUndefined();
+  expect(corrections).not.toContain(later);
+  expect(state().usage_protocol_v2_migration_completed_at).toBeTruthy();
+  expect(loadPendingBatches(paths)).toHaveLength(1);
   writeFileSync(fixture, JSON.stringify({ daily: [day(yesterday, 1)] }));
   expect(await pushCommand({ date: yesterday, nonInteractive: true })).toBe(0);
-  expect(accepted).toEqual([today, today, later, yesterday]);
+  expect(accepted).toEqual([today, today, tomorrow, later, yesterday]);
   expect(loadPendingBatches(paths)).toEqual([]);
   expect(await push()).toBe(0);
   expect(state().last_push_date).toBe(later);
@@ -513,11 +478,12 @@ it("does not complete a saved migration after its predecessor was permanently re
     ...saved, account_key, range_mode: "migration", migration_pending: true,
     requested_dates: dates, watermark_date: dates[1],
   }, paths)).toHaveLength(2);
-  const sent: string[] = [];
-  vi.stubGlobal("fetch", async (_url: string, options: RequestInit) => {
+  const sent: PendingUsageBatch["request"]["entries"] = [];
+  vi.stubGlobal("fetch", async (url: string, options: RequestInit) => {
+    if (!url.endsWith("/submit")) return Response.json({}, { status: 404 });
     const request: PendingUsageBatch["request"] = JSON.parse(String(options.body));
     const date = request.entries[0]!.date;
-    sent.push(date);
+    sent.push(...request.entries);
     const outcome = date === dates[0]
       ? { date, status: "permanent_error", error: { code: "invalid", message: "rejected" } }
       : { date, status: "committed" };
@@ -525,11 +491,91 @@ it("does not complete a saved migration after its predecessor was permanently re
   });
   const options = { nonInteractive: true, days: 1 };
   expect(await pushCommand(options)).toBe(1);
+  // A pinned scheduler only understands the original version-1 fields.
+  const [blocked] = JSON.parse(readFileSync(paths.outbox, "utf8")).batches;
+  expect(blocked.watermark_date).toBeUndefined();
+  expect(blocked.migration_pending).toBe(false);
   expect(await pushCommand(options)).toBe(0);
-  expect(sent).toEqual(dates);
+  expect(sent.map(entry => entry.date)).toEqual(dates);
   const state = JSON.parse(readFileSync(configFile, "utf8"));
   expect(state.last_push_date).toBe(dates[0]);
   expect(state.usage_protocol_v2_migration_completed_at).toBeUndefined();
+
+  const { _setCcusageCommandForTests } = await import("../src/lib/ccusage.js");
+  const next = "2026-07-24";
+  vi.setSystemTime(new Date(next + "T12:00:00"));
+  _setCcusageCommandForTests({ cmd: process.execPath, args: ["-e", "console.log(process.argv[1])",
+    JSON.stringify({ daily: [day(next, 1)] }), "--"] });
+  expect(await pushCommand({ nonInteractive: true })).toBe(0);
+  expect(sent.at(-1)?.date).toBe(next);
+  expect(sent.at(-1)?.authoritative_correction).toBeUndefined();
+});
+
+it("waits for Retry-After and resumes the same part of an interactive range", async () => {
+  const { directory, pushCommand } = await isolatedSync();
+  const { addCalendarDays, localDateToCalendarDate } = await import("../src/lib/calendar.js");
+  const { _setCcusageCommandForTests } = await import("../src/lib/ccusage.js");
+  const { setInteractiveOverride } = await import("../src/lib/prompt.js");
+  setInteractiveOverride(true);
+  const today = localDateToCalendarDate(new Date());
+  const fixture = join(directory, "daily.json");
+  writeFileSync(fixture, JSON.stringify({ daily: [day(addCalendarDays(today, -1), 900), day(today, 900)] }));
+  _setCcusageCommandForTests({ cmd: process.execPath, args: ["-e",
+    "process.stdout.write(require('fs').readFileSync(process.argv[1]))", fixture, "--"] });
+  const sent: string[] = [];
+  const timer = setTimeout;
+  const waits: number[] = [];
+  vi.stubGlobal("setTimeout", (callback: () => void, delay: number) => {
+    if (delay === 60000) waits.push(delay);
+    return timer(callback, delay === 60000 ? 0 : delay);
+  });
+  vi.stubGlobal("fetch", async (url: string, options: RequestInit) => {
+    if (!url.endsWith("/submit")) return Response.json({}, { status: 404 });
+    const request = JSON.parse(String(options.body));
+    sent.push(request.request_id);
+    if (sent.length === 2) return Response.json({}, { status: 429, headers: { "Retry-After": "60" } });
+    return Response.json({ request_id: request.request_id, outcomes: [{ date: request.entries[0].date, status: "committed" }] });
+  });
+  expect(await pushCommand({ days: 30 })).toBe(0);
+  expect(waits).toEqual([60000]);
+  expect(sent).toHaveLength(3);
+  expect(sent[0]).not.toBe(sent[1]);
+  expect(sent[1]).toBe(sent[2]);
+  expect(loadPendingBatches(syncStatePathsForDirectory(directory))).toEqual([]);
+});
+
+it("preserves a larger obsolete day while syncing today's usage", async () => {
+  const { directory, pushCommand } = await isolatedSync();
+  const { addCalendarDays, localDateToCalendarDate } = await import("../src/lib/calendar.js");
+  const { _setCcusageCommandForTests } = await import("../src/lib/ccusage.js");
+  const today = localDateToCalendarDate(new Date());
+  const yesterday = addCalendarDays(today, -1);
+  const paths = syncStatePathsForDirectory(directory);
+  const fixture = join(directory, "daily.json");
+  writeFileSync(fixture, JSON.stringify({ daily: [day(yesterday, 1800)] }));
+  _setCcusageCommandForTests({ cmd: process.execPath, args: ["-e",
+    "process.stdout.write(require('fs').readFileSync(process.argv[1]))", fixture, "--"] });
+  expect(await pushCommand({ date: yesterday, nonInteractive: true })).toBe(1);
+  const saved = loadPendingBatches(paths)[0]!;
+  saved.request.collector.version = "20.0.25";
+  upsertPendingBatch(saved, paths);
+  const daily = [day(yesterday, 1), day(today, 1)];
+  _setCcusageCommandForTests({ cmd: process.execPath, args: ["-e",
+    "console.log(JSON.stringify({daily: JSON.parse(process.argv[1]).filter(d => process.argv.includes(d.date.replaceAll('-', '')))}))",
+    JSON.stringify(daily), "--"] });
+  const sent: string[] = [];
+  const error = vi.spyOn(console, "error");
+  vi.stubGlobal("fetch", async (url: string, options: RequestInit) => {
+    if (!url.endsWith("/submit")) return Response.json({}, { status: 404 });
+    const request = JSON.parse(String(options.body));
+    const date = request.entries[0].date;
+    sent.push(date);
+    return Response.json({ request_id: request.request_id, outcomes: [{ date, status: "committed" }] });
+  });
+  expect(await pushCommand({ date: today, nonInteractive: true })).toBe(0);
+  expect(sent).toEqual([today]);
+  expect(error).toHaveBeenCalledWith(expect.stringContaining(yesterday + " exceeds the recollected totals"));
+  expect(loadPendingBatches(paths)).toEqual([saved]);
 });
 
 it("resumes oversized saved usage after an outage without resending settled dates", async () => {

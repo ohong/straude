@@ -10,7 +10,7 @@ import { collectCcusageUsageAsync } from "../lib/ccusage.js";
 import { getInstallationId } from "../lib/machine-id.js";
 import { classifyError, SyncBusyError } from "../lib/exit.js";
 import { recordSyncHealth } from "../lib/sync-health.js";
-import { automationKey, syncAccountKey } from "../lib/sync-account.js";
+import { syncAccountKey } from "../lib/sync-account.js";
 import { acquireSyncLease } from "../lib/sync-state.js";
 import { exceedsUsageLimit, partitionUsage } from "../lib/usage-batches.js";
 import { toWireAgent } from "../lib/usage-agent.js";
@@ -50,7 +50,7 @@ export async function workspaceConnect(workspaceId: string, workOnly: boolean, a
   console.log(PRIVACY_PREVIEW);
   if (!workOnly) throw new Error("Read the sharing preview, then repeat with --work-only to confirm this source contains work activity only. No usage was collected.");
   const config = authenticatedConfig(apiUrl);
-  const lease = await acquireSyncLease({ accountKey: automationKey(config), dates: [], interactive: true });
+  const lease = await acquireSyncLease({ accountKey: syncAccountKey(config), dates: [], interactive: true });
   if (!lease) throw new SyncBusyError("Another sync is running. Wait for it to finish, then reconnect.");
   try {
     let routing = loadWorkspaceSource();
@@ -124,7 +124,7 @@ export async function workspacePush(config: StraudeConfig, options: PushOptions)
     console.log(`Work-only sharing starts ${routing.start_date} at 00:00 UTC. No usage was collected; run straude on or after that date.`);
     return 0;
   }
-  const lease = await acquireSyncLease({ accountKey: automationKey(config), dates: [], interactive: !options.nonInteractive });
+  const lease = await acquireSyncLease({ accountKey: syncAccountKey(config), dates: [], interactive: !options.nonInteractive });
   if (!lease) {
     console.error("A sync is already running. Retry `straude` after it finishes.");
     return 75;

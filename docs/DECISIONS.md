@@ -2,7 +2,9 @@
 
 ## Split saved CLI usage by day before submission (2026-12-21)
 
-**Decision:** Partition personal usage by the serialized request size, including the envelope, and save all parts atomically before sending any. Keep each day intact. Only a confirmed predecessor unlocks the next part for advancing sync progress or completing migration.
+**Decision:** Partition personal usage by the serialized request size, including the envelope, and save all parts atomically before sending any. Keep each day intact. Only a confirmed predecessor unlocks the next part for advancing sync progress or completing migration. Until then, store progress separately from the version-1 fields that older schedulers act on.
+
+The first saved migration fixes the last date eligible for authoritative corrections. A rolling end date would let a rejected day disable regression checks on newer usage. An oversized snapshot remains recoverable after it leaves the scan window, when it no longer holds migration open.
 
 **Why:** Retrying an unchanged request over 256 KiB fails every time. Splitting only in memory loses retry progress after a crash. Splitting a day would turn a complete daily snapshot into partial updates, so an oversized day stays saved while other dates sync.
 
