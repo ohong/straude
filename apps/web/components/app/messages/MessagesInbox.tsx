@@ -377,7 +377,7 @@ export function MessagesInbox({
       return;
     }
     if (readingHistory) return;
-    messagesEndRef.current?.scrollIntoView({ block: "end" });
+    messagesEndRef.current?.scrollIntoView({ block: "end", behavior: "instant" });
   }, [conversationLoading, counterpart, messages, readingHistory]);
 
   async function loadEarlierMessages() {
@@ -635,6 +635,7 @@ export function MessagesInbox({
     };
 
     setDraft("");
+    setReadingHistory(false);
     setPendingAttachments([]);
     setOptimisticMessages((previous) => ({
       ...previous,
@@ -931,7 +932,7 @@ export function MessagesInbox({
                     ))}
                   </>
                 )}
-                  <div ref={messagesEndRef} />
+                  <div ref={messagesEndRef} className="scroll-mb-4" />
                 </div>
               </div>
 
