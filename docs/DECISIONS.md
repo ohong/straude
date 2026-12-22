@@ -1,5 +1,11 @@
 # Architecture & Design Decisions
 
+## Keep prompt reads on the server and guard repair rollbacks (2026-12-21)
+
+**Decision:** Only the server's service client reads prompt submissions. The server checks the session, filters visible prompts and omits anonymous authors from community responses. A repair rollback requires the recorded results to match the current rows. Missing or conflicting evidence stops the whole rollback.
+
+**Why:** A row policy cannot hide an author's identity on a visible prompt. A masking view would need extra write handling to preserve moderation and author joins. Restoring a repair snapshot unconditionally could erase a later sync or post edit.
+
 ## Enforce codebase hygiene and safety invariants deterministically (2026-12-08)
 
 **Decision:** Move recurring codebase rules from prose guidelines into fast deterministic checks run locally and in CI:

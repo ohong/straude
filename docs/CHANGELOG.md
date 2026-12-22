@@ -40,6 +40,10 @@ Published CLI 0.3.0 includes private workspace sync and requires ccusage 20.0.26
 - **Recovery.** Partial imports show saved posts and identify failed dates. Workspace loading and creation errors appear separately. Failed social actions and clipboard operations give clearer feedback.
 - **Navigation and accessibility.** Fixed keyboard access to contribution details, country selection, dialogs and public page content. Restored missing avatars and sitemap entries beyond the first 1,000 profiles.
 - **Reporting.** Admin charts load the full history and flag incomplete reads. Lifetime spend includes sessions already logged for the next UTC date. Corrected admin activity counts, chart ranges, model labels and activation percentages. Incomplete usage results no longer trigger inactivity reminders.
+- Private levels and achievements are visible only to their owners and approved followers. Direct database reads can no longer reveal anonymous prompt authors.
+- New accounts are provisioned once. Deleting an account blocks late syncs and disconnects sources in workspaces the member joined.
+- Automatic device merges respect devices you chose to keep separate, even through a third device. Merges leave unrelated days and post titles alone.
+- Repairs handle overlapping device pairs and can be undone across time zones. Rollbacks stop if later syncs or edits changed the recorded rows.
 
 - **Documented local-development commands run on the supported Bun toolchain.** The worktree Supabase stack and legacy status lookup reuse the running Bun executable. Under Node, the legacy lookup finds `bun` on `PATH`. `dev:local` writes the local Supabase environment before starting the web app.
 
