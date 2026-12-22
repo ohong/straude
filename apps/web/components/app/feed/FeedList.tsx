@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useEffect, useRef, useState, useCallback } from "react";
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, useCallback } from "react";
 import Link from "next/link";
 import { ChevronDown, Copy, Check } from "lucide-react";
 import { ActivityCard } from "./ActivityCard";
@@ -82,21 +82,10 @@ export function FeedList({
   const [sentinel, setSentinel] = useState<HTMLDivElement | null>(null);
   const activeRequestRef = useRef<AbortController | null>(null);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     cursorRef.current = cursor;
     feedTypeRef.current = feedType;
   }, [cursor, feedType]);
-
-  useEffect(() => {
-    if (feedType === "user" || switching) return;
-    const main = document.querySelector("main");
-    if (!main) return;
-    const key = `straude_feed_scroll_${feedType}`;
-    main.scrollTop = Number(sessionStorage.getItem(key));
-    const savePosition = () => sessionStorage.setItem(key, String(main.scrollTop));
-    main.addEventListener("scroll", savePosition);
-    return () => main.removeEventListener("scroll", savePosition);
-  }, [feedType, switching]);
 
   // Close dropdown on outside click or Escape
   useEffect(() => {
@@ -153,6 +142,31 @@ export function FeedList({
       }
     }
   }, [profileUserId]);
+
+  const restoredTab = useRef<FeedType | null>(null);
+  useLayoutEffect(() => {
+    if (switching) {
+      restoredTab.current = null;
+      return;
+    }
+    if (feedType === "user") return;
+    const main = document.querySelector("main");
+    if (!main) return;
+    const key = `straude_feed_scroll_${feedType}`;
+    if (restoredTab.current !== feedType) {
+      if (error) return;
+      const target = Number(sessionStorage.getItem(key));
+      if (cursor && target > main.scrollHeight - main.clientHeight) {
+        const frame = requestAnimationFrame(() => void loadMore());
+        return () => cancelAnimationFrame(frame);
+      }
+      main.scrollTop = target;
+      restoredTab.current = feedType;
+    }
+    const savePosition = () => sessionStorage.setItem(key, String(main.scrollTop));
+    main.addEventListener("scroll", savePosition);
+    return () => main.removeEventListener("scroll", savePosition);
+  }, [cursor, error, feedType, loadMore, switching]);
 
   useEffect(() => {
     if (!sentinel) return;

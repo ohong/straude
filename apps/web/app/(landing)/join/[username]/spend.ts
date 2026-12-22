@@ -1,15 +1,13 @@
 import { cache } from "react";
 import { getServiceClient } from "@/lib/supabase/service";
-import { fromMicrodollars, toMicrodollars } from "@/lib/usage-view";
+import { fromMicrodollars, todayInTimezone, toMicrodollars, windowStart } from "@/lib/usage-view";
 
-export const loadReferralSpend = cache(async (userId: string) => {
+export const loadReferralSpend = cache(async (userId: string, timezone: string | null) => {
   const db = getServiceClient();
-  const now = new Date();
-  const today = now.toISOString().slice(0, 10);
+  const today = todayInTimezone(timezone, new Date());
   const monthStart = today.slice(0, 7) + "-01";
-  const monthName = now.toLocaleString("en-US", { month: "long", timeZone: "UTC" });
-  now.setUTCDate(now.getUTCDate() - 6);
-  const weekStart = now.toISOString().slice(0, 10);
+  const monthName = new Date(monthStart).toLocaleString("en-US", { month: "long", timeZone: "UTC" });
+  const weekStart = windowStart(today, 7);
 
   let total = 0;
   let weekly = 0;
@@ -25,7 +23,7 @@ export const loadReferralSpend = cache(async (userId: string) => {
       const cost = toMicrodollars(row.cost_usd);
       total += cost;
       if (row.date >= weekStart && row.date <= today) weekly += cost;
-      if (row.date >= monthStart) monthly += cost;
+      if (row.date >= monthStart && row.date <= today) monthly += cost;
     }
     lastDate = data.at(-1)!.date;
   }

@@ -5,11 +5,11 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { expect, it, vi } from "vitest";
 import { MessagesInbox } from "@/components/app/messages/MessagesInbox";
 
-it("retries failed receipts, hides stale history and replies to users without a username", async () => {
+it.each([null, "alice"])("keeps UUID links, receipts and replies in one thread for username %s", async (name) => {
   const id = "00000000-0000-4000-8000-000000000001";
   const created = "2026-12-21T12:00:00Z";
   const threads = ["alice", "bob"].map((username) => ({
-    counterpart_id: username === "alice" ? id : username, counterpart_username: username === "alice" ? null : username,
+    counterpart_id: username === "alice" ? id : username, counterpart_username: username === "alice" ? name : username,
     counterpart_avatar_url: null, counterpart_display_name: null,
     last_message_id: username, last_message_content: "Preview",
     last_message_created_at: created, last_message_sender_id: username,
@@ -40,7 +40,7 @@ it("retries failed receipts, hides stale history and replies to users without a 
       initialUsername: id,
       initialThreads: { threads, unread_count: 2 },
       initialConversation: {
-        counterpart: { id, username: null, display_name: null, avatar_url: null },
+        counterpart: { id, username: name, display_name: null, avatar_url: null },
         current_user_id: "me",
         messages: [{
           id: "m1", sender_id: id, recipient_id: "me", content: "Alice only",
@@ -50,20 +50,22 @@ it("retries failed receipts, hides stale history and replies to users without a 
     })));
     await vi.waitFor(() => expect(host.textContent).toContain("Could not mark messages read"));
     expect(receipts).toEqual([id]);
+    expect(host.querySelector("aside button")?.getAttribute("aria-pressed")).toBe("true");
     expect(host.textContent).toContain("Alice only");
     host.querySelector<HTMLButtonElement>('[role="alert"] button')!.click();
     await vi.waitFor(() => expect(receipts).toEqual([id, id]));
+    const field = host.querySelector("textarea")!;
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(field, "Hello");
+    field.dispatchEvent(new Event("input", { bubbles: true }));
     host.querySelectorAll("aside button")[1].dispatchEvent(new MouseEvent("click", { bubbles: true }));
     await vi.waitFor(() => expect(window.location.search).toBe("?with=bob"));
     await vi.waitFor(() => expect(host.textContent).not.toContain("Alice only"));
     expect(host.querySelector("textarea")).toBeNull();
     host.querySelectorAll("aside button")[0].dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    await vi.waitFor(() => expect(host.textContent).toContain("Message Straude user"));
+    await vi.waitFor(() => expect(host.textContent).toContain(name ? "Message @alice" : "Message Straude user"));
     expect(host.textContent).not.toContain(id);
     expect(host.textContent).toContain("Alice only");
-    const field = host.querySelector("textarea")!;
-    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(field, "Hello");
-    field.dispatchEvent(new Event("input", { bubbles: true }));
+    expect(host.querySelector("textarea")?.value).toBe("Hello");
     const send = host.querySelector<HTMLButtonElement>('button[type="submit"]')!;
     await vi.waitFor(() => expect(send.disabled).toBe(false));
     send.click();

@@ -1,6 +1,19 @@
 import { createClient } from "@supabase/supabase-js";
 import { expect, it, vi } from "vitest";
+import type { ReactElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import postPreview from "@/app/(app)/post/[id]/opengraph-image";
+import { NextRequest } from "next/server";
+import { GET as shareImage } from "@/app/api/posts/[id]/share-image/route";
 import PostDetailPage, { generateMetadata } from "@/app/(app)/post/[id]/page";
+
+vi.mock("next/og", () => ({
+  ImageResponse: class extends Response {
+    constructor(element: ReactElement) {
+      super(renderToStaticMarkup(element));
+    }
+  },
+}));
 
 const session = vi.hoisted(() => ({ viewer: null as string | null }));
 vi.mock("@/lib/supabase/auth", () => ({
@@ -54,7 +67,16 @@ it.each(["owner", "approved", "pending", "stranger", null])(
     const page = PostDetailPage({ params, searchParams });
     if (viewer === "owner" || viewer === "approved") {
       const result = await page;
-      if (viewer === "approved") {
+      expect(result.props.children.some((child: { props?: { sharePost?: unknown } } | null) =>
+        child?.props?.sharePost)).toBe(viewer === "owner");
+      const preview = await postPreview({ params });
+      expect(await preview.text()).not.toContain("Private title");
+      const image = await shareImage(new NextRequest("https://example.test/image"), { params });
+      if (viewer === "owner") {
+        expect(image.headers.get("cache-control")).toBe("private, no-store");
+        expect(await image.text()).toContain("Private title");
+      } else {
+        expect(image.status).toBe(404);
         expect(result.props.children).toContainEqual(expect.objectContaining({
           props: expect.objectContaining({
             post: expect.objectContaining({ daily_usage: { cost_usd: 42, is_verified: true } }),
