@@ -1,3 +1,4 @@
+import { RetryButton } from "@/components/app/shared/RetryButton";
 import { createClient } from "@/lib/supabase/server";
 import { getServiceClient } from "@/lib/supabase/service";
 import { getProfileAccessContext } from "@/lib/profile-access";
@@ -20,13 +21,11 @@ import { FirstSyncCommandCard } from "@/components/app/activation/FirstSyncComma
 import { GuestSignupCta } from "@/components/app/activation/GuestSignupCta";
 import { formatCurrency, formatTokens } from "@/lib/utils/format";
 import { enrichFeedPosts, getFeedCursor } from "@/lib/feed-enrichment";
-import { firstRelation } from "@/lib/utils/first-relation";
+import { buildPairFilter } from "@/lib/message-conversation";
+import { todayInTimezone } from "@/lib/usage-view";
+import { loadUsageTotals } from "@/lib/data/usage-totals";
 import type { FeedPostRow } from "@/types";
 import type { Metadata } from "next";
-
-type PostDateRow = {
-  daily_usage: Array<{ date: string }> | null;
-};
 
 type ProfileRow = {
   id: string;
@@ -41,6 +40,7 @@ type ProfileRow = {
   team_url: string | null;
   team_favicon_url: string | null;
   is_public: boolean;
+  timezone: string | null;
   streak_freezes: number | null;
   referred_by: string | null;
 };
@@ -66,7 +66,7 @@ export default async function ProfilePage({
   const { username } = await params;
   const access = await getProfileAccessContext<ProfileRow>(
     username,
-    "id, username, display_name, avatar_url, bio, country, region, link, github_username, team_url, team_favicon_url, is_public, streak_freezes, referred_by",
+    "id, username, display_name, avatar_url, bio, country, region, link, github_username, team_url, team_favicon_url, is_public, timezone, streak_freezes, referred_by",
   );
   if (!access) notFound();
 
@@ -111,7 +111,8 @@ export default async function ProfilePage({
 
   // Run ALL independent queries in a single parallel batch.
   // Everything here only depends on profile.id (available from phase 1).
-  const currentYear = new Date().getFullYear();
+  const today = todayInTimezone(profile.timezone, new Date());
+  const currentYear = Number(today.slice(0, 4));
   const yearStart = `${currentYear}-01-01`;
   const yearEnd = `${currentYear}-12-31`;
   const feedPromise = supabase.rpc("get_feed", {
@@ -119,7 +120,8 @@ export default async function ProfilePage({
     p_user_id: profile.id,
     p_limit: 20,
   });
-  const enrichedPostsPromise = feedPromise.then(({ data: posts }) => {
+  const enrichedPostsPromise = feedPromise.then(({ data: posts, error }) => {
+    if (error) return null;
     if (!posts || posts.length === 0) return [];
 
     const feedPosts = (posts as Record<string, unknown>[]).map((row) => ({
@@ -142,13 +144,14 @@ export default async function ProfilePage({
     { count: followingCount },
     { count: postsCount },
     { data: streak },
-    { data: totalSpendRows },
+    totals,
+    { data: usageRows },
     { data: achievements },
     { data: levelRow },
     { data: referrerData },
     { data: crewMembers },
     { data: contributions },
-    { data: postDates },
+    { data: existingThread },
     radarResponse,
     normalizedPosts,
   ] = await Promise.all([
@@ -165,10 +168,9 @@ export default async function ProfilePage({
       .select("*", { count: "exact", head: true })
       .eq("user_id", profile.id),
     db.rpc("calculate_user_streak", { p_user_id: profile.id, p_freeze_days: profile.streak_freezes ?? 0 }),
-    db
-      .from("daily_usage")
-      .select("cost_usd, output_tokens")
-      .eq("user_id", profile.id),
+    loadUsageTotals(db, profile.id).catch(() => null),
+    db.from("daily_usage").select("updated_at").eq("user_id", profile.id)
+      .order("updated_at", { ascending: false }).limit(1),
     db
       .from("user_achievements")
       .select("*")
@@ -193,35 +195,27 @@ export default async function ProfilePage({
       .order("created_at", { ascending: true }),
     db
       .from("daily_usage")
-      .select("date, cost_usd")
+      .select("date, cost_usd, posts!posts_daily_usage_id_fkey(id)")
       .eq("user_id", profile.id)
       .gte("date", yearStart)
       .lte("date", yearEnd),
-    db
-      .from("posts")
-      .select("daily_usage:daily_usage!posts_daily_usage_id_fkey(date)")
-      .eq("user_id", profile.id),
+    !profile.is_public && !isOwn && authUserId
+      ? db.from("direct_messages").select("id")
+          .or(buildPairFilter(authUserId, profile.id))
+          .limit(1).maybeSingle()
+      : Promise.resolve({ data: null }),
     computeRadarScores(profile.id).catch(() => null),
     enrichedPostsPromise,
   ]);
 
-  const totalSpend = totalSpendRows?.reduce((s, r) => s + Number(r.cost_usd), 0) ?? 0;
-  const lifetimeOutputTokens = totalSpendRows?.reduce((s, r) => s + Number(r.output_tokens), 0) ?? 0;
-  const hasUsage = (totalSpendRows?.length ?? 0) > 0;
-
-  const postDateSet = new Set(
-    ((postDates ?? []) as PostDateRow[])
-      .map((post) => firstRelation(post.daily_usage)?.date)
-      .filter((date): date is string => Boolean(date))
-  );
-
-  const contributionData = (contributions ?? []).map((c) => ({
+  const hasUsage = Boolean(usageRows?.length);
+  const contributionData = contributions?.map((c) => ({
     date: c.date,
     cost_usd: Number(c.cost_usd),
-    has_post: postDateSet.has(c.date),
+    has_post: Array.isArray(c.posts) ? c.posts.length > 0 : Boolean(c.posts),
   }));
 
-  const nextCursor = getFeedCursor(normalizedPosts, 20);
+  const nextCursor = getFeedCursor(normalizedPosts ?? [], 20);
 
   return (
     <>
@@ -249,16 +243,19 @@ export default async function ProfilePage({
                   <>
                     <FollowButton
                       username={username}
+                      key={`${username}-${isFollowing}`}
                       initialFollowing={isFollowing}
                       privateProfile={!profile.is_public}
                     />
-                    <Link
-                      href={`/messages?with=${encodeURIComponent(username)}`}
-                      className="border border-border px-3 py-1 text-sm font-semibold hover:bg-subtle"
-                      style={{ borderRadius: 4 }}
-                    >
-                      Message
-                    </Link>
+                    {(profile.is_public || existingThread) && (
+                      <Link
+                        href={`/messages?with=${encodeURIComponent(username)}`}
+                        className="border border-border px-3 py-1 text-sm font-semibold hover:bg-subtle"
+                        style={{ borderRadius: 4 }}
+                      >
+                        Message
+                      </Link>
+                    )}
                   </>
                 )}
                 {isOwn && (
@@ -270,7 +267,7 @@ export default async function ProfilePage({
                     >
                       Edit Profile
                     </Link>
-                    <InviteButton username={username} />
+                    {profile.is_public && <InviteButton username={username} />}
                   </>
                 )}
               </div>
@@ -316,22 +313,25 @@ export default async function ProfilePage({
             </div>
             <div className="mt-3 flex gap-6 text-sm">
               <Link href={`/u/${username}/follows?tab=following`} className="hover:underline">
-                <strong>{followingCount ?? 0}</strong>{" "}
+                <strong>{followingCount ?? "—"}</strong>{" "}
                 <span className="text-muted">Following</span>
               </Link>
               <Link href={`/u/${username}/follows?tab=followers`} className="hover:underline">
-                <strong>{followersCount ?? 0}</strong>{" "}
+                <strong>{followersCount ?? "—"}</strong>{" "}
                 <span className="text-muted">Followers</span>
               </Link>
               <span>
-                <strong>{postsCount ?? 0}</strong>{" "}
+                <strong>{postsCount ?? "—"}</strong>{" "}
                 <span className="text-muted">Activities</span>
               </span>
             </div>
           </div>
         </div>
 
-        {isOwn && !hasUsage ? (
+        {(!totals || !usageRows || !contributions || !achievements || !crewMembers || followersCount == null || followingCount == null || postsCount == null || streak == null) && (
+          <p role="alert" className="mt-3 text-sm">Some profile statistics are unavailable. <RetryButton /></p>
+        )}
+        {isOwn && usageRows && !hasUsage ? (
           <div className="mt-6">
             <FirstSyncCommandCard surface="profile" />
           </div>
@@ -343,20 +343,20 @@ export default async function ProfilePage({
                 <p className="text-[0.7rem] uppercase tracking-widest text-muted">Streak</p>
                 <p className="inline-flex items-center gap-1 font-[family-name:var(--font-mono)] text-lg font-medium tabular-nums">
                   <Flame size={16} className="text-accent" />
-                  {streak ?? 0} days
+                  {streak ?? "—"} days
                 </p>
               </div>
               <div>
                 <p className="text-[0.7rem] uppercase tracking-widest text-muted">Output Tokens</p>
                 <p className="inline-flex items-center gap-1 font-[family-name:var(--font-mono)] text-lg font-medium tabular-nums">
                   <Zap size={16} className="text-accent" />
-                  {formatTokens(lifetimeOutputTokens)}
+                  {totals ? formatTokens(totals.totalTokens) : "—"}
                 </p>
               </div>
               <div>
                 <p className="text-[0.7rem] uppercase tracking-widest text-muted">Total Spend</p>
                 <p className="font-[family-name:var(--font-mono)] text-lg font-medium tabular-nums text-accent">
-                  ${formatCurrency(totalSpend)}
+                  {totals ? `$${formatCurrency(totals.totalCost)}` : "—"}
                 </p>
               </div>
               {(crewMembers ?? []).length > 0 && (
@@ -370,10 +370,10 @@ export default async function ProfilePage({
             </div>
 
             {/* Achievement badges */}
-            {(achievements && achievements.length > 0 || isOwn) && (
+            {achievements && (achievements.length > 0 || isOwn) && (
               <div className="mt-6">
                 <p className="mb-2 text-[0.7rem] uppercase tracking-widest text-muted">Achievements</p>
-                <AchievementBadges earned={achievements ?? []} showLocked={isOwn} />
+                <AchievementBadges earned={achievements} showLocked={isOwn} />
               </div>
             )}
           </>
@@ -390,16 +390,18 @@ export default async function ProfilePage({
         <p className="mb-3 text-xs font-semibold uppercase tracking-widest text-muted">
           Contributions
         </p>
-        <ContributionGraph data={contributionData} />
+        {contributionData && <ContributionGraph data={contributionData} today={today} />}
         <div className="flex flex-col gap-4 md:flex-row md:items-stretch">
-          <div className="min-w-0 md:flex-[5]">
-            <ProfileSharePanel
-              username={profile.username ?? username}
-              isPublic={profile.is_public}
-              isOwner={isOwn}
-              cacheVersion={`${(totalSpendRows ?? []).length}-${Math.round(totalSpend * 100)}`}
-            />
-          </div>
+          {(profile.is_public || isOwn) && (
+            <div className="min-w-0 md:flex-[5]">
+              <ProfileSharePanel
+                username={profile.username ?? username}
+                isPublic={profile.is_public}
+                isOwner={isOwn}
+                cacheVersion={usageRows?.[0]?.updated_at}
+              />
+            </div>
+          )}
           {radarResponse && (
             <div className="min-w-0 md:flex-[4]">
               <RadarChart data={radarResponse} />
@@ -416,7 +418,11 @@ export default async function ProfilePage({
             Recent Activities
           </p>
         </div>
-        {normalizedPosts.length > 0 ? (
+        {normalizedPosts === null ? (
+          <p role="alert" className="px-4 py-12 text-center text-sm">
+            Recent activities unavailable. <RetryButton />
+          </p>
+        ) : normalizedPosts.length > 0 ? (
           <FeedList
             initialPosts={normalizedPosts}
             initialNextCursor={nextCursor}
@@ -427,7 +433,7 @@ export default async function ProfilePage({
           />
         ) : (
           <div className="px-4 py-12 text-center text-sm text-muted sm:px-6">
-            {isOwn && !hasUsage
+            {isOwn && usageRows && !hasUsage
               ? "Your first synced session will appear here."
               : "No activities yet."}
           </div>

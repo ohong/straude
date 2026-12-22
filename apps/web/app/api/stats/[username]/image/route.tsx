@@ -52,15 +52,10 @@ export async function GET(request: NextRequest, context: RouteContext) {
       );
     }
 
-    // Private profiles are auth-gated and must never be cached by shared/CDN
-    // caches. Public profiles can keep long-lived fingerprinted caching.
-    const hasFingerprint = request.nextUrl.searchParams.has("v");
     response.headers.set(
       "Cache-Control",
       profile.is_public
-        ? hasFingerprint
-          ? "public, max-age=31536000, s-maxage=31536000, immutable"
-          : "public, max-age=7200, s-maxage=7200, stale-while-revalidate=3600"
+        ? "public, max-age=7200, s-maxage=7200, stale-while-revalidate=3600"
         : "private, no-store"
     );
 

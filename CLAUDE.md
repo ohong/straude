@@ -1,5 +1,9 @@
 # Straude — Project Instructions for Claude
 
+## Code authorship
+
+Codex (gpt-6.3-astra, medium reasoning) writes all code in this repository. Claude plans, delegates, reviews, and verifies the work. Claude does not write code itself.
+
 ## North Star Metric
 
 **Cumulative spend logged** — total `cost_usd` across all users in `daily_usage`. This is the single most important metric for the project. Supabase project ID: `kanfzeovbmusnhmbnhit`.

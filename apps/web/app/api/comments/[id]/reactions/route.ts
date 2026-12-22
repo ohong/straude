@@ -61,11 +61,12 @@ export async function DELETE(_request: NextRequest, context: RouteContext) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  await getServiceClient()
+  const { error } = await getServiceClient()
     .from("comment_reactions")
     .delete()
     .eq("user_id", user.id)
     .eq("comment_id", id);
+  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
 
   const { count } = await supabase
     .from("comment_reactions")

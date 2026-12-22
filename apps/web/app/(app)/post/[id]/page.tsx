@@ -1,5 +1,7 @@
 import { createClient } from "@/lib/supabase/server";
+import { getServiceClient } from "@/lib/supabase/service";
 import { getAuthContext } from "@/lib/supabase/auth";
+import { getProfileAccessContext } from "@/lib/profile-access";
 import { notFound } from "next/navigation";
 import { cache } from "react";
 import { ActivityCard } from "@/components/app/feed/ActivityCard";
@@ -42,13 +44,10 @@ export async function generateMetadata({
   params: Promise<{ id: string }>;
 }): Promise<Metadata> {
   const { id } = await params;
-  const [post, { identity }] = await Promise.all([getPost(id), getAuthContext()]);
+  const post = await getPost(id);
 
   const userRow = firstRelation(post?.user);
-  const canView =
-    Boolean(post) && (userRow?.is_public || identity?.id === post?.user_id);
-
-  if (!canView) {
+  if (!userRow?.is_public) {
     return {
       title: "Post",
       description: "This post is private.",
@@ -114,6 +113,30 @@ export default async function PostDetailPage({
     getPost(id),
   ]);
 
+  if (!post) notFound();
+  const author = firstRelation(post.user);
+  let usage = post.daily_usage;
+  if (!author?.is_public && identity?.id !== post.user_id) {
+    if (!identity) notFound();
+    if (author?.username) {
+      const access = await getProfileAccessContext(author.username, "id, is_public");
+      if (!access?.canView || access.profile.id !== post.user_id) notFound();
+    } else {
+      const { data: follow } = await supabase.from("follows").select("id")
+        .eq("follower_id", identity.id).eq("following_id", post.user_id).maybeSingle();
+      if (!follow) notFound();
+    }
+
+    const { data, error } = await getServiceClient()
+      .from("daily_usage")
+      .select(PUBLIC_DAILY_USAGE_FIELDS)
+      .eq("id", post.daily_usage_id)
+      .eq("user_id", post.user_id)
+      .single<FeedPostRow["daily_usage"]>();
+    if (error) throw error;
+    usage = data;
+  }
+
   const kudosCheckPromise = identity
     ? supabase
         .from("kudos")
@@ -140,24 +163,19 @@ export default async function PostDetailPage({
   const [
     { data: kudosCheck },
     { data: recentKudos },
-    { comments },
+    { comments, nextCursor },
   ] = await Promise.all([
     kudosCheckPromise,
     recentKudosPromise,
     commentsPromise,
   ]);
 
-  if (!post) notFound();
-
-  if (!post.user?.is_public && identity?.id !== post.user_id) {
-    notFound();
-  }
-
   const hasKudosed = !!kudosCheck;
 
   const postRow = post;
   const normalizedPost = {
     ...postRow,
+    daily_usage: usage,
     kudos_count: ((postRow.kudos_count as AggregateCount[] | undefined)?.[0]?.count ?? 0),
     kudos_users: (recentKudos ?? []).map((k) => firstRelation((k as RecentKudosRow).user)).filter((user): user is UserSummary => Boolean(user)),
     comment_count: ((postRow.comment_count as AggregateCount[] | undefined)?.[0]?.count ?? 0),
@@ -174,30 +192,33 @@ export default async function PostDetailPage({
       <header className="sticky top-0 z-10 flex h-14 items-center border-b border-border bg-background px-4 sm:px-6">
         <h3 className="text-lg font-medium">Post</h3>
       </header>
-      <ActivityCard post={normalizedPost} hideShareMenu />
-      <PostSharePanel
-        postId={id}
-        sharePost={{
-          id: normalizedPost.id,
-          title: normalizedPost.title,
-          images: normalizedPost.images ?? [],
-          user: normalizedPost.user
-            ? { username: normalizedPost.user.username }
-            : null,
-          daily_usage: normalizedPost.daily_usage
-            ? {
-                cost_usd: normalizedPost.daily_usage.cost_usd,
-                output_tokens: normalizedPost.daily_usage.output_tokens,
-                models: normalizedPost.daily_usage.models,
-                is_verified: normalizedPost.daily_usage.is_verified,
-              }
-            : null,
-        }}
-      />
+      <ActivityCard post={normalizedPost} userId={identity?.id ?? null} hideShareMenu />
+      {(author?.is_public || isOwner) && (
+        <PostSharePanel
+          postId={id}
+          sharePost={{
+            id: normalizedPost.id,
+            title: normalizedPost.title,
+            images: normalizedPost.images ?? [],
+            user: normalizedPost.user
+              ? { username: normalizedPost.user.username }
+              : null,
+            daily_usage: normalizedPost.daily_usage
+              ? {
+                  cost_usd: normalizedPost.daily_usage.cost_usd,
+                  output_tokens: normalizedPost.daily_usage.output_tokens,
+                  models: normalizedPost.daily_usage.models,
+                  is_verified: normalizedPost.daily_usage.is_verified,
+                }
+              : null,
+          }}
+        />
+      )}
       {isOwner && <PostEditor post={normalizedPost} autoEdit={query.edit === "1"} />}
       <CommentThread
         postId={id}
         initialComments={comments ?? []}
+        initialCursor={nextCursor}
         userId={identity?.id ?? null}
         currentUser={currentCommentUser}
       />

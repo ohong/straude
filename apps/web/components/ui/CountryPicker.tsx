@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, useId } from "react";
 import { ChevronDown, X } from "lucide-react";
 import { COUNTRIES, countryFlag } from "@/lib/constants/regions";
 import { cn } from "@/lib/utils/cn";
@@ -16,6 +16,9 @@ export function CountryPicker({ value, onChange, id, name }: CountryPickerProps)
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
   const [highlight, setHighlight] = useState(0);
+  const listId = useId();
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const restoreFocus = useRef(false);
   const containerRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
@@ -49,6 +52,10 @@ export function CountryPicker({ value, onChange, id, name }: CountryPickerProps)
   // Focus search input when opened
   useEffect(() => {
     if (open) inputRef.current?.focus();
+    else if (restoreFocus.current) {
+      triggerRef.current?.focus();
+      restoreFocus.current = false;
+    }
   }, [open]);
 
   // Scroll highlighted item into view
@@ -59,6 +66,8 @@ export function CountryPicker({ value, onChange, id, name }: CountryPickerProps)
   }, [open, highlight]);
 
   function handleSelect(code: string) {
+    if (open) restoreFocus.current = true;
+    else triggerRef.current?.focus();
     onChange(code);
     setOpen(false);
     setSearch("");
@@ -67,6 +76,8 @@ export function CountryPicker({ value, onChange, id, name }: CountryPickerProps)
 
   function handleKeyDown(e: React.KeyboardEvent) {
     if (e.key === "Escape") {
+      e.preventDefault();
+      restoreFocus.current = true;
       setOpen(false);
       setSearch("");
     } else if (e.key === "ArrowDown") {
@@ -90,6 +101,13 @@ export function CountryPicker({ value, onChange, id, name }: CountryPickerProps)
       {open ? (
         <input
           ref={inputRef}
+          role="combobox"
+          aria-label="Search countries"
+          aria-autocomplete="list"
+          aria-expanded="true"
+          aria-controls={listId}
+          aria-activedescendant={filtered[highlight] ? `${listId}-${highlight}` : undefined}
+          onBlur={() => setOpen(false)}
           id={id}
           type="text"
           value={search}
@@ -105,6 +123,9 @@ export function CountryPicker({ value, onChange, id, name }: CountryPickerProps)
       ) : (
         <button
           type="button"
+          ref={triggerRef}
+          aria-haspopup="listbox"
+          aria-expanded="false"
           id={id}
           onClick={() => {
             setHighlight(selectedIndex(value));
@@ -114,7 +135,7 @@ export function CountryPicker({ value, onChange, id, name }: CountryPickerProps)
           className={cn(
             "flex w-full items-center rounded-[4px] border border-border bg-input px-4 py-3 text-left text-base outline-none transition-[border-color,box-shadow] duration-150",
             "focus-visible:border-accent focus-visible:ring-3 focus-visible:ring-accent/15",
-            selected ? "text-foreground" : "text-muted",
+            selected ? "pr-12 text-foreground" : "text-muted",
           )}
         >
           <span className="flex-1 truncate">
@@ -122,37 +143,24 @@ export function CountryPicker({ value, onChange, id, name }: CountryPickerProps)
               ? `${countryFlag(selected.code)} ${selected.name}`
               : "Select a country"}
           </span>
-          {selected ? (
-            <span
-              role="button"
-              tabIndex={0}
-              onClick={(e) => {
-                e.stopPropagation();
-                onChange("");
-                setHighlight(0);
-              }}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" || e.key === " ") {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  onChange("");
-                  setHighlight(0);
-                }
-              }}
-              className="ml-2 flex-shrink-0 rounded text-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-              aria-label="Clear country"
-            >
-              <X size={16} />
-            </span>
-          ) : (
-            <ChevronDown size={16} className="ml-2 flex-shrink-0 text-muted" aria-hidden />
-          )}
+          {!selected && <ChevronDown size={16} className="ml-2 flex-shrink-0 text-muted" aria-hidden />}
+        </button>
+      )}
+      {!open && selected && (
+        <button
+          type="button"
+          onClick={() => handleSelect("")}
+          className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-2 text-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-accent"
+          aria-label="Clear country"
+        >
+          <X size={16} aria-hidden />
         </button>
       )}
 
       {open && (
         <ul
           ref={listRef}
+          id={listId}
           role="listbox"
           aria-label="Countries"
           className="absolute left-0 right-0 top-full z-20 mt-1 max-h-60 overflow-y-auto rounded-[4px] border border-border bg-input shadow-sm"
@@ -165,20 +173,18 @@ export function CountryPicker({ value, onChange, id, name }: CountryPickerProps)
                 key={c.code}
                 role="option"
                 aria-selected={c.code === value}
+                id={`${listId}-${i}`}
+                data-index={i}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => handleSelect(c.code)}
+                onPointerEnter={() => setHighlight(i)}
+                className={cn(
+                  "w-full cursor-pointer px-4 py-2 text-left text-sm",
+                  i === highlight && "bg-hover",
+                  c.code === value && "bg-highlight-row font-medium",
+                )}
               >
-                <button
-                  type="button"
-                  data-index={i}
-                  onClick={() => handleSelect(c.code)}
-                  onPointerEnter={() => setHighlight(i)}
-                  className={cn(
-                    "w-full px-4 py-2 text-left text-sm",
-                    i === highlight ? "bg-hover" : "",
-                    c.code === value && "bg-highlight-row font-medium",
-                  )}
-                >
-                  {countryFlag(c.code)} {c.name}
-                </button>
+                {countryFlag(c.code)} {c.name}
               </li>
             ))
           )}

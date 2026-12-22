@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useModelUsageData, type ModelUsageRow } from "./ModelUsageChart";
+import { useMemo, useState } from "react";
 import {
   AreaChart,
   Area,
@@ -18,12 +19,6 @@ import {
 import { useAdminTheme } from "./AdminShell";
 import { formatDateMonDay as formatDate } from "@/lib/utils/dates";
 
-interface ModelUsageRow {
-  date: string;
-  claude_spend: number;
-  codex_spend: number;
-}
-
 const RANGES = [
   { key: "14d", label: "14D", days: 14 },
   { key: "30d", label: "30D", days: 30 },
@@ -40,23 +35,6 @@ function useChartTheme() {
     tooltipBg: isDark ? "#1A1A1A" : "#FFF",
     tooltipBorder: isDark ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.12)",
   };
-}
-
-function useModelUsageData() {
-  const [data, setData] = useState<ModelUsageRow[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    fetch("/api/admin/model-usage")
-      .then((res) => {
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        return res.json();
-      })
-      .then(setData)
-      .catch((err) => setError(err.message));
-  }, []);
-
-  return { data, error };
 }
 
 function RangePills({
@@ -163,7 +141,7 @@ function CodexShareChart({ data }: { data: ModelUsageRow[] }) {
 
   return (
     <ChartCard
-      title="Codex Share"
+      title="Other models’ share"
       subtitle={`${latest.toFixed(1)}% of daily spend (7-day avg)`}
       range={range}
       setRange={setRange}
@@ -197,7 +175,7 @@ function CodexShareChart({ data }: { data: ModelUsageRow[] }) {
             domain={[0, "auto"]}
           />
           <Tooltip
-            formatter={(value) => [`${Number(value).toFixed(1)}%`, "Codex share"]}
+            formatter={(value) => [`${Number(value).toFixed(1)}%`, "Other models"]}
             labelFormatter={(label) => formatDate(String(label))}
             contentStyle={{
               fontSize: 12,
@@ -232,7 +210,7 @@ function DualBarsChart({ data }: { data: ModelUsageRow[] }) {
   return (
     <ChartCard
       title="Daily Spend"
-      subtitle="Claude vs Codex side by side"
+      subtitle="Claude vs. other models"
       range={range}
       setRange={setRange}
     >
@@ -262,7 +240,7 @@ function DualBarsChart({ data }: { data: ModelUsageRow[] }) {
           <Tooltip
             formatter={(value, name) => [
               `$${Number(value).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
-              name === "claude_spend" ? "Claude" : "Codex",
+              name === "claude_spend" ? "Claude" : "Other models",
             ]}
             labelFormatter={(label) => formatDate(String(label))}
             contentStyle={{
@@ -339,7 +317,7 @@ function IndexedGrowthChart({ data }: { data: ModelUsageRow[] }) {
       title="Indexed Growth"
       subtitle={
         latest
-          ? `Claude ${latest.claude}, Codex ${latest.codex} (base 100)`
+          ? `Claude ${latest.claude}, Other models ${latest.codex} (base 100)`
           : "Both indexed to 100 at first overlap"
       }
       range={range}
@@ -368,7 +346,7 @@ function IndexedGrowthChart({ data }: { data: ModelUsageRow[] }) {
           <Tooltip
             formatter={(value, name) => [
               String(value),
-              name === "claude" ? "Claude" : "Codex",
+              name === "claude" ? "Claude" : "Other models",
             ]}
             labelFormatter={(label) => formatDate(String(label))}
             contentStyle={{
@@ -416,7 +394,7 @@ export function CodexGrowthCharts() {
       <div className="admin-card">
         <div className="px-5 py-4">
           <p className="text-sm" style={{ color: "var(--admin-fg-muted)" }}>
-            Failed to load Codex growth charts
+            Failed to load model growth charts
           </p>
         </div>
       </div>

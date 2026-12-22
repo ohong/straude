@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import {
   PieChart,
   Pie,
@@ -164,16 +164,28 @@ function renderLabel({
 }
 
 export function UsersByCountry() {
-  const [data, setData] = useState<CountryRow[] | null>(null);
   const { theme } = useAdminTheme();
+  const { data, isError, refetch } = useQuery<CountryRow[]>({
+    queryKey: ["admin", "users-by-country"],
+    queryFn: async () => {
+      const response = await fetch("/api/admin/users-by-country");
+      if (!response.ok) throw new Error("Could not load countries");
+      const rows = await response.json();
+      if (!Array.isArray(rows) || rows.some((row) =>
+        typeof row?.country !== "string" || typeof row.user_count !== "number" || typeof row.percentage !== "number"
+      )) throw new Error("Invalid country data");
+      return rows;
+    },
+  });
 
-  useEffect(() => {
-    fetch("/api/admin/users-by-country")
-      .then((r) => r.json())
-      .then(setData)
-      .catch(() => setData([]));
-  }, []);
-
+  if (isError) {
+    return (
+      <p role="alert" className="admin-card p-4 text-sm">
+        Could not load users by country.{" "}
+        <button type="button" className="underline" onClick={() => void refetch()}>Retry</button>
+      </p>
+    );
+  }
   if (!data) return <Skeleton />;
 
   // Group countries with < 1.5% into "Other"

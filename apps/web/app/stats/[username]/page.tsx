@@ -54,7 +54,7 @@ export default async function StatsPage({
   const imageUrl = `/api/stats/${profile.username}/image`;
 
   return (
-    <main className="flex min-h-screen flex-col items-center justify-center bg-[#f8efe5] px-4 py-10">
+    <main id="main-content" className="flex min-h-screen flex-col items-center justify-center bg-[#f8efe5] px-4 py-10">
       <div className="w-full max-w-5xl">
         <div className="mb-6 text-center">
           <p className="text-xs font-semibold uppercase tracking-[0.24em] text-[#8B6B57]">
