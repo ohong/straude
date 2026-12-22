@@ -1,7 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Inter, JetBrains_Mono } from "next/font/google";
 import Script from "next/script";
-import { DevAgentation } from "@/components/dev/DevAgentation";
 import { getThemeBootstrapScript } from "@/lib/theme";
 import {
   organizationJsonLd,
@@ -30,9 +29,6 @@ export const metadata: Metadata = {
   },
   description:
     "Log daily usage from Claude Code, Codex, and other coding tools. Track tokens, estimated API cost, and streaks.",
-  alternates: {
-    canonical: "/",
-  },
   openGraph: {
     type: "website",
     siteName: "Straude",
@@ -112,7 +108,6 @@ export default function RootLayout({
           Skip to content
         </a>
         {children}
-        <DevAgentation />
       </body>
     </html>
   );

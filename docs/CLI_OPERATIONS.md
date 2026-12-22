@@ -6,6 +6,13 @@ not authorize a production deploy by itself.
 
 ## Release order
 
+For the December 21 fixes, deploy the web release that reads prompts and
+counts submissions through the service client before applying
+`20261221090800_prompt_author_visibility.sql`. Apply the usage migrations
+through `20261221090700` in timestamp order before running repairs or rollbacks.
+
+### Original CLI 0.2 rollout
+
 1. Apply `20260723133731_usage_submission_v2.sql` and
    `20260723135641_usage_reconciliation.sql` to an isolated staging database.
    Run `bun run --cwd apps/web test:integration` and retain the output.
@@ -29,16 +36,25 @@ not authorize a production deploy by itself.
 ## Snapshot recovery
 
 Trusted online ccusage snapshots can update prices and token categories while
-preserving or increasing each source's total tokens. A smaller source snapshot
-rejects the entire date with `usage_regression_rejected`; the CLI prints the date
-and instructions, retains its previous watermark, and recollects on the next run.
-Restore complete local logs before retrying. Retries never report skipped data
-as committed. Unpartitioned legacy submissions cannot add a second copy after a
-date has switched to per-agent accounting.
+preserving or increasing each source's total tokens. If the server rejects a smaller
+snapshot, it rejects the whole date with `usage_regression_rejected`. During incremental
+sync and collector upgrades, CLI 0.4.1 and later warn and advance past earlier
+dates with this error. The server keeps its existing data. Skipped dates do
+not count toward sync totals. Today's date, explicit ranges, first sync and
+migration still fail on rejection. Queued explicit dates keep this behavior
+when an automatic run picks them up. Restore complete local logs and run
+`straude push --date YYYY-MM-DD` to retry a skipped date. Unpartitioned
+legacy submissions cannot add a second copy after a date has switched to
+per-agent accounting.
 
 Automatic catch-up begins at the oldest date the server accepts after a long
 absence, with an explicit notice about expired dates. Each submitted date gets
 its own outcome, including expired outbox dates, so valid work can settle.
+
+An oversized day stays pending until a replacement covers every saved agent's
+token total or the server accepts a correction covering all saved agents.
+If the day leaves the migration window, retry it with
+`straude push --date YYYY-MM-DD`. The next automatic run checks migration completion again.
 
 ## Required alerts and dashboards
 
@@ -84,9 +100,11 @@ select public.run_usage_repair_batch('<batch-uuid>', 500);
 ```
 
 Each merge and aggregate change records full before/after rows in
-`usage_corrections_ledger`. Proof-eligible identities require the same normalized
-hostname, at least two identical overlapping accounting fingerprints, and no
-divergent overlap. Ambiguous candidates are recorded but never changed.
+`usage_corrections_ledger`. Historical discovery requires a shared normalized
+hostname and at least two matching days with no divergent overlap. It compares
+stored device and per-agent usage, including prices, models and agent collector
+metadata. Automatic merges respect keep-separate decisions across both groups.
+Review remaining proof candidates for changed aliases or separation decisions.
 
 Verify after the final batch:
 
@@ -105,11 +123,18 @@ from public.usage_corrections_ledger
 where batch_id = '<batch-uuid>';
 ```
 
-If representative verification fails, restore that batch exactly:
+If verification fails, roll back the completed batch:
 
 ```sql
 select public.rollback_usage_repair_batch('<batch-uuid>');
 ```
+
+Rollback checks the recorded rows before restoring them. If a sync is in
+progress and the profile lock is busy, retry after the sync finishes. A conflict
+or missing evidence leaves the batch unchanged. Compare the reported ledger
+entry with the live row and investigate subsequent edits or syncs before
+planning a correction. Older batches with only a decision string instead of a
+complete decision row lack the evidence required for rollback. Do not force a restore over newer data.
 
 Do not edit ledger rows or manually merge candidates. Use `straude devices
 merge <candidate>` or `straude devices keep-separate <candidate>` for ambiguous

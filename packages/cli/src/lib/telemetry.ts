@@ -28,7 +28,6 @@ const ERROR_CATEGORIES = new Map([
   ["ConfigCorruptError", "config_corrupt"],
   ["SyncStateCorruptError", "sync_state_corrupt"],
   ["InstallationIdentityError", "installation_identity"],
-  ["CliArgumentError", "invalid_arguments"],
   ["NonInteractiveLoginError", "authentication_required"],
   ["LoginCommandError", "login_failed"],
   ["TypeError", "type_error"],
@@ -142,7 +141,8 @@ export async function shutdownTelemetryWithTimeout(
   try {
     try {
       await Promise.race([
-        posthog._shutdown(timeoutMs),
+        // Let the CLI exit before the SDK logs its own shutdown timeout.
+        posthog._shutdown(timeoutMs * 2),
         new Promise<void>((resolve) => {
           timer = setTimeout(resolve, timeoutMs);
           timer.unref?.();

@@ -1,3 +1,4 @@
+import { fromMicrodollars, shiftDate, todayInTimezone, toMicrodollars } from "@/lib/usage-view";
 import { getServiceClient } from "@/lib/supabase/service";
 
 export type AchievementTrigger = "usage" | "kudos" | "comment" | "photo" | "referral";
@@ -7,7 +8,6 @@ interface AchievementStats {
   totalOutputTokens: number;
   totalInputTokens: number;
   totalCacheTokens: number;
-  totalSessions: number;
   maxDailyCost: number;
   streak: number;
   syncCount: number;
@@ -168,14 +168,6 @@ export const ACHIEVEMENTS: AchievementDef[] = [
     emoji: "\u{1F3ED}",
     trigger: "usage",
     check: (s) => s.totalCacheTokens >= 20_000_000_000,
-  },
-  {
-    slug: "session-surge",
-    title: "Session Surge",
-    description: "Log 1,000 sessions",
-    emoji: "\u{1F300}",
-    trigger: "usage",
-    check: (s) => s.totalSessions >= 1_000,
   },
   {
     slug: "power-session",
@@ -361,7 +353,6 @@ function fetchIf<T>(condition: boolean, fn: () => PromiseLike<T>): Promise<T | n
 
 /**
  * Check and award achievements for a user, filtered by trigger type.
- * Called fire-and-forget from API routes after relevant data changes.
  *
  * - "usage" trigger: called from POST /api/usage/submit
  * - "kudos" trigger: called from POST /api/posts/[id]/kudos (for both giver and post owner)
@@ -395,34 +386,38 @@ export async function checkAndAwardAchievements(
     fetchIf(needs("kudos", "comment"), () => db.rpc("get_social_achievement_stats", { p_user_id: userId }).single()),
     fetchIf(needs("photo"), () => db.from("posts").select("id").eq("user_id", userId).not("images", "is", null).neq("images", "[]").limit(1)),
     fetchIf(needs("usage"), async () => {
-      const { data: userRow } = await db.from("users").select("created_at").eq("id", userId).single();
+      const { data: userRow } = await db.from("users").select("created_at, timezone").eq("id", userId).single();
       if (!userRow?.created_at) return { count: 0 };
-      const firstWeekEnd = new Date(new Date(userRow.created_at).getTime() + 7 * 86400000).toISOString().slice(0, 10);
+      const firstDate = todayInTimezone(userRow.timezone, new Date(userRow.created_at));
       const { count } = await db.from("daily_usage")
         .select("id", { count: "exact", head: true })
         .eq("user_id", userId)
-        .lte("date", firstWeekEnd);
+        .gte("date", firstDate)
+        .lt("date", shiftDate(firstDate, 7));
       return { count: count ?? 0 };
     }),
     fetchIf(needs("referral"), async () => {
-      const { count } = await db
+      const { count, error: countError } = await db
         .from("users")
         .select("id", { count: "exact", head: true })
         .eq("referred_by", userId);
-      const { data: crewMembers } = await db
-        .from("users")
-        .select("id")
-        .eq("referred_by", userId);
-      let crewTotalSpend = 0;
-      if (crewMembers && crewMembers.length > 0) {
-        const crewIds = crewMembers.map((m) => m.id);
-        const { data: spendRows } = await db
-          .from("daily_usage")
-          .select("cost_usd")
-          .in("user_id", crewIds);
-        crewTotalSpend = spendRows?.reduce((s, r) => s + Number(r.cost_usd), 0) ?? 0;
+      if (countError) throw countError;
+      if (!count || earnedSlugs.has("crew-spend-1k")) return { crewSize: count ?? 0, crewTotalSpend: 0 };
+      let total = 0;
+      let lastId: string | undefined;
+      while (true) {
+        const query = db.from("daily_usage")
+          .select("id, cost_usd, users!inner()")
+          .eq("users.referred_by", userId)
+          .order("id")
+          .limit(1_000);
+        const { data, error } = await (lastId ? query.gt("id", lastId) : query);
+        if (error) throw error;
+        if (!data.length) break;
+        for (const row of data) total += toMicrodollars(row.cost_usd);
+        lastId = data.at(-1)!.id;
       }
-      return { crewSize: count ?? 0, crewTotalSpend };
+      return { crewSize: count, crewTotalSpend: fromMicrodollars(total) };
     }),
   ]);
 
@@ -434,7 +429,6 @@ export async function checkAndAwardAchievements(
     totalOutputTokens: Number(usageRow?.total_output_tokens ?? 0),
     totalInputTokens: Number(usageRow?.total_input_tokens ?? 0),
     totalCacheTokens: Number(usageRow?.total_cache_tokens ?? 0),
-    totalSessions: Number(usageRow?.total_sessions ?? 0),
     maxDailyCost: Number(usageRow?.max_daily_cost ?? 0),
     streak: (streakResult?.data as number) ?? 0,
     syncCount: Number(usageRow?.sync_count ?? 0),
@@ -456,10 +450,12 @@ export async function checkAndAwardAchievements(
 
   if (newAwards.length === 0) return;
 
-  await db.from("user_achievements").insert(
+  const { error } = await db.from("user_achievements").upsert(
     newAwards.map((a) => ({
       user_id: userId,
       achievement_slug: a.slug,
     })),
+    { onConflict: "user_id,achievement_slug", ignoreDuplicates: true },
   );
+  if (error) throw error;
 }

@@ -38,6 +38,24 @@ afterEach(() => {
 });
 
 describe("straude binary — smoke", () => {
+  it.each([
+    "--auto hooks status",
+    "--time 10:30",
+    "--auto hooks --time 10:30",
+    "--dry-run --auto",
+    "push --dry-run --auto",
+  ])("rejects %s before login", async flags => {
+    const result = await spawnCli({ args: flags.split(" "), home });
+    expect(result.exitCode).toBe(1);
+    expect(result.stderr).toContain("ARG_INVALID");
+    expect(result.stdout).not.toContain("Pushing usage");
+    expect(existsSync(join(home, ".straude"))).toBe(false);
+  });
+
+  it("returns the authentication exit code for signed-out status", async () => {
+    expect((await spawnCli({ args: ["status", "--non-interactive"], home })).exitCode).toBe(2);
+  });
+
   it("--help prints usage and exits 0", async () => {
     const r = await spawnCli({ args: ["--help"], home });
     expect(r.exitCode).toBe(0);

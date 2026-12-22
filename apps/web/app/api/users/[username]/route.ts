@@ -1,3 +1,4 @@
+import { loadLeaderboardRank } from "@/lib/data/leaderboard";
 import { NextResponse, type NextRequest } from "next/server";
 import { getServiceClient } from "@/lib/supabase/service";
 import { getProfileAccessContext } from "@/lib/profile-access";
@@ -45,7 +46,8 @@ export async function GET(_request: NextRequest, context: RouteContext) {
     streakRes,
     totalCostRes,
     levelRes,
-    weeklyRes,
+    globalRank,
+    regionalRank,
   ] = await Promise.all([
     db
       .from("follows")
@@ -72,47 +74,16 @@ export async function GET(_request: NextRequest, context: RouteContext) {
       .select("level")
       .eq("user_id", profile.id)
       .maybeSingle(),
-    profile.is_public && profile.username
-      ? db
-          .from("leaderboard_weekly")
-          .select("total_cost")
-          .eq("user_id", profile.id)
-          .maybeSingle()
-      : Promise.resolve({ data: null } as { data: null }),
+    profile.is_public && profile.username ? loadLeaderboardRank("week", profile.id) : null,
+    profile.is_public && profile.username && profile.region
+      ? loadLeaderboardRank("week", profile.id, profile.region)
+      : null,
   ]);
 
   const streak = typeof streakRes.data === "number" ? streakRes.data : 0;
   const totalCostRows = totalCostRes.data as TotalCostAggregateRow[] | null;
   const total_cost = Number(totalCostRows?.[0]?.total_cost ?? 0);
   const is_following = !isOwn && !!authUserId && isFollowing;
-
-  // Rank queries (depend on weekly leaderboard entry)
-  let global_rank: number | undefined;
-  let regional_rank: number | undefined;
-
-  const userWeekly = weeklyRes.data as { total_cost: number } | null;
-  if (userWeekly) {
-    const rankPromises = [
-      db
-        .from("leaderboard_weekly")
-        .select("*", { count: "exact", head: true })
-        .gt("total_cost", userWeekly.total_cost),
-    ];
-    if (profile.region) {
-      rankPromises.push(
-        db
-          .from("leaderboard_weekly")
-          .select("*", { count: "exact", head: true })
-          .eq("region", profile.region)
-          .gt("total_cost", userWeekly.total_cost)
-      );
-    }
-    const rankResults = await Promise.all(rankPromises);
-    global_rank = (rankResults[0].count ?? 0) + 1;
-    if (profile.region && rankResults[1]) {
-      regional_rank = (rankResults[1].count ?? 0) + 1;
-    }
-  }
 
   return NextResponse.json({
     id: profile.id,
@@ -131,8 +102,8 @@ export async function GET(_request: NextRequest, context: RouteContext) {
     streak,
     total_cost,
     level: levelRes.data?.level ? Number(levelRes.data.level) : null,
-    global_rank,
-    regional_rank,
+    global_rank: globalRank ?? undefined,
+    regional_rank: regionalRank ?? undefined,
     is_following,
   });
 }

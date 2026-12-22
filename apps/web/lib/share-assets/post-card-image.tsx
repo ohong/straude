@@ -331,7 +331,7 @@ export function PostCardImage({
                   </div>
                 ))
               ) : (
-                <Metric label="Source" value="Claude Code" themeId={themeId} />
+                <Metric label="Source" value="Coding agent" themeId={themeId} />
               )}
             </div>
 

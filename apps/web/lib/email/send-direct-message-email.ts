@@ -8,6 +8,7 @@ interface SendDirectMessageEmailParams {
   recipientUserId: string;
   recipientEmail: string;
   actorUsername: string;
+  conversationKey: string;
   content: string;
   idempotencyKey: string;
 }
@@ -16,6 +17,7 @@ export async function sendDirectMessageEmail({
   recipientUserId,
   recipientEmail,
   actorUsername,
+  conversationKey,
   content,
   idempotencyKey,
 }: SendDirectMessageEmailParams): Promise<void> {
@@ -41,7 +43,7 @@ export async function sendDirectMessageEmail({
     react: DirectMessageEmail({
       actorUsername,
       content,
-      conversationUrl: `${appUrl}/messages?with=${encodeURIComponent(actorUsername)}`,
+      conversationUrl: `${appUrl}/messages?with=${encodeURIComponent(conversationKey)}`,
       settingsUrl: `${appUrl}/settings`,
       unsubscribeUrl,
     }),

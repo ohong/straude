@@ -84,7 +84,7 @@ export function CommandPaletteInner({
   useEffect(onReady, [onReady]);
   const router = useRouter();
   const { setTheme } = useTheme();
-  const profileHref = username ? `/u/${username}` : "/feed";
+  const profileHref = username ? `/u/${username}` : "/settings";
 
   const actions: Action[] = useMemo(
     () => [

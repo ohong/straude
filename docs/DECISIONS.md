@@ -1,5 +1,31 @@
 # Architecture & Design Decisions
 
+## Split saved CLI usage by day before submission (2026-12-21)
+
+**Decision:** Partition personal usage by the serialized request size, including the envelope, and save all parts atomically before sending any. Keep each day intact. Only a confirmed predecessor unlocks the next part for advancing sync progress or completing migration. Until then, store progress separately from the version-1 fields that older schedulers act on.
+
+The first saved migration fixes the last date eligible for authoritative corrections. A rolling end date would let a rejected day disable regression checks on newer usage. An oversized snapshot remains recoverable after it leaves the scan window, when it no longer holds migration open.
+
+**Why:** Retrying an unchanged request over 256 KiB fails every time. Splitting only in memory loses retry progress after a crash. Splitting a day would turn a complete daily snapshot into partial updates, so an oversized day stays saved while other dates sync.
+
+## Keep stored usage during automatic catch-up (2026-12-11)
+
+A smaller snapshot can block every subsequent seven-day sync when the local logs no longer cover a past date. Overwriting the stored day would risk losing usage. Retrying the same snapshot indefinitely would hold back later days.
+
+During incremental sync and collector upgrades, the CLI advances past a historical `usage_regression_rejected` with a warning. The server still rejects the whole date, so the CLI excludes it from totals and only records a successful submission if another date succeeded. Explicit pushes stay strict so users can verify recovery after restoring their logs.
+
+## Rank only verified usage (2026-12-21)
+
+All four leaderboard views count only daily usage with `is_verified = true`. The daily view selects each user's latest verified date within its existing window so a newer manual import cannot displace it.
+
+Filtering in the views keeps every leaderboard reader consistent with the import page. Filtering in individual clients would leave other readers counting imports. The underlying usage rows, personal and site totals, levels and streaks stay unchanged.
+
+## Keep prompt reads on the server and guard repair rollbacks (2026-12-21)
+
+**Decision:** Only the server's service client reads prompt submissions. The server checks the session, filters visible prompts and omits anonymous authors from community responses. A repair rollback requires the recorded ledger count to match and the recorded results to match the current rows except for `updated_at`, which triggers refresh during restoration. Batches without a recorded count cannot be rolled back.
+
+**Why:** A row policy cannot hide an author's identity on a visible prompt. A masking view would need extra write handling to preserve moderation and author joins. Restoring a repair snapshot unconditionally could erase a later sync or post edit.
+
 ## Keep the private weekly review independent of the recap card (2026-12-10)
 
 The private recap page renders the review before the sharing tools. Each section loads on its own. A separate review route would split the existing recap journey. Embedding the review in Usage would add its database reads to the explorer.
@@ -200,7 +226,7 @@ Exercise user journeys in Playwright and the packaged CLI. Use integration tests
 
 **Why:** New users and stopped refresh jobs must not lose their chart. The live fallback retains main's five-minute distribution cache and fails clearly on query errors. Snapshot tables remain private, and the already-deployed migrations remain in history. User-facing leaderboard reads no longer use the leaderboard snapshot table.
 
-**Trade-off:** Radar percentiles may lag usage by up to 20 minutes before the live fallback takes over. This is separate from rank and spend totals, which remain live. The background refresh still computes leaderboard rows; removing that already-deployed work needs a separate migration.
+**Trade-off:** Radar percentiles may lag usage by up to 20 minutes before the live fallback takes over. This is separate from rank and spend totals, which remain live. The radar-only refresh keeps the ten-minute schedule (2026-12-21). The leaderboard views read live usage, so refreshing a second copy of their rows served no reader. Stopping both refreshes would force regular full-table scans on profile requests.
 
 ## Server Initial Data, Route Loading, and Bundle Analysis (2026-07-18)
 
@@ -487,7 +513,7 @@ Pricing the new-logic numbers at gpt-5.5 rates: $228.68 — matches what OpenAI 
 - **SEO/GEO priority** — This page exists to be cited by LLMs and indexed by search engines. Server-rendered HTML with structured data (FAQPage + BreadcrumbList JSON-LD) maximizes discoverability. No hydration means the full content is in the initial HTML response.
 - **Single file over component extraction** — The page has no reusable patterns worth extracting. `StatCard` is defined inline. Keeping everything in one file makes the data flow obvious and avoids prop-drilling fetched stats through component boundaries.
 - **Model normalization duplicated from CLI** — The `prettifyModel()` function is ported from `packages/cli/src/components/ModelPalette.tsx` rather than shared. The CLI uses Ink (terminal) and the web uses React DOM — sharing a utility across these would require a shared package for a 20-line function. Not worth the dependency.
-- **Revenue concentration via RPC** — Uses `admin_revenue_concentration` database function rather than computing percentiles in JS. The RPC already handles test-user exclusion and segment bucketing. Keeps the page component focused on presentation.
+- **Usage value concentration via RPC** — Uses `admin_usage_value_concentration` database function rather than computing percentiles in JS. The RPC handles test-user exclusion and segment bucketing. Keeps the page component focused on presentation.
 
 **Alternatives considered:**
 1. **Client component with `useEffect` fetching** — Worse for SEO. Search engines and LLMs need the stats in the initial HTML.
@@ -737,9 +763,9 @@ Pricing the new-logic numbers at gpt-5.5 rates: $228.68 — matches what OpenAI 
 1. **UTC + generous grace period (2 days)** — the previous approach. Simple but semantically wrong: a user in PST pushing at 11pm on Feb 27 gets `CURRENT_DATE` = Feb 28 (UTC), making the streak logic think they haven't pushed "today." The 2-day buffer papered over this but was fragile and confusing.
 2. **User-timezone-aware calculation** (chosen) — reads the existing `users.timezone` column (IANA format, e.g., `America/Los_Angeles`). Grace reduced from 2 days to 1 day since timezone drift is no longer an issue. Date display in sidebar and feed also updated to use `daily_usage.date` instead of `posts.created_at` (UTC).
 
-## Admin Revenue Concentration: Non-Overlapping Segments (2026-02-27)
+## Admin Usage Value Concentration: Non-Overlapping Segments (2026-02-27)
 
-**Decision:** The `admin_revenue_concentration` RPC returns non-overlapping segments (top_1, top_2–5, top_6–10, rest) rather than cumulative ranges. The client component accumulates segments to display cumulative percentages (Top 5 = top_1 + top_2–5).
+**Decision:** The RPC now named `admin_usage_value_concentration` returns non-overlapping segments (top_1, top_2–5, top_6–10, rest) rather than cumulative ranges. The client component accumulates segments to display cumulative percentages (Top 5 = top_1 + top_2–5).
 
 **Alternatives considered:**
 1. **Cumulative ranges in SQL** — simpler client code but overlapping data makes the stacked bar visualization incorrect (segments would sum to >100%).

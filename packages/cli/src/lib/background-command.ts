@@ -14,16 +14,17 @@ export function shellQuote(value: string): string {
 export function durableBackgroundInvocation(): BackgroundInvocation | null {
   const script = process.argv[1];
   if (!script || !isAbsolute(script) || !existsSync(script)) return null;
-  const normalized = script.replaceAll("\\", "/");
+  const resolved = realpathSync(script);
+  const normalized = resolved.replaceAll("\\", "/");
   if (
     !/(?:\/node_modules\/straude|\/packages\/cli)\/dist\/index\.js$/.test(normalized)
-    || /\/(?:_npx|\.bun\/install\/cache|bunx-)\//.test(normalized)
+    || [script, resolved].some(path => /\/(?:_npx|\.bun\/install\/cache|bunx-[^/]*)\//.test(path.replaceAll("\\", "/")))
   ) {
     return null;
   }
   return {
     executable: realpathSync(process.execPath),
-    args: [realpathSync(script)],
+    args: [resolved],
   };
 }
 

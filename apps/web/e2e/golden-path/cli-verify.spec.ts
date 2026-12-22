@@ -23,19 +23,15 @@ test.describe("CLI verify page", () => {
     ).toBeVisible();
   });
 
-  test("unauthenticated user sees sign-in or authorize action", async ({
+  test("unauthenticated user can sign in to authorize", async ({
     page,
   }) => {
     await page.goto(verifyUrl("TEST1234"));
     await page.waitForLoadState("networkidle");
 
-    // Either sign-in button (for guests) or authorize button (for logged-in)
-    const signInBtn = page.getByText("Sign in to authorize");
-    const authorizeBtn = page.getByText("Authorize CLI").locator("visible=true");
-
-    const hasSignIn = await signInBtn.isVisible().catch(() => false);
-    const hasAuthorize = await authorizeBtn.isVisible().catch(() => false);
-    expect(hasSignIn || hasAuthorize).toBeTruthy();
+    const signIn = page.getByRole("button", { name: "Sign in to authorize" });
+    await expect(signIn).toBeVisible();
+    await expect(signIn).toBeEnabled();
   });
 
   test("sign-in preserves the CLI request through signup and login", async ({ page }) => {

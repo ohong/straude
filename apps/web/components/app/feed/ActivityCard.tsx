@@ -1,6 +1,8 @@
 "use client";
 
 import Link from "next/link";
+import { ProfileLink } from "@/components/app/shared/ProfileLink";
+import { authPathWithNext } from "@/lib/supabase/redirect";
 import { useRouter } from "next/navigation";
 import { Zap, MessageCircle, CheckCircle, MoreHorizontal, Pencil } from "lucide-react";
 import { Avatar } from "@/components/ui/Avatar";
@@ -40,7 +42,7 @@ function timeAgo(dateStr: string, usageDate?: string | null) {
     }
     // Older session — anchor to the usage date
     const anchor = new Date(usageDate + "T12:00:00");
-    const days = Math.floor((now - anchor.getTime()) / 86400000);
+    const days = (Date.parse(todayStr) - Date.parse(usageDate)) / 86400000;
     if (days < 1) return "today";
     if (days < 7) return `${days}d ago`;
     return anchor.toLocaleDateString("en-US", { month: "short", day: "numeric" });
@@ -216,8 +218,10 @@ function CompletenessRing({ post }: { post: Post }) {
   );
 }
 
-export function ActivityCard({ post, userId, hideShareMenu }: { post: Post; userId?: string | null; hideShareMenu?: boolean }) {
+export function ActivityCard({ post, userId, hideShareMenu }: { post: Post; userId: string | null; hideShareMenu?: boolean }) {
   const router = useRouter();
+  const [kudosPending, setKudosPending] = useState(false);
+  const [kudosError, setKudosError] = useState(false);
   const [kudosed, setKudosed] = useState(post.has_kudosed ?? false);
   const [kudosCount, setKudosCount] = useState(post.kudos_count ?? 0);
   const [animating, setAnimating] = useState(false);
@@ -233,6 +237,12 @@ export function ActivityCard({ post, userId, hideShareMenu }: { post: Post; user
   const modelSummary = formatModels(usage?.models, usage?.model_breakdown);
 
   async function toggleKudos() {
+    if (!userId) {
+      router.push(authPathWithNext("/login", window.location.pathname + window.location.search));
+      return;
+    }
+    setKudosPending(true);
+    setKudosError(false);
     const prevKudosed = kudosed;
     const prevCount = kudosCount;
     const method = kudosed ? "DELETE" : "POST";
@@ -242,10 +252,15 @@ export function ActivityCard({ post, userId, hideShareMenu }: { post: Post; user
       setAnimating(true);
       setTimeout(() => setAnimating(false), 200);
     }
-    const res = await fetch(`/api/posts/${post.id}/kudos`, { method });
-    if (!res.ok) {
+    try {
+      const res = await fetch(`/api/posts/${post.id}/kudos`, { method });
+      if (!res.ok) throw new Error();
+    } catch {
       setKudosed(prevKudosed);
       setKudosCount(prevCount);
+      setKudosError(true);
+    } finally {
+      setKudosPending(false);
     }
   }
 
@@ -253,22 +268,22 @@ export function ActivityCard({ post, userId, hideShareMenu }: { post: Post; user
     <article className="border-b border-border px-4 py-5 sm:p-6">
       {/* Header */}
       <div className="flex items-center gap-3">
-        <Link href={user?.username ? `/u/${user.username}` : "#"}>
+        <ProfileLink username={user?.username}>
           <Avatar
             src={user?.avatar_url}
             alt={user?.username ?? ""}
             size="md"
             fallback={user?.username ?? "?"}
           />
-        </Link>
+        </ProfileLink>
         <div className="flex-1">
           <div className="flex items-center gap-2">
-            <Link
-              href={user?.username ? `/u/${user.username}` : "#"}
+            <ProfileLink
+              username={user?.username}
               className="font-semibold hover:underline"
             >
-              {user?.username ?? "anonymous"}
-            </Link>
+              {user?.username ?? user?.display_name ?? "User"}
+            </ProfileLink>
             <TeamBadge
               url={user?.team_url ?? null}
               faviconUrl={user?.team_favicon_url ?? null}
@@ -297,7 +312,7 @@ export function ActivityCard({ post, userId, hideShareMenu }: { post: Post; user
             {isOwn && <CompletenessRing post={post} />}
           </div>
         </div>
-        {isOwn && (
+        {isOwn && !hideShareMenu && (
           <div className="relative">
             <button
               type="button"
@@ -331,11 +346,11 @@ export function ActivityCard({ post, userId, hideShareMenu }: { post: Post; user
         role="link"
         tabIndex={0}
         onClick={(e) => {
-          if ((e.target as HTMLElement).closest("a")) return;
+          if ((e.target as Element).closest("a, button, [role=button]")) return;
           router.push(`/post/${post.id}`);
         }}
         onKeyDown={(e) => {
-          if (e.key === "Enter" && !(e.target as HTMLElement).closest("a")) {
+          if (e.key === "Enter" && e.target === e.currentTarget) {
             router.push(`/post/${post.id}`);
           }
         }}
@@ -419,6 +434,8 @@ export function ActivityCard({ post, userId, hideShareMenu }: { post: Post; user
         <button
           type="button"
           onClick={toggleKudos}
+          disabled={kudosPending}
+          aria-pressed={kudosed}
           className={cn(
             "flex items-center gap-2 text-sm font-semibold hover:text-accent",
             kudosed && "text-accent"
@@ -453,8 +470,10 @@ export function ActivityCard({ post, userId, hideShareMenu }: { post: Post; user
           <MessageCircle size={16} aria-hidden="true" />
           {commentCount} {commentCount === 1 ? "comment" : "comments"}
         </Link>
-        {!hideShareMenu && <ShareMenu post={post} />}
+        {!hideShareMenu && (isOwn || user?.is_public) && <ShareMenu post={post} />}
       </div>
+
+      {kudosError && <p role="alert" className="text-sm text-error">Couldn’t update kudos. Try again.</p>}
 
       {/* Lightbox */}
       {lightboxIndex !== null && post.images && (
@@ -470,19 +489,19 @@ export function ActivityCard({ post, userId, hideShareMenu }: { post: Post; user
         <div className="mt-4 space-y-3">
           {recentComments.slice(0, 2).map((c) => (
             <div key={c.id} className="flex items-start gap-3 text-sm">
-              <Link href={c.user?.username ? `/u/${c.user.username}` : "#"} className="shrink-0">
+              <ProfileLink username={c.user?.username} className="shrink-0">
                 <Avatar
                   src={c.user?.avatar_url}
                   alt={c.user?.username ?? ""}
                   size="sm"
                   fallback={c.user?.username ?? "?"}
                 />
-              </Link>
+              </ProfileLink>
               <div className="min-w-0 flex-1">
                 <div className="flex items-baseline justify-between gap-2">
-                  <Link href={c.user?.username ? `/u/${c.user.username}` : "#"} className="font-semibold hover:underline">
-                    {c.user?.username ?? "anonymous"}
-                  </Link>
+                  <ProfileLink username={c.user?.username} className="font-semibold hover:underline">
+                    {c.user?.username ?? "User"}
+                  </ProfileLink>
                   <span className="shrink-0 text-xs text-muted" suppressHydrationWarning>
                     {timeAgo(c.created_at)}
                   </span>

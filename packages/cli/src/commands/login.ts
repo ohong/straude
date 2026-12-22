@@ -1,9 +1,12 @@
 import { spawn } from "node:child_process";
 import { CONFIG_FILE, DEFAULT_API_URL, POLL_INTERVAL_MS, POLL_TIMEOUT_MS } from "../config.js";
-import { updateConfig } from "../lib/auth.js";
+import { uninstallConfiguredAutoPush } from "./auto.js";
+import { syncAccountKey } from "../lib/sync-account.js";
+import { AuthRequiredError, updateConfig } from "../lib/auth.js";
 import { ApiHttpError, apiRequestNoAuth } from "../lib/api.js";
 import { posthog } from "../lib/posthog.js";
 import { getDistinctId, getMachineId } from "../lib/machine-id.js";
+import { pauseActiveSpinners } from "../lib/spinner.js";
 import { isInteractive } from "../lib/prompt.js";
 
 interface CliInitResponse {
@@ -70,7 +73,7 @@ export interface LoginOptions {
   openBrowser?: boolean;
 }
 
-export class NonInteractiveLoginError extends Error {
+export class NonInteractiveLoginError extends AuthRequiredError {
   constructor() {
     super(
       "Authentication requires an interactive terminal. Run `straude login` " +
@@ -81,8 +84,8 @@ export class NonInteractiveLoginError extends Error {
 }
 
 class LoginCommandError extends Error {
-  constructor(message: string) {
-    super(message);
+  constructor(message: string, options?: ErrorOptions) {
+    super(message, options);
     this.name = "LoginCommandError";
   }
 }
@@ -101,19 +104,26 @@ export async function loginCommand(
   options: LoginOptions = {},
 ): Promise<void> {
   if (options.requireInteractive) assertInteractiveLogin();
-  const apiUrl = apiUrlOverride ?? DEFAULT_API_URL;
+  const resume = pauseActiveSpinners();
+  try {
+    await runLoginFlow(apiUrlOverride ?? DEFAULT_API_URL, options);
+  } finally {
+    resume();
+  }
+}
 
+async function runLoginFlow(apiUrl: string, options: LoginOptions): Promise<void> {
   console.log("Opening browser for authentication...");
 
   let initRes: CliInitResponse;
   try {
     initRes = await apiRequestNoAuth<CliInitResponse>(apiUrl, "/api/auth/cli/init", {
       method: "POST",
-      timeoutMs: 10_000,
+      timeoutMs: 15_000,
       maxRetries: 2,
     });
   } catch (err) {
-    throw new LoginCommandError(`Failed to start login: ${(err as Error).message}`);
+    throw new LoginCommandError(`Failed to start login: ${(err as Error).message}`, { cause: err });
   }
 
   const { code, verify_url, poll_secret } = initRes;
@@ -161,29 +171,28 @@ export async function loginCommand(
       continue;
     }
 
-    if (pollRes.status === "completed" && pollRes.token) {
+    if (pollRes.status === "completed") {
+      if (!pollRes.token) {
+        process.stdout.write(" failed\n\n");
+        throw new LoginCommandError("Login completed without an authentication token. Please try again.");
+      }
       process.stdout.write(" done\n\n");
 
       let sameIdentity = false;
-      updateConfig((existing) => {
-        sameIdentity =
-          existing != null &&
-          existing.api_url === apiUrl &&
-          existing.username === (pollRes.username ?? "");
-        if (sameIdentity) {
-          return {
-            ...existing,
-            token: pollRes.token!,
-            username: pollRes.username ?? "",
-            api_url: apiUrl,
-          };
-        }
-        return {
-          token: pollRes.token!,
-          username: pollRes.username ?? "",
-          api_url: apiUrl,
-        };
-      });
+      const incoming = { token: pollRes.token, username: pollRes.username ?? "", api_url: apiUrl };
+      let rollback: (() => void) | undefined;
+      try {
+        updateConfig((existing) => {
+          sameIdentity = existing !== null
+            && syncAccountKey(existing) === syncAccountKey(incoming);
+          if (sameIdentity) return { ...existing, ...incoming };
+          if (existing?.auto_push?.enabled) rollback = uninstallConfiguredAutoPush(existing.auto_push);
+          return incoming;
+        });
+      } catch (error) {
+        rollback?.();
+        throw error;
+      }
 
       const username = pollRes.username ?? "";
       if (username) {
@@ -198,8 +207,7 @@ export async function loginCommand(
         properties: { is_new_user: !sameIdentity },
       });
 
-      const displayName = pollRes.username ? `@${pollRes.username}` : "successfully";
-      console.log(`Logged in as ${displayName}`);
+      console.log(username ? `Logged in as @${username}` : "Logged in successfully");
       console.log(`Token saved to ${CONFIG_FILE}`);
       return;
     }

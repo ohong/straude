@@ -298,7 +298,7 @@ test("private workspace browser journey, CLI enrollment, report accuracy and rev
   }
 });
 
-test("built CLI collects native work usage and retries against the real private API", async ({ request, baseURL }, testInfo) => {
+test("built CLI collects native work usage and retries against the real private API", { tag: "@native-workspace" }, async ({ request, baseURL }, testInfo) => {
   test.setTimeout(120_000);
   test.skip(process.env.STRAUDE_E2E_SKIP_NETWORK_COLLECTOR === "1", "Cloud native collector cannot verify the pricing proxy certificate; run on CI with direct pricing access.");
   const env = loadWebEnv();

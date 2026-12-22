@@ -1,4 +1,5 @@
-import { apiRequest, ApiHttpError, ApiTimeoutError } from "../lib/api.js";
+import { classifyError } from "../lib/exit.js";
+import { apiRequest } from "../lib/api.js";
 import { loadConfig } from "../lib/auth.js";
 
 interface UsageDeviceCandidate {
@@ -87,20 +88,12 @@ function parseResolved(value: unknown): ResolvedCandidate {
   };
 }
 
-function classifyError(error: unknown): number {
-  if (error instanceof ApiHttpError) {
-    if (error.status === 401) return 2;
-    return error.retryable ? 75 : 1;
-  }
-  if (error instanceof ApiTimeoutError || error instanceof TypeError) return 75;
-  return 1;
-}
-
 export async function devicesCommand(
   subcommand: string | null,
   candidateId: string | null,
+  apiUrl?: string,
 ): Promise<number> {
-  const config = loadConfig();
+  const config = loadConfig(apiUrl);
   if (!config) {
     console.error("AUTH_REQUIRED: Run `straude login` before managing devices.");
     return 2;

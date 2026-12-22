@@ -1,8 +1,10 @@
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { loadAllPages } from "@/lib/data/all-pages";
 import { isAdmin } from "@/lib/admin";
 import { getServiceClient } from "@/lib/supabase/service";
 import { firstRelation } from "@/lib/utils/first-relation";
+import { calendarSeries } from "./components/calendarSeries";
 import { StatCard } from "./components/StatCard";
 import { NorthStarChart } from "./components/NorthStarChart";
 import { TopUsersTable } from "./components/TopUsersTable";
@@ -12,7 +14,7 @@ import { CohortRetention } from "./components/CohortRetention";
 import { ModelUsageChart } from "./components/ModelUsageChart";
 import { ModelShareChart } from "./components/ModelShareChart";
 import { CodexGrowthCharts } from "./components/CodexGrowthCharts";
-import { RevenueConcentration } from "./components/RevenueConcentration";
+import { UsageValueConcentration } from "./components/UsageValueConcentration";
 import { TimeToFirstSync } from "./components/TimeToFirstSync";
 import { PromptInbox } from "./components/PromptInbox";
 import { UsersByCountry } from "./components/UsersByCountry";
@@ -31,7 +33,6 @@ type TopUserRow = {
 } & Record<string, unknown>;
 type FunnelRow = { stage: string; count: number | string };
 type GrowthRow = { date: string; signups: number | string; cumulative_users: number | string };
-type DailyUsageUserRow = { user_id: string };
 type PromptInboxRow = {
   id: string;
   prompt: string;
@@ -63,6 +64,10 @@ type CompanySuggestionInboxRow = {
   user: Array<{ username: string | null; display_name: string | null }> | null;
 };
 
+function unavailable(label: string) {
+  return <p className="admin-card p-4 text-sm">{label} unavailable.</p>;
+}
+
 export default async function AdminPage() {
   const authClient = await createClient();
   const { data: { user } } = await authClient.auth.getUser();
@@ -72,9 +77,17 @@ export default async function AdminPage() {
 
   const nowDate = new Date();
   const today = nowDate.toISOString().slice(0, 10);
-  const weekAgo = new Date(nowDate.getTime() - 7 * 86400000)
+  const weekStart = new Date(nowDate.getTime() - 6 * 86400000)
     .toISOString()
     .slice(0, 10);
+
+  // Count parent users with matching usage, excluding the seed UUID prefix.
+  const countActive = (start: string) => supabase
+    .from("users")
+    .select("id,daily_usage!inner()", { count: "exact", head: true })
+    .or("id.lt.a0000000-0000-4000-8000-000000000000,id.gt.a0000000-0000-4000-8000-ffffffffffff")
+    .gte("daily_usage.date", start)
+    .lte("daily_usage.date", today);
 
   const [
     spendRes,
@@ -86,12 +99,12 @@ export default async function AdminPage() {
     promptsRes,
     companySuggestionsRes,
   ] = await Promise.all([
-    supabase.rpc("admin_cumulative_spend"),
+    loadAllPages((start, end) => supabase.rpc("admin_cumulative_spend").order("date").range(start, end)),
     supabase.rpc("admin_top_users", { p_limit: 20 }),
     supabase.rpc("admin_activation_funnel"),
-    supabase.rpc("admin_growth_metrics"),
-    supabase.from("daily_usage").select("user_id").gte("date", today),
-    supabase.from("daily_usage").select("user_id").gte("date", weekAgo),
+    loadAllPages((start, end) => supabase.rpc("admin_growth_metrics").order("date").range(start, end)),
+    countActive(today),
+    countActive(weekStart),
     supabase
       .from("prompt_submissions")
       .select(
@@ -108,10 +121,14 @@ export default async function AdminPage() {
       .limit(200),
   ]);
 
-  const spendData = ((spendRes.data ?? []) as SpendRow[]).map((row) => ({
+  const spendRows = ((spendRes.data ?? []) as SpendRow[]).map((row) => ({
     date: row.date,
     daily_total: Number(row.daily_total),
     cumulative_total: Number(row.cumulative_total),
+  }));
+
+  const spendData = calendarSeries(spendRows, today, Infinity, (date, previous) => ({
+    date, daily_total: 0, cumulative_total: previous?.cumulative_total ?? 0,
   }));
 
   const topUsers: TopUsersTableRow[] = ((usersRes.data ?? []) as TopUserRow[]).map((row) => ({
@@ -126,30 +143,27 @@ export default async function AdminPage() {
     count: Number(row.count),
   }));
 
-  const growthData = ((growthRes.data ?? []) as GrowthRow[]).map((row) => ({
+  const growthRows = ((growthRes.data ?? []) as GrowthRow[]).map((row) => ({
     date: row.date,
     signups: Number(row.signups),
     cumulative_users: Number(row.cumulative_users),
   }));
 
-  const totalSpend =
-    spendData.length > 0
-      ? spendData[spendData.length - 1].cumulative_total
-      : 0;
+  const growthData = calendarSeries(growthRows, today, Infinity, (date, previous) => ({
+    date, signups: 0, cumulative_users: previous?.cumulative_users ?? 0,
+  }));
+
+  const totalSpend = spendRows.at(-1)?.cumulative_total ?? 0;
   const totalUsers =
     funnelData.find((stage) => stage.stage === "signed_up")?.count ?? 0;
 
-  const isDummy = (id: string) => id.startsWith("a0000000-0000-4000-8000-");
-  const uniqueReal = (rows: DailyUsageUserRow[]) =>
-    new Set(rows.filter((row) => !isDummy(row.user_id)).map((row) => row.user_id)).size;
-
-  const dau = uniqueReal((dauRes.data ?? []) as DailyUsageUserRow[]);
-  const wau = uniqueReal((wauRes.data ?? []) as DailyUsageUserRow[]);
+  const dau = dauRes.error ? null : dauRes.count;
+  const wau = wauRes.error ? null : wauRes.count;
 
   const activated =
     funnelData.find((stage) => stage.stage === "first_usage")?.count ?? 0;
   const unactivated = totalUsers - activated;
-  const inactive = activated - wau;
+  const inactive = wau === null || funnelRes.error ? null : activated - wau;
 
   // WoW spend growth: compare last 7 days vs prior 7 days
   const now = nowDate.getTime();
@@ -199,45 +213,40 @@ export default async function AdminPage() {
 
   return (
     <div className="space-y-6">
-      {/* Summary */}
-      <div>
-        <p
-          className="text-sm"
-          style={{ color: "var(--admin-fg-secondary)" }}
-        >
-          ${spendFormatted} logged across {totalUsers} users.{" "}
-          {dau} active today.
+      {!spendRes.error && !funnelRes.error && dau !== null && (
+        <p className="text-sm" style={{ color: "var(--admin-fg-secondary)" }}>
+          ${spendFormatted} logged across {totalUsers} users. {dau} active today.
         </p>
-      </div>
+      )}
 
       {/* Stat cards */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-        <StatCard label="Total Spend" value={`$${spendFormatted}`} />
-        <StatCard label="Total Users" value={String(totalUsers)} />
-        <StatCard label="DAU" value={String(dau)} />
-        <StatCard label="WAU" value={String(wau)} />
+        <StatCard label="Total Spend" value={spendRes.error ? "Unavailable" : `$${spendFormatted}`} />
+        <StatCard label="Total Users" value={funnelRes.error ? "Unavailable" : String(totalUsers)} />
+        <StatCard label="DAU" value={dau === null ? "Unavailable" : String(dau)} />
+        <StatCard label="WAU" value={wau === null ? "Unavailable" : String(wau)} />
         <StatCard
           label="Spend WoW"
-          value={wowGrowth !== null ? `${wowGrowth >= 0 ? "+" : ""}${wowGrowth.toFixed(0)}%` : "\u2014"}
+          value={spendRes.error ? "Unavailable" : wowGrowth !== null ? `${wowGrowth >= 0 ? "+" : ""}${wowGrowth.toFixed(0)}%` : "\u2014"}
         />
       </div>
 
       {/* Activation leaks */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-        <StatCard label="Unactivated" value={String(unactivated)} />
-        <StatCard label="Inactive 7d" value={String(inactive)} />
+        <StatCard label="Unactivated" value={funnelRes.error ? "Unavailable" : String(unactivated)} />
+        <StatCard label="Inactive 7d" value={inactive === null ? "Unavailable" : String(inactive)} />
         <StatCard
           label="Activation Rate"
-          value={totalUsers > 0 ? `${Math.round((activated / totalUsers) * 100)}%` : "\u2014"}
+          value={funnelRes.error ? "Unavailable" : totalUsers > 0 ? `${Math.round((activated / totalUsers) * 100)}%` : "\u2014"}
         />
         <StatCard
-          label="7d Retention"
-          value={activated > 0 ? `${Math.round((wau / activated) * 100)}%` : "\u2014"}
+          label="Active share (7d)"
+          value={funnelRes.error || wau === null ? "Unavailable" : activated > 0 ? `${Math.round((wau / activated) * 100)}%` : "\u2014"}
         />
       </div>
 
       {/* North Star chart */}
-      <NorthStarChart data={spendData} />
+      {spendRes.error ? unavailable("Spend history") : <NorthStarChart data={spendData} />}
 
       {/* Model usage section */}
       <div className="space-y-3">
@@ -247,32 +256,32 @@ export default async function AdminPage() {
       </div>
 
       {/* User Signups */}
-      <UserSignupsChart />
+      {growthRes.error ? unavailable("Signups") : <UserSignupsChart data={growthData} />}
 
       {/* Funnel + Growth side by side */}
       <div className="grid gap-3 lg:grid-cols-2">
-        <ActivationFunnel data={funnelData} />
-        <GrowthMetrics data={growthData} />
+        {funnelRes.error ? unavailable("Activation funnel") : <ActivationFunnel data={funnelData} />}
+        {growthRes.error ? unavailable("User growth") : <GrowthMetrics data={growthData} />}
       </div>
 
       {/* Cohort Retention — loads client-side */}
       <CohortRetention />
 
-      {/* Revenue Concentration + Time to First Sync — load client-side */}
+      {/* Usage Value Concentration + Time to First Sync — load client-side */}
       <div className="grid gap-3 lg:grid-cols-2">
-        <RevenueConcentration />
+        <UsageValueConcentration />
         <TimeToFirstSync />
       </div>
 
       {/* Users by Country */}
       <UsersByCountry />
 
-      <PromptInbox initialPrompts={promptRows} />
+      {promptsRes.error ? unavailable("Prompt inbox") : <PromptInbox initialPrompts={promptRows} />}
 
-      <CompanySuggestionsInbox initialSuggestions={companySuggestionRows} />
+      {companySuggestionsRes.error ? unavailable("Company suggestions") : <CompanySuggestionsInbox initialSuggestions={companySuggestionRows} />}
 
       {/* Top users table */}
-      <TopUsersTable users={topUsers} />
+      {usersRes.error ? unavailable("Top users") : <TopUsersTable users={topUsers} />}
     </div>
   );
 }

@@ -49,8 +49,6 @@ export default function ShareAssetsPreviewPage() {
         [data-nextjs-dialog],
         nextjs-portal,
         #__next-build-indicator,
-        [data-agentation],
-        .agentation-widget,
         body > div:last-child > button {
           display: none !important;
         }
@@ -120,7 +118,7 @@ export default function ShareAssetsPreviewPage() {
             <ProfileSharePanel
               username="mark"
               isPublic
-              isOwner
+              isOwner={false}
               shareUrlOverride="https://straude.com/stats/mark"
               imageUrlOverride={PANEL_IMAGE_URL}
               downloadUrlOverride={PANEL_IMAGE_URL}

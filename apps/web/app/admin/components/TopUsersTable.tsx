@@ -1,5 +1,6 @@
 "use client";
 
+import { formatDateMonDay } from "@/lib/utils/dates";
 import { formatCurrency, formatTokens } from "@/lib/utils/format";
 
 interface TopUser {
@@ -104,7 +105,7 @@ export function TopUsersTable({ users }: { users: TopUser[] }) {
                       className="text-sm font-medium"
                       style={{ color: "var(--admin-fg)" }}
                     >
-                      {user.username}
+                      {user.username || "Straude user"}
                     </span>
                   </div>
                 </td>
@@ -130,7 +131,7 @@ export function TopUsersTable({ users }: { users: TopUser[] }) {
                   className="hidden px-5 py-3 text-right text-xs md:table-cell"
                   style={{ color: "var(--admin-fg-muted)" }}
                 >
-                  {formatDate(user.last_active)}
+                  {formatDateMonDay(user.last_active)}
                 </td>
                 <td
                   className="hidden px-5 py-3 text-right text-xs lg:table-cell"

@@ -1,8 +1,9 @@
 "use client";
 
 import { useHydrated } from "@/lib/utils/useHydrated";
+import Link from "next/link";
 import Image from "next/image";
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { Check, Copy, Download, ImageIcon } from "lucide-react";
 import { buildProfileIntentUrl } from "@/lib/utils/profile-share";
 
@@ -10,19 +11,18 @@ export function ProfileSharePanel({
   username,
   isPublic,
   isOwner,
+  cacheVersion,
   shareUrlOverride,
   imageUrlOverride,
   downloadUrlOverride,
-  cacheVersion,
 }: {
   username: string;
   isPublic: boolean;
   isOwner: boolean;
+  cacheVersion?: string;
   shareUrlOverride?: string;
   imageUrlOverride?: string;
   downloadUrlOverride?: string;
-  /** Fingerprint that changes when card data changes (e.g. usage count). */
-  cacheVersion?: string;
 }) {
   const [busy, setBusy] = useState<"share-x" | "copy-image" | "download" | null>(null);
   const [copied, setCopied] = useState<"image" | "link" | null>(null);
@@ -30,15 +30,9 @@ export function ProfileSharePanel({
   const hydrated = useHydrated();
   const publicUrl = shareUrlOverride ?? (hydrated ? new URL(`/stats/${username}`, window.location.origin).href : "");
   const supportsClipboardImage = hydrated && typeof ClipboardItem !== "undefined" && typeof navigator.clipboard?.write === "function";
-  const vParam = cacheVersion ? `?v=${cacheVersion}` : "";
-  const imageUrl = useMemo(
-    () => imageUrlOverride ?? `/api/stats/${username}/image${vParam}`,
-    [imageUrlOverride, username, vParam]
-  );
-  const downloadUrl = useMemo(
-    () => downloadUrlOverride ?? `/api/stats/${username}/image?download=1${cacheVersion ? `&v=${cacheVersion}` : ""}`,
-    [downloadUrlOverride, username, cacheVersion]
-  );
+  const version = cacheVersion && encodeURIComponent(cacheVersion);
+  const imageUrl = imageUrlOverride ?? `/api/stats/${username}/image${version ? `?v=${version}` : ""}`;
+  const downloadUrl = downloadUrlOverride ?? `/api/stats/${username}/image?download=1${version ? `&v=${version}` : ""}`;
 
   async function shareOnX() {
     if (!isPublic) return;
@@ -151,7 +145,7 @@ export function ProfileSharePanel({
         />
       </div>
 
-      <div className="mt-4 flex items-center gap-2">
+      <div className="mt-4 flex flex-wrap items-center gap-2">
         <button
           type="button"
           disabled={!isPublic}
@@ -201,6 +195,11 @@ export function ProfileSharePanel({
         >
           <Download size={14} aria-hidden />
         </button>
+        {isOwner && isPublic && (
+          <Link href="/card" className="inline-flex items-center justify-center rounded-full border border-border px-3 py-2 text-sm hover:bg-subtle">
+            Build GitHub card
+          </Link>
+        )}
       </div>
 
       {feedback && (
