@@ -157,8 +157,7 @@ export default function PrivacyPage() {
                 </li>
                 <li>
                   <strong>Resend:</strong> receives your email address and message
-                  content to deliver welcome emails, reminders, notifications,
-                  and weekly digests.
+                  content to deliver welcome emails, reminders, and notifications.
                 </li>
                 <li>
                   <strong>GitHub:</strong> OAuth authentication (if you sign in

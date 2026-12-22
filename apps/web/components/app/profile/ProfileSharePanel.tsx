@@ -1,6 +1,7 @@
 "use client";
 
 import { useHydrated } from "@/lib/utils/useHydrated";
+import Link from "next/link";
 import Image from "next/image";
 import { useState } from "react";
 import { Check, Copy, Download, ImageIcon } from "lucide-react";
@@ -144,7 +145,7 @@ export function ProfileSharePanel({
         />
       </div>
 
-      <div className="mt-4 flex items-center gap-2">
+      <div className="mt-4 flex flex-wrap items-center gap-2">
         <button
           type="button"
           disabled={!isPublic}
@@ -194,6 +195,11 @@ export function ProfileSharePanel({
         >
           <Download size={14} aria-hidden />
         </button>
+        {isOwner && isPublic && (
+          <Link href="/card" className="inline-flex items-center justify-center rounded-full border border-border px-3 py-2 text-sm hover:bg-subtle">
+            Build GitHub card
+          </Link>
+        )}
       </div>
 
       {feedback && (
