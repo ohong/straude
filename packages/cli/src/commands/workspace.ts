@@ -190,14 +190,14 @@ export async function workspacePush(config: StraudeConfig, options: PushOptions)
   }
 }
 
-export async function workspaceStatus(): Promise<void> {
+export async function workspaceStatus(apiUrl?: string): Promise<void> {
   const routing = loadWorkspaceSource();
   if (!routing) {
     console.log("No private workspace source is connected. Personal sync is selected. Run `straude workspace connect <workspace-id>` for the sharing preview.");
     return;
   }
   console.log(`Private workspace: ${routing.workspace_id}\nSharing starts: ${routing.start_date ?? "enrollment incomplete"} (UTC)`);
-  const config = authenticatedConfig();
+  const config = authenticatedConfig(apiUrl);
   assertWorkspaceAccount(routing, config);
   if (!routing.source_id) throw new Error(`Retry: straude workspace connect ${routing.workspace_id} --work-only`);
   const detail = await apiRequest<{ sources: SourceResponse[] }>(config, `/api/workspaces/${routing.workspace_id}`);

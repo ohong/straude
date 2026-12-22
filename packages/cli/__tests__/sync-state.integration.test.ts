@@ -216,7 +216,7 @@ async function isolatedSync() {
   return { config, configFile, directory, account_key: syncAccountKey(config), pushCommand };
 }
 
-it("refuses to send stored credentials to an API override before push or workspace enrollment", async () => {
+it("refuses to send stored credentials to an API override before sync, enrollment, status or device requests", async () => {
   const { pushCommand, directory } = await isolatedSync();
   const { workspaceConnect } = await import("../src/commands/workspace.js");
   const fetch = vi.fn();
@@ -224,8 +224,76 @@ it("refuses to send stored credentials to an API override before push or workspa
   const override = "https://other.invalid";
   await expect(pushCommand({ nonInteractive: true }, override)).rejects.toThrow("login --api-url");
   await expect(workspaceConnect(randomUUID(), true, override)).rejects.toThrow("login --api-url");
-  expect(fetch).not.toHaveBeenCalled();
+  const { statusCommand } = await import("../src/commands/status.js");
+  const { devicesCommand } = await import("../src/commands/devices.js");
+  const { workspaceStatus } = await import("../src/commands/workspace.js");
+  await expect(statusCommand(override)).rejects.toThrow("login --api-url");
+  await expect(devicesCommand(null, null, override)).rejects.toThrow("login --api-url");
   expect(existsSync(join(directory, "workspace.json"))).toBe(false);
+  writeFileSync(join(directory, "workspace.json"), JSON.stringify({
+    version: 1, account_key: "a".repeat(64), api_url: "https://example.invalid",
+    installation_id: randomUUID(), workspace_id: randomUUID(),
+  }));
+  await expect(workspaceStatus(override)).rejects.toThrow("login --api-url");
+  await expect(statusCommand(override)).rejects.toThrow("login --api-url");
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+it.each(["browser login", "server refresh"])("honors the submit budget after %s", async mode => {
+  const { config, directory, account_key, pushCommand } = await isolatedSync();
+  const { setAuthRefreshStrategy, REFRESHED_TOKEN_HEADER } = await import("../src/lib/api.js");
+  const { setInteractiveOverride } = await import("../src/lib/prompt.js");
+  const saved = batch();
+  saved.account_key = account_key;
+  upsertPendingBatch(saved, syncStatePathsForDirectory(directory));
+  setInteractiveOverride(true);
+  const start = Date.now();
+  vi.setSystemTime(start);
+  setAuthRefreshStrategy(async () => {
+    vi.setSystemTime(start + 60_000);
+    return config;
+  });
+  let calls = 0;
+  const browser = mode === "browser login";
+  vi.stubGlobal("fetch", async () => {
+    calls++;
+    if (browser && calls === 1) return Response.json({}, { status: 401 });
+    if (calls === (browser ? 2 : 1)) {
+      if (!browser) vi.setSystemTime(start + 14_900);
+      return Response.json({
+        request_id: saved.request.request_id,
+        outcomes: [{
+          date: saved.requested_dates[0], status: "retryable_error",
+          error: { code: "busy", message: "Try again", retry_after_ms: browser ? 1 : 500 },
+        }],
+      }, { headers: browser ? {} : { [REFRESHED_TOKEN_HEADER]: "rotated" } });
+    }
+    return Response.json({ error: "Invalid usage data" }, { status: 400 });
+  });
+  const error = vi.spyOn(console, "error");
+  expect(await pushCommand({ days: 1 })).toBe(browser ? 1 : 75);
+  expect(calls).toBe(browser ? 3 : 1);
+  if (browser) expect(error).toHaveBeenCalledWith("Sync error: Invalid usage data");
+  expect(error).toHaveBeenCalledWith(expect.stringContaining("No usage was synced"));
+});
+
+it("keeps credentials and HTML out of sync errors when replaying saved dates", async () => {
+  const { config, directory, account_key, pushCommand } = await isolatedSync();
+  const saved = batch();
+  saved.account_key = account_key;
+  upsertPendingBatch(saved, syncStatePathsForDirectory(directory));
+  const error = vi.spyOn(console, "error");
+  for (const response of [
+    Response.json({ error: "Rejected credential " + config.token }, { status: 403 }),
+    new Response("<html>Gateway error</html>", { status: 200 }),
+  ]) {
+    vi.stubGlobal("fetch", async () => response);
+    expect(await pushCommand({ nonInteractive: true })).toBe(1);
+    expect(error).toHaveBeenCalledWith(expect.stringContaining("Sync error:"));
+    expect(error.mock.calls.flat().join(" ")).not.toContain(config.token);
+    expect(error.mock.calls.flat().join(" ")).not.toContain("<html>");
+    error.mockClear();
+  }
 });
 
 it("skips only historical automatic regressions when replaying saved requests", async () => {
@@ -664,6 +732,7 @@ it("resumes oversized saved usage after an outage without resending settled date
   expect(Buffer.byteLength(JSON.stringify(saved.request))).toBeGreaterThan(256 * 1024);
   writeFileSync(paths.outbox, JSON.stringify({ version: 1, batches: [saved] }));
   const accepted: string[] = [];
+  const error = vi.spyOn(console, "error");
   let outage = true;
   let attempts = 0;
   vi.stubGlobal("fetch", async (_url: string, options: RequestInit) => {
@@ -685,6 +754,8 @@ it("resumes oversized saved usage after an outage without resending settled date
   const options = { nonInteractive: true, days: 1 };
   expect(await pushCommand(options)).toBe(75);
   expect(attempts).toBe(4);
+  expect(error).toHaveBeenCalledWith("Sync error: unavailable");
+  expect(error).toHaveBeenCalledWith(expect.stringContaining("partially synced"));
   expect(JSON.parse(readFileSync(configFile, "utf8")).last_push_date).toBe([...accepted].sort().at(-1));
   const remaining = loadPendingBatches(paths);
   expect(remaining.flatMap(part => part.request.entries.map(entry => entry.date))).toEqual(saved.requested_dates.slice(accepted.length));

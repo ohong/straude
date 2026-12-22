@@ -114,8 +114,7 @@ export function enableAutoPush(
   const resolvedTime = time ?? AUTO_PUSH_DEFAULT_TIME;
 
   if (process.platform === "win32") {
-    console.error("Auto-push is not supported on Windows.");
-    process.exit(1);
+    throw new Error("Auto-push is not supported on Windows.");
   }
 
   const scheduler = detectScheduler();

@@ -181,25 +181,27 @@ async function main(): Promise<void> {
   switch (command) {
     case "workspace":
       if (subcommand === "connect") await workspaceConnect(operand!, options.workOnly === true, apiUrl);
-      else await workspaceStatus();
+      else await workspaceStatus(apiUrl);
       break;
     case "login":
       await loginCommand(apiUrl, { requireInteractive: options.nonInteractive === true });
       break;
     case "status":
-      await statusCommand();
+      await statusCommand(apiUrl);
       break;
     case "auto":
       autoCommand(subcommand);
       break;
     case "devices":
-      exitCode = await devicesCommand(subcommand, operand);
+      exitCode = await devicesCommand(subcommand, operand, apiUrl);
       process.exitCode = exitCode;
       break;
     default:
       console.error(`Unknown command: ${command}\n`);
       console.log(HELP);
-      process.exit(1);
+      exitCode = CLI_EXIT.PERMANENT;
+      process.exitCode = exitCode;
+      return;
   }
 }
 
@@ -207,7 +209,7 @@ let exitCode = 0;
 
 main()
   .catch((err: unknown) => {
-    exitCode = err instanceof NonInteractiveLoginError ? CLI_EXIT.AUTH_REQUIRED : classifyError(err);
+    exitCode = classifyError(err);
     process.exitCode = exitCode;
     let config = null;
     try {
