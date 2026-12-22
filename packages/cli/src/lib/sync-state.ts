@@ -217,7 +217,7 @@ function parseOutbox(value: unknown): OutboxState | null {
 
 // Older schedulers ignore dependencies. Expose progress only after the
 // predecessor commits, even if an older reader rewrites the version-1 file.
-function writeOutbox(path: string, batches: PendingUsageBatch[]): void {
+function writeOutbox(path: string, batches: PendingUsageBatch[]): PendingUsageBatch[] {
   const validated = parseOutbox({ version: OUTBOX_VERSION, batches });
   if (!validated) throw new Error("Refusing to persist an invalid Straude outbox.");
   atomicWriteJson(path, {
@@ -228,6 +228,7 @@ function writeOutbox(path: string, batches: PendingUsageBatch[]): void {
       return { ...rest, migration_pending: false, deferred: { watermark_date, migration_pending } };
     }),
   });
+  return validated.batches;
 }
 
 export function loadPendingBatches(
@@ -276,7 +277,7 @@ export function upsertPendingBatch(
   paths: SyncStatePaths = DEFAULT_PATHS,
 ): PendingUsageBatch[] {
   const parts = splitPendingBatch(batch);
-  withFileLock(
+  return withFileLock(
     `${paths.outbox}.lock`,
     OUTBOX_LOCK_TIMEOUT_MS,
     OUTBOX_LOCK_STALE_MS,
@@ -286,12 +287,11 @@ export function upsertPendingBatch(
       const index = batches.findIndex(
         (candidate) => candidate.request.request_id === batch.request.request_id,
       );
-      if (index === -1) batches.push(...parts);
-      else batches.splice(index, 1, ...parts);
-      writeOutbox(paths.outbox, batches);
+      const start = index === -1 ? batches.length : index;
+      batches.splice(start, 1, ...parts);
+      return writeOutbox(paths.outbox, batches).slice(start, start + parts.length);
     },
   );
-  return parts;
 }
 
 /** Replace an obsolete payload only after its complete recollection is durable. */
@@ -305,7 +305,7 @@ export function replacePendingBatch(
     || previous.request.request_id === replacement.request.request_id) {
     throw new Error("Pending recollection must retain its account and use a new request ID.");
   }
-  withFileLock(
+  return withFileLock(
     `${paths.outbox}.lock`,
     OUTBOX_LOCK_TIMEOUT_MS,
     OUTBOX_LOCK_STALE_MS,
@@ -323,10 +323,9 @@ export function replacePendingBatch(
       for (const next of batches) {
         if (next.after_request_id === previous.request.request_id) next.after_request_id = parts.at(-1)!.request.request_id;
       }
-      writeOutbox(paths.outbox, batches);
+      return writeOutbox(paths.outbox, batches).slice(index, index + parts.length);
     },
   );
-  return parts;
 }
 
 export function removePendingBatch(
@@ -411,6 +410,34 @@ function withQueueLock<T>(paths: SyncStatePaths, operation: () => T): T {
     "Another Straude process is updating the sync queue. Retry shortly.",
     operation,
   );
+}
+
+// Pinned 0.4.1 schedulers can still enqueue work for the next account to sync.
+function queueSnapshot(base: SyncStatePaths, paths: SyncStatePaths): QueueState {
+  return withQueueLock(paths, () => {
+    const queue = parseQueue(paths.queue);
+    if (!existsSync(base.queue)) return queue;
+    return withQueueLock(base, () => {
+      let dates: string[];
+      try {
+        const legacy = JSON.parse(readFileSync(base.queue, "utf8"));
+        if (legacy?.version !== OUTBOX_VERSION || !Array.isArray(legacy.dates)) return queue;
+        dates = legacy.dates;
+        for (const date of dates) {
+          if (typeof date !== "string") return queue;
+          assertCalendarDate(date);
+        }
+      } catch {
+        return queue;
+      }
+      if (dates.length) {
+        for (const date of dates) queue.dates[date] = randomUUID();
+        atomicWriteJson(paths.queue, queue);
+        atomicWriteJson(base.queue, { version: OUTBOX_VERSION, dates: [] });
+      }
+      return queue;
+    });
+  });
 }
 
 function enqueueDates(dates: string[], paths: SyncStatePaths, explicit = false): void {
@@ -535,7 +562,6 @@ export async function acquireSyncLease(options: {
   sleep?: (milliseconds: number) => Promise<void>;
 }): Promise<SyncLease | null> {
   const base = options.paths ?? DEFAULT_PATHS;
-  // Leave the legacy unowned queue untouched. The lease itself is machine-wide.
   const paths = { ...base, queue: `${base.queue}.${options.accountKey}` };
   const requestedDates = [...new Set(options.dates)].sort();
   requestedDates.forEach((date) => assertCalendarDate(date));
@@ -547,7 +573,7 @@ export async function acquireSyncLease(options: {
     const created = tryCreateLock(requestedDates, paths.lock);
     if (created) {
       try {
-        const snapshot = withQueueLock(paths, () => parseQueue(paths.queue));
+        const snapshot = queueSnapshot(base, paths);
         return {
           explicitDates: snapshot.explicit_dates ?? [],
           queuedDates: Object.keys(snapshot.dates).sort(),

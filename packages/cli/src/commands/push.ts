@@ -402,7 +402,7 @@ async function submitBatch(
   let submitDeadline = Date.now() + SUBMIT_DEADLINE_MS;
   const terminal = new Map<string, UsageOutcomeV2>();
   const skippedDates = new Set<string>();
-  const today = localDateToCalendarDate(new Date());
+  const today = new Date().toLocaleDateString("sv-SE", { timeZone: batch.request.timezone });
   let retryable = [...batch.request.entries];
   let remaining = [...batch.request.entries];
   let lastAttempt = 0;
@@ -1089,6 +1089,9 @@ export async function pushCommand(
       }
     }
     const parts = upsertPendingBatch(batch);
+    const savedDates = new Set(request.entries.map(entry => entry.date));
+    const savedQueuedDates = queuedDatesToConsume.filter(date => savedDates.has(date));
+    if (savedQueuedDates.length) lease.acknowledgeQueuedDates(savedQueuedDates);
     pinMigration(batch);
     if (resolution.mode === "collector_upgrade" || resolution.mode === "first_sync") {
       // The batch is durable in the outbox now, so it retries without
@@ -1142,7 +1145,8 @@ export async function pushCommand(
 
     reportOversized();
     if (requestedDates.some(date => oversized.has(date))) return CLI_EXIT.PERMANENT;
-    lease.acknowledgeQueuedDates(queuedDatesToConsume);
+    const unsavedDates = queuedDatesToConsume.filter(date => !savedDates.has(date));
+    if (unsavedDates.length) lease.acknowledgeQueuedDates(unsavedDates);
     const synced = entries.filter((entry) => !submitted.skippedDates.has(entry.date));
     if (synced.length === 0) return CLI_EXIT.OK;
     recordSyncHealth(config, "success");

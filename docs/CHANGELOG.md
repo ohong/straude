@@ -29,6 +29,7 @@ Published CLI 0.3.0 includes private workspace sync and requires ccusage 20.0.26
 
 ### Fixed
 
+- **CLI sync and login.** Sync picks up dates queued by 0.4.1, resumes split uploads without repeating completed days after interruptions or collector upgrades, and uses the original time zone for retries. Login no longer prints “Logged in as successfully” for accounts without a username.
 - **Large CLI syncs resume by day.** Straude splits saved usage before uploading and retries unsettled dates. A smaller scan can no longer erase an oversized day before the server accepts the correction. An oversized day stays saved while other dates sync. Migration retries keep normal safeguards for newer dates. Interactive `--days` pushes wait for the server’s retry time when rate limited.
 - **Automatic sync follows the signed-in account and server.** Renaming your account keeps schedules and hooks. Switching accounts or server origins disables them. Queued dates and uploads saved by CLI 0.4.1 still sync when the server URL includes a path.
 - **CLI leaderboard totals** use the same period as the ranking when the server supplies it. The chart keeps its seven-day total.
