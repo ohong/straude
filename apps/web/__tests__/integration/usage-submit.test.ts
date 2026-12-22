@@ -616,15 +616,17 @@ describe("POST /api/usage/submit (real Supabase)", () => {
       expect(repaired.devices).toHaveLength(separate ? 4 : 2);
       if (separate) {
         expect(repaired.aliases[1].canonical_device_id).not.toBe(repaired.aliases[2].canonical_device_id);
-        expect(repaired.pairs).toContainEqual(expect.objectContaining({ status: "kept_separate" }));
-        // The remaining proof pair must also stay separate on the next sync.
+        expect(repaired.pairs.map((pair: { status: string }) => pair.status).sort()).toEqual([
+          "kept_separate", "kept_separate", "merged",
+        ]);
+        // Repair extends the user's decision to both pairs across the same groups. Sync must preserve it.
         await db.query("SAVEPOINT sync");
         const sync = await db.query(
           `SELECT apply_usage_device_overlap_evidence(user_id, id, ARRAY[device_id_a], $2, $3) AS status
-           FROM usage_device_reconciliation_candidates WHERE user_id = $1 AND status = 'proof_merge'`,
+           FROM usage_device_reconciliation_candidates WHERE user_id = $1 AND status = 'kept_separate'`,
           [userId, today, { agents: [v2Agent()] }],
         );
-        expect(sync.rows).toEqual([{ status: "ambiguous" }]);
+        expect(sync.rows).toEqual([{ status: "kept_separate" }, { status: "kept_separate" }]);
         expect((await snapshot()).aliases).toEqual(repaired.aliases);
         await db.query("ROLLBACK TO sync");
       } else {
