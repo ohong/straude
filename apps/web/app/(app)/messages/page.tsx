@@ -6,48 +6,17 @@ import { getServiceClient } from "@/lib/supabase/service";
 import { buildSignedMessageAttachmentBatches } from "@/lib/message-attachments";
 import { MessagesInbox } from "@/components/app/messages/MessagesInbox";
 import type { DirectMessageThread } from "@/types";
+import { buildPairFilter, resolveConversationUser, USERNAME_RE, USER_ID_RE, type ConversationUser } from "@/lib/message-conversation";
 
 export const metadata: Metadata = { title: "Messages" };
 
-const USERNAME_RE = /^[a-zA-Z0-9_]{3,20}$/;
-
-interface ConversationUser {
-  id: string;
-  username: string | null;
-  avatar_url: string | null;
-  display_name: string | null;
-  is_public?: boolean;
-}
-
-function buildPairFilter(a: string, b: string) {
-  return `and(sender_id.eq.${a},recipient_id.eq.${b}),and(sender_id.eq.${b},recipient_id.eq.${a})`;
-}
-
 async function preloadConversation(viewerId: string, username: string) {
-  if (!USERNAME_RE.test(username)) return null;
+  if (!USERNAME_RE.test(username) && !USER_ID_RE.test(username)) return null;
+
+  const counterpart = await resolveConversationUser(viewerId, username);
+  if (!counterpart || counterpart.id === viewerId) return null;
 
   const db = getServiceClient();
-  const { data: counterpart, error: counterpartError } = await db
-    .from("users")
-    .select("id, username, avatar_url, display_name, is_public")
-    .eq("username", username)
-    .maybeSingle();
-
-  if (counterpartError || !counterpart || counterpart.id === viewerId) {
-    return null;
-  }
-
-  if (!counterpart.is_public) {
-    const { data: existingThread } = await db
-      .from("direct_messages")
-      .select("id")
-      .or(buildPairFilter(viewerId, counterpart.id))
-      .limit(1)
-      .maybeSingle();
-
-    if (!existingThread) return null;
-  }
-
   const [selfRes, messagesRes] = await Promise.all([
     db
       .from("users")
@@ -80,7 +49,7 @@ async function preloadConversation(viewerId: string, username: string) {
   }));
 
   return {
-    counterpart: counterpart as ConversationUser,
+    counterpart,
     current_user_id: viewerId,
     messages,
     has_more: (messagesRes.data?.length ?? 0) > 50,

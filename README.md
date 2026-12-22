@@ -18,9 +18,9 @@ Sync your stats with a single command — no install needed:
 npx straude@latest
 ```
 
-The CLI reads your local [ccusage](https://github.com/ccusage/ccusage) data (cost, tokens, models, sessions), uploads it to Straude, and auto-creates a post on your feed. That includes all 18 built-in sources in the bundled ccusage 20.0.26 release: Claude Code, Codex, OpenCode, Amp, Droid, Codebuff, Hermes Agent, pi-agent, Goose, OpenClaw, Kilo, Kimi, Qwen, GitHub Copilot CLI, Gemini CLI, Grok Build CLI, Antigravity, and Z Code. First run opens a browser login; after that, just run `npx straude@latest` daily. It automatically pushes new stats since your last sync.
+The CLI reads your local [ccusage](https://github.com/ccusage/ccusage) data (cost, tokens, models, sessions), uploads it to Straude, and auto-creates a post on your feed. That includes all 18 built-in sources in the bundled ccusage 20.0.26 release: Claude Code, Codex, OpenCode, Amp, Droid, Codebuff, Hermes Agent, pi-agent, Goose, OpenClaw, Kilo, Kimi, Qwen, GitHub Copilot CLI, Gemini CLI, Grok Build CLI, Antigravity, and Z Code. First run opens a browser login; after that, just run `npx straude@latest` daily. It automatically picks up late activity from your last sync date.
 
-The first sync reads three days. Normal smart syncs resume after the last committed date and process up to seven contiguous days per run, so repeated runs catch up without skipping dates. `--days N` can explicitly backfill up to 30 days. Use `--date YYYY-MM-DD` for one day or `--dry-run` to preview without posting. Run `npx straude@latest status` to check your streak and rank.
+The first sync reads three days. Normal smart syncs recheck the last committed date for late activity and process up to seven contiguous days per run, so repeated runs catch up without skipping dates. `--days N` can explicitly backfill up to 30 days. Use `--date YYYY-MM-DD` for one day or `--dry-run` to preview without posting. Run `npx straude@latest status` to check your streak and rank.
 
 ## Features
 
@@ -76,22 +76,17 @@ Go public and compete on the leaderboard, or stay private and share only with fo
 
 ### What data does Straude collect?
 
-Only **aggregate token usage statistics** — the same numbers you'd see on your Anthropic/OpenAI billing dashboard:
+Automatic usage sync sends daily token counts and estimated costs by tool and model. It also sends your time zone, persistent installation ID, device name (your hostname by default), any previous device ID, collector version, pricing mode, source IDs, request ID, and daily content hashes.
 
-- Token counts (input, output, cache read, cache creation)
-- Cost in USD
-- Model names used (e.g. "Claude Opus", "GPT-4.1")
-- Session count and dates
-
-That's it. **We have zero access to your prompts, code, conversations, or file contents.** The CLI receives pre-aggregated daily totals from local [ccusage](https://github.com/ccusage/ccusage) output. It never uploads session transcripts or project files.
+Separately, the CLI sends operational events and aggregate usage to PostHog by default. Set `STRAUDE_TELEMETRY_DISABLED=1` or `DO_NOT_TRACK=1` to [disable telemetry](docs/CLI.md#telemetry).
 
 ### Where does the usage data come from?
 
-The CLI runs [ccusage](https://github.com/ccusage/ccusage) locally on your machine. ccusage reads the local usage stores created by supported coding agents, calculates current API-equivalent spend from token counts and model pricing, and aggregates everything into daily totals. Straude sends only those totals to the server. The raw logs never leave your machine.
+The CLI runs [ccusage](https://github.com/ccusage/ccusage) locally on your machine. ccusage reads the local usage stores created by supported coding agents, calculates current API-equivalent spend from token counts and model pricing, and aggregates everything into daily totals. The raw logs never leave your machine.
 
 ### Can Straude see my code or prompts?
 
-No. The data pipeline is: local JSONL logs → ccusage (local aggregation) → daily totals sent to Straude. Conversation content, prompt text, and code stay on your machine. Aggregate operational telemetry is documented separately in the [CLI reference](docs/CLI.md#telemetry), and you can run `npx straude --dry-run` to inspect the usage payload before it is submitted.
+Automatic usage sync does not upload conversations, prompts, or code. If you request a caption, Anthropic receives your selected screenshot URLs and accompanying usage details. Run `npx straude --dry-run` to preview usage without submitting it.
 
 ### Is my profile public by default?
 

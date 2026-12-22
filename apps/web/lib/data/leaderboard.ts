@@ -1,3 +1,4 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { cache } from "react";
 import { getServiceClient } from "@/lib/supabase/service";
 
@@ -76,12 +77,16 @@ export function loadLeaderboardEntries(query: LeaderboardQuery) {
   );
 }
 
-async function queryLeaderboardRank(
+export function aheadOf(userId: string, cost: number) {
+  return `total_cost.gt.${cost},and(total_cost.eq.${cost},user_id.lt.${userId})`;
+}
+
+export async function queryLeaderboardRank(
   period: LeaderboardPeriod,
   userId: string,
-  region: string | null
+  region: string | null,
+  db: SupabaseClient = getServiceClient(),
 ): Promise<number | null> {
-  const db = getServiceClient();
   const source = VIEW_BY_PERIOD[period];
   let entryQuery = db
     .from(source)
@@ -95,7 +100,7 @@ async function queryLeaderboardRank(
   let countQuery = db
     .from(source)
     .select("*", { count: "exact", head: true })
-    .or(`total_cost.gt.${Number(entry.data.total_cost)},and(total_cost.eq.${Number(entry.data.total_cost)},user_id.lt.${userId})`);
+    .or(aheadOf(userId, Number(entry.data.total_cost)));
 
   if (region) countQuery = countQuery.eq("region", region);
 

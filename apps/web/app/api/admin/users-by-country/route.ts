@@ -1,3 +1,4 @@
+import { loadAllPages } from "@/lib/data/all-pages";
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { getServiceClient } from "@/lib/supabase/service";
@@ -14,10 +15,9 @@ export async function GET() {
   }
 
   const db = getServiceClient();
-  const { data, error } = await db
-    .from("users")
-    .select("country")
-    .not("country", "is", null);
+  const { data, error } = await loadAllPages((start, end) =>
+    db.from("users").select("country").not("country", "is", null).order("id").range(start, end),
+  );
 
   if (error) {
     return NextResponse.json({ error: error.message }, { status: 500 });

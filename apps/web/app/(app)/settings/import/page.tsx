@@ -1,5 +1,6 @@
 "use client";
 
+import { useClipboardFeedback } from "@/lib/utils/useClipboardFeedback";
 import { useState } from "react";
 import { Check, Copy } from "lucide-react";
 import { usePostHog } from "posthog-js/react";
@@ -20,12 +21,13 @@ export default function ImportPage() {
   const [loading, setLoading] = useState(false);
   const [results, setResults] = useState<ImportResult[] | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
+  const { copied, copyText } = useClipboardFeedback();
+  const [copyFailed, setCopyFailed] = useState(false);
+  const showCopied = copied && !copyFailed;
 
-  function handleCopy() {
-    navigator.clipboard.writeText("npx straude@latest");
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+  async function handleCopy() {
+    const success = await copyText("npx straude@latest");
+    setCopyFailed(!success);
   }
 
   async function handleSubmit(e: React.FormEvent) {
@@ -69,14 +71,20 @@ export default function ImportPage() {
         }),
       });
 
-      if (!res.ok) {
-        const body = await res.json();
-        setError(body.error ?? "Import failed");
-      } else {
-        const body = await res.json();
-        setResults(body.results);
+      const body = await res.json();
+      const imported: ImportResult[] = body.results ?? [];
+      if (!res.ok || body.errors?.length) {
+        const successful = new Set(imported.map((result) => result.date));
+        const failed = entries.filter((entry) => !successful.has(entry.date));
+        const reason = body.errors?.join(" ") || body.error || "Import failed";
+        setError(imported.length && failed.length
+          ? `${reason} Retry only these dates: ${failed.map((entry) => entry.date).join(", ")}.`
+          : reason);
+      }
+      if (imported.length) {
+        setResults(imported);
         posthog.capture("usage_imported", {
-          days_imported: (body.results as ImportResult[]).length,
+          days_imported: imported.length,
           source: "web",
         });
       }
@@ -104,9 +112,10 @@ export default function ImportPage() {
               className="ml-2 shrink-0 text-muted transition-colors hover:text-foreground"
               aria-label="Copy command"
             >
-              {copied ? <Check size={14} className="text-accent" /> : <Copy size={14} />}
+              {showCopied ? <Check size={14} className="text-accent" /> : <Copy size={14} />}
             </button>
           </div>
+          {copyFailed && <p role="alert" className="text-xs text-error">Select and copy the command above manually.</p>}
           <p className="mt-2 text-xs text-muted">
             One command to login, sync your stats, and post to your feed. CLI posts are verified and count towards the leaderboard.
           </p>
@@ -121,6 +130,7 @@ export default function ImportPage() {
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <Textarea
+            aria-label="Daily usage JSON"
             value={json}
             onChange={(e) => setJson(e.target.value)}
             placeholder='{"daily":[...]}'
@@ -128,7 +138,7 @@ export default function ImportPage() {
             className="font-mono text-sm"
           />
 
-          {error && <p className="text-sm text-error">{error}</p>}
+          {error && <p role="alert" className="text-sm text-error">{error}</p>}
 
           {results && (
             <div className="border border-border p-4">

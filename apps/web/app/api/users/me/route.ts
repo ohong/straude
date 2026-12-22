@@ -377,15 +377,14 @@ export async function PATCH(request: NextRequest) {
     activationUsage = usageRow as ActivationUsageRow;
   }
 
-  const { data: profile, error } = await db
-    .from("users")
-    .update(updates)
-    .eq("id", user.id)
-    // Rechecked atomically by Postgres even if deletion finished while this
-    // request was resolving a favicon or performing another asynchronous read.
-    .is("deleted_at", null)
-    .select()
-    .single();
+  const save = () => db.from("users").update(updates).eq("id", user.id).is("deleted_at", null);
+  // Only the request that changes the flag can schedule onboarding work.
+  const first = isOnboardingUpdate
+    ? await save().eq("onboarding_completed", false).select().maybeSingle()
+    : null;
+  const { data: profile, error } = first?.data || first?.error
+    ? first
+    : await (isOnboardingUpdate ? save().eq("onboarding_completed", true) : save()).select().single();
 
   if (error) {
     if (error.code === "PGRST116") {
@@ -401,19 +400,7 @@ export async function PATCH(request: NextRequest) {
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
 
-  // Fire-and-forget welcome email on first onboarding completion.
-  // Resend idempotency key (welcome/{userId}) deduplicates at the provider level,
-  // so even a rare double-submit only sends one email.
-  if (isOnboardingUpdate && user.email) {
-    sendWelcomeEmail({
-      userId: user.id,
-      email: user.email,
-      username: (profile as Record<string, unknown>).username as string | null,
-    }).catch(() => {});
-  }
-
-  // Auto-follow top active users so new users see content in their feed
-  if (isOnboardingUpdate) {
+  if (first?.data) {
     if (hasServerAnalyticsConsent(request)) {
       after(() => captureServerActivationEvent({
         event: "activation_completed",
@@ -430,13 +417,21 @@ export async function PATCH(request: NextRequest) {
       }));
     }
 
-    autoFollowTopUsers(user.id).catch(() => {});
-
-    // Attribute referral from cookie
     const refUsername = request.cookies.get("ref")?.value;
-    if (refUsername) {
-      attributeReferral(user.id, refUsername).catch(() => {});
-    }
+    after(async () => {
+      const results = await Promise.allSettled([
+        autoFollowTopUsers(user.id),
+        refUsername && attributeReferral(user.id, refUsername),
+        user.email && sendWelcomeEmail({
+          userId: user.id,
+          email: user.email,
+          username: profile.username,
+        }),
+      ]);
+      for (const result of results) {
+        if (result.status === "rejected") console.error("[onboarding] deferred task failed", result.reason);
+      }
+    });
   }
 
   return NextResponse.json(profile);
@@ -469,16 +464,20 @@ export async function DELETE(request: NextRequest) {
 
 async function autoFollowTopUsers(userId: string) {
   const db = getServiceClient();
-  const { data: topUsers } = await db
+  const { data: topUsers, error } = await db
     .from("leaderboard_weekly")
     .select("user_id")
     .neq("user_id", userId)
     .order("total_cost", { ascending: false })
     .limit(3);
 
+  if (error) throw error;
   if (!topUsers?.length) return;
 
-  await Promise.all(topUsers.map((u) => db.rpc("change_follow", {
+  const results = await Promise.all(topUsers.map((u) => db.rpc("change_follow", {
     p_actor: userId, p_target: u.user_id, p_action: "suggested",
   })));
+  for (const result of results) {
+    if (result.error) console.error("[onboarding] follow failed", result.error);
+  }
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import {
   BarChart,
   Bar,
@@ -24,58 +24,12 @@ const RANGES = [
   { key: "all", label: "All", days: Infinity },
 ] as const;
 
-function Skeleton() {
-  return (
-    <div className="admin-card">
-      <div className="px-5 pt-4 pb-2">
-        <h2
-          className="text-sm font-semibold"
-          style={{ color: "var(--admin-fg)" }}
-        >
-          New User Signups
-        </h2>
-        <p
-          className="mt-0.5 text-xs"
-          style={{ color: "var(--admin-fg-muted)" }}
-        >
-          Daily signups
-        </p>
-      </div>
-      <div className="space-y-2 px-5 pb-5">
-        {Array.from({ length: 5 }).map((_, i) => (
-          <div
-            key={i}
-            className="h-6 animate-pulse rounded"
-            style={{
-              backgroundColor: "var(--admin-border)",
-              opacity: 1 - i * 0.15,
-            }}
-          />
-        ))}
-      </div>
-    </div>
-  );
-}
-
-export function UserSignupsChart() {
+export function UserSignupsChart({ data }: { data: SignupRow[] }) {
   const { theme } = useAdminTheme();
   const isDark = theme === "dark";
-  const [data, setData] = useState<SignupRow[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
   const [range, setRange] = useState<string>("7d");
 
-  useEffect(() => {
-    fetch("/api/admin/user-signups")
-      .then((res) => {
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        return res.json();
-      })
-      .then(setData)
-      .catch((err) => setError(err.message));
-  }, []);
-
   const filtered = useMemo(() => {
-    if (!data) return [];
     const r = RANGES.find((r) => r.key === range);
     if (!r || r.days === Infinity) return data;
     return data.slice(-r.days);
@@ -85,20 +39,6 @@ export function UserSignupsChart() {
     () => filtered.reduce((sum, row) => sum + row.signups, 0),
     [filtered],
   );
-
-  if (error) {
-    return (
-      <div className="admin-card">
-        <div className="px-5 py-4">
-          <p className="text-sm" style={{ color: "var(--admin-fg-muted)" }}>
-            Failed to load signups
-          </p>
-        </div>
-      </div>
-    );
-  }
-
-  if (!data) return <Skeleton />;
 
   const gridColor = isDark ? "rgba(255,255,255,0.04)" : "rgba(0,0,0,0.06)";
   const axisColor = isDark ? "#555" : "#999";

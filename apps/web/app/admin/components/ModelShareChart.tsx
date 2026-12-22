@@ -11,6 +11,7 @@ import {
   ResponsiveContainer,
   Legend,
 } from "recharts";
+import { calendarSeries } from "./calendarSeries";
 import { useAdminTheme } from "./AdminShell";
 import { formatDateMonDay as formatDate } from "@/lib/utils/dates";
 
@@ -104,22 +105,18 @@ export function ModelShareChart() {
       day[family] = (day[family] ?? 0) + row.spend;
     }
 
-    // Exclude dates past today in the client's local timezone
-    const today = new Date().toLocaleDateString("en-CA"); // YYYY-MM-DD
-    let dates = [...byDate.keys()].filter((d) => d <= today).sort();
-
-    // Filter by range
-    const r = RANGES.find((r) => r.key === range);
-    if (r && r.days !== Infinity) {
-      dates = dates.slice(-r.days);
-    }
+    const today = new Date().toISOString().slice(0, 10);
+    const rangeDays = RANGES.find((r) => r.key === range)?.days ?? Infinity;
+    const dates = calendarSeries(
+      [...byDate.keys()].sort().map((date) => ({ date })), today, rangeDays, (date) => ({ date }),
+    );
 
     // Find which families actually appear
     const seenFamilies = new Set<string>();
 
     // Convert to percentage rows
-    const rows: DayRow[] = dates.map((date) => {
-      const day = byDate.get(date)!;
+    const rows: DayRow[] = dates.map(({ date }) => {
+      const day: Record<string, number> = byDate.get(date) ?? {};
       const total = Object.values(day).reduce((s, v) => s + v, 0);
       const row: DayRow = { date };
       for (const fam of FAMILIES) {

@@ -3,6 +3,7 @@ import { Footer } from "@/components/landing/Footer";
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
+  alternates: { canonical: "/privacy" },
   title: "Privacy Policy — Straude",
   description:
     "How Straude collects, uses, and protects your data. Learn about the information we gather from your Claude Code sessions and your rights.",
@@ -12,25 +13,24 @@ export default function PrivacyPage() {
   return (
     <>
       <Navbar variant="light" />
-      <main className="bg-background py-32 text-foreground md:py-40">
+      <main id="main-content" className="bg-background py-32 text-foreground md:py-40">
         <article className="mx-auto max-w-2xl px-6 md:px-8">
           <h1 className="text-3xl font-bold tracking-tight md:text-4xl">
             Privacy Policy
           </h1>
           <p className="mt-2 text-sm text-muted">
-            Last updated: November 21, 2026
+            Last updated: December 21, 2026
           </p>
 
           <div className="mt-10 space-y-8 text-[0.9375rem] leading-relaxed text-foreground/80">
             <section className="rounded-lg border border-border bg-subtle px-5 py-5">
               <h2 className="text-lg font-bold text-foreground">
-                What Straude cannot access
+                What automatic usage sync sends
               </h2>
               <p className="mt-2">
-                Straude has <strong>zero access</strong> to your prompts,
-                conversations, code, file contents, or anything you do inside
-                Claude Code or Codex. We cannot read them, store them, or
-                transmit them — the data simply never leaves your machine.
+                Automatic usage sync does not upload prompts, conversations,
+                source code, project files, or raw session logs. If you choose
+                to share a screenshot, it may contain this information.
               </p>
               <p className="mt-2">
                 The CLI runs{" "}
@@ -42,10 +42,14 @@ export default function PrivacyPage() {
                 >
                   ccusage
                 </a>{" "}
-                locally to aggregate your session logs into daily totals — token
-                counts, cost, model names, and session count. Those totals are
-                all that ever get sent. The raw logs, your project files, and
-                every conversation stay on your device.
+                locally to calculate daily token counts and estimated costs by
+                tool and model. Personal sync also sends your time zone, a persistent
+                installation ID, the device name (your hostname by default),
+                and any previous device ID used to match your records. Requests
+                include the collector version, pricing mode, source IDs, request
+                ID, and daily content hashes for reconciliation. Private workspace
+                sync sends daily totals in UTC with the source and installation
+                IDs. Enrollment includes the device name.
               </p>
               <p className="mt-2">
                 You can verify this yourself: the CLI is{" "}
@@ -76,12 +80,19 @@ export default function PrivacyPage() {
                   and profile details provided during signup
                 </li>
                 <li>
-                  <strong>Usage data:</strong> aggregate Claude Code session
-                  statistics you submit (cost, token counts, models used,
-                  session count) — never prompts, code, or conversation content
+                  <strong>Usage data:</strong> daily totals and the device and
+                  sync details listed above
                 </li>
                 <li>
-                  <strong>Analytics, when you opt in:</strong> page views and
+                  <strong>CLI analytics:</strong> separately from usage sync, the
+                  CLI sends PostHog operational events by default. These include
+                  your username or a device identifier, commands, versions,
+                  detected tools, timings, outcomes, and aggregate usage.
+                  Set <code>STRAUDE_TELEMETRY_DISABLED=1</code> or{" "}
+                  <code>DO_NOT_TRACK=1</code> to disable these events.
+                </li>
+                <li>
+                  <strong>Website analytics, when you opt in:</strong> page views and
                   basic interaction data via Vercel Analytics and PostHog
                 </li>
               </ul>
@@ -136,7 +147,18 @@ export default function PrivacyPage() {
                   <strong>Vercel:</strong> application hosting and analytics
                 </li>
                 <li>
-                  <strong>PostHog:</strong> opt-in product analytics
+                  <strong>PostHog:</strong> opt-in website analytics and CLI
+                  operational events enabled by default
+                </li>
+                <li>
+                  <strong>Anthropic:</strong> when you generate a caption,
+                  Anthropic receives the selected screenshot URLs and accompanying
+                  usage details (cost, tokens, models, and session count).
+                </li>
+                <li>
+                  <strong>Resend:</strong> receives your email address and message
+                  content to deliver welcome emails, reminders, notifications,
+                  and weekly digests.
                 </li>
                 <li>
                   <strong>GitHub:</strong> OAuth authentication (if you sign in
@@ -163,7 +185,7 @@ export default function PrivacyPage() {
               <p className="mt-2">
                 We use essential cookies for authentication and session
                 management through Supabase Auth, security, referral
-                attribution, and storing your cookie preference. Analytics
+                attribution, and storing your cookie preference. Website analytics
                 stays off unless you choose to accept all cookies. We do not use
                 third-party tracking cookies.
               </p>

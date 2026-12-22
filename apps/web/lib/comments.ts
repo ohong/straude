@@ -20,10 +20,17 @@ export async function loadPostComments(opts: {
     .select("*, user:users!comments_user_id_fkey(id, username, display_name, bio, avatar_url, is_public)")
     .eq("post_id", opts.postId)
     .order("created_at", { ascending: true })
+    .order("id", { ascending: true })
     .limit(limit);
 
   if (opts.cursor) {
-    query = query.gt("created_at", opts.cursor);
+    const compound = /^([0-9T:.+Z-]+)\|([0-9a-f-]+)$/i.exec(opts.cursor);
+    if (compound) {
+      const [, createdAt, id] = compound;
+      query = query.or(`created_at.gt.${createdAt},and(created_at.eq.${createdAt},id.gt.${id})`);
+    } else {
+      query = query.gt("created_at", opts.cursor);
+    }
   }
 
   const { data: rawComments, error } = await query;
@@ -45,10 +52,8 @@ export async function loadPostComments(opts: {
   }
 
   const comments = enrichComments(rawComments ?? [], reactionRows ?? [], opts.viewerId);
-  const nextCursor =
-    (rawComments ?? []).length === limit
-      ? rawComments![rawComments!.length - 1]?.created_at
-      : undefined;
+  const last = comments.at(-1);
+  const nextCursor = last && comments.length === limit ? `${last.created_at}|${last.id}` : undefined;
 
   return { comments, nextCursor, error: null };
 }

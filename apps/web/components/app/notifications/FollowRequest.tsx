@@ -1,9 +1,14 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { useQueryClient } from "@tanstack/react-query";
+import { queryKeys } from "@/lib/query/keys";
 import { Button } from "@/components/ui/Button";
 
-export function FollowRequest({ id, name, onDecision }: { id: string; name: string; onDecision: () => void }) {
+export function FollowRequest({ id, name }: { id: string; name: string }) {
+  const router = useRouter();
+  const queryClient = useQueryClient();
   const [state, setState] = useState<"idle" | "saving" | "error" | "done">("idle");
   async function review(approve: boolean) {
     setState("saving");
@@ -13,8 +18,10 @@ export function FollowRequest({ id, name, onDecision }: { id: string; name: stri
       });
       if (!res.ok) throw new Error("Could not save decision");
       setState("done");
-      window.dispatchEvent(new Event("notifications-updated"));
-      onDecision();
+      void queryClient.invalidateQueries({ queryKey: queryKeys.appCounts() });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.notifications() });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.rightSidebar() });
+      router.refresh();
     } catch {
       setState("error");
     }

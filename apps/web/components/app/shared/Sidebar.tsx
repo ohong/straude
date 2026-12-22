@@ -9,6 +9,7 @@ import { TeamBadge } from "@/components/app/shared/TeamBadge";
 
 interface SidebarProps {
   username: string | null;
+  isPublic: boolean;
   avatarUrl: string | null;
   displayName: string | null;
   teamUrl?: string | null;
@@ -25,6 +26,7 @@ interface SidebarProps {
 
 export function Sidebar({
   username,
+  isPublic,
   avatarUrl,
   displayName,
   teamUrl,
@@ -44,7 +46,7 @@ export function Sidebar({
     <div className="flex h-full flex-col">
       {/* Profile header */}
       <div className="border-b border-border p-6">
-        <Link href={profileHref} className="block">
+        <Link href={profileHref} aria-label={username ? "View profile" : "Set up profile"} className="block">
           <Avatar
             src={avatarUrl}
             alt={displayName ?? username ?? ""}
@@ -118,7 +120,7 @@ export function Sidebar({
       )}
 
       {/* Referral CTA */}
-      {username && (
+      {isPublic && username && (
         <div className="border-b border-border p-6">
           <p className="mb-1 text-xs font-semibold uppercase tracking-widest text-muted">
             Grow Your Crew

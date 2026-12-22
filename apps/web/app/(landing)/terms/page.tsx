@@ -3,6 +3,7 @@ import { Footer } from "@/components/landing/Footer";
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
+  alternates: { canonical: "/terms" },
   title: "Terms of Service — Straude",
   description:
     "Terms governing your use of Straude, the social platform for tracking and sharing Claude Code usage.",
@@ -12,7 +13,7 @@ export default function TermsPage() {
   return (
     <>
       <Navbar variant="light" />
-      <main className="bg-background py-32 text-foreground md:py-40">
+      <main id="main-content" className="bg-background py-32 text-foreground md:py-40">
         <article className="mx-auto max-w-2xl px-6 md:px-8">
           <h1 className="text-3xl font-bold tracking-tight md:text-4xl">
             Terms of Service

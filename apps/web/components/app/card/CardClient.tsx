@@ -1,5 +1,6 @@
 "use client";
 
+import { useClipboardFeedback } from "@/lib/utils/useClipboardFeedback";
 import { useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Copy, Check, ExternalLink } from "lucide-react";
@@ -13,12 +14,13 @@ const THEMES: { id: ThemeId; label: string }[] = [
 ];
 
 function CopyBlock({ label, code }: { label: string; code: string }) {
-  const [copied, setCopied] = useState(false);
+  const { copied, copyText } = useClipboardFeedback();
+  const [copyFailed, setCopyFailed] = useState(false);
+  const showCopied = copied && !copyFailed;
 
-  function handleCopy() {
-    navigator.clipboard.writeText(code);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+  async function handleCopy() {
+    const success = await copyText(code);
+    setCopyFailed(!success);
   }
 
   return (
@@ -33,15 +35,16 @@ function CopyBlock({ label, code }: { label: string; code: string }) {
         <button
           onClick={handleCopy}
           className="absolute top-2 right-2 p-1.5 rounded-[4px] border border-border bg-background hover:bg-subtle transition-colors"
-          aria-label={copied ? "Copied" : "Copy to clipboard"}
+          aria-label={showCopied ? "Copied" : "Copy to clipboard"}
         >
-          {copied ? (
+          {showCopied ? (
             <Check className="w-3.5 h-3.5 text-green-500" />
           ) : (
             <Copy className="w-3.5 h-3.5 text-muted" />
           )}
         </button>
       </div>
+      {copyFailed && <p role="alert" className="text-xs text-error">Select and copy the code above manually.</p>}
     </div>
   );
 }
