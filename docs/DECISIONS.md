@@ -194,7 +194,7 @@ Exercise user journeys in Playwright and the packaged CLI. Use integration tests
 
 **Why:** New users and stopped refresh jobs must not lose their chart. The live fallback retains main's five-minute distribution cache and fails clearly on query errors. Snapshot tables remain private, and the already-deployed migrations remain in history. User-facing leaderboard reads no longer use the leaderboard snapshot table.
 
-**Trade-off:** Radar percentiles may lag usage by up to 20 minutes before the live fallback takes over. This is separate from rank and spend totals, which remain live. The background refresh still computes leaderboard rows; removing that already-deployed work needs a separate migration.
+**Trade-off:** Radar percentiles may lag usage by up to 20 minutes before the live fallback takes over. This is separate from rank and spend totals, which remain live. The radar-only refresh keeps the ten-minute schedule (2026-12-21). The leaderboard views read live usage, so refreshing a second copy of their rows served no reader. Stopping both refreshes would force regular full-table scans on profile requests.
 
 ## Server Initial Data, Route Loading, and Bundle Analysis (2026-07-18)
 

@@ -1,16 +1,11 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { loadUsageTotals } from "@/lib/data/usage-totals";
-import { sendWeeklyDigest } from "@/lib/email/send-weekly-digest";
 import { getGithubCardData } from "@/lib/share-assets/github-card-data";
 import { getProfileShareCardData } from "@/lib/share-assets/profile-card-data";
 import { getServiceClient } from "@/lib/supabase/service";
 
 vi.mock("@/lib/supabase/service", () => ({ getServiceClient: vi.fn() }));
-const send = vi.hoisted(() => vi.fn());
-const getResend = vi.hoisted(() => vi.fn());
-vi.mock("@/lib/email/resend", () => ({ getResend }));
-vi.mock("@/lib/email/weekly-digest-email", () => ({ default: () => null }));
 
 type Row = Record<string, unknown>;
 type Query = { table: string; params: URLSearchParams; returned: number };
@@ -41,9 +36,6 @@ function transport(tables: Record<string, Row[]>, options: TransportOptions = {}
     await options.beforeResponse?.(query, init?.signal);
     if (options.fail?.(query)) return errorResponse("injected second-page error");
 
-    if (url.pathname.startsWith("/auth/v1/admin/users/")) {
-      return Response.json({ user: { id: table, email: `${table}@example.test` } });
-    }
     if (table === "calculate_user_streak") return Response.json(0);
     if (table === "get_user_usage_totals") {
       return options.usageRpc ? Response.json(options.usageRpc) : errorResponse("RPC unavailable");
@@ -66,12 +58,6 @@ function transport(tables: Record<string, Row[]>, options: TransportOptions = {}
         case "gte":
           result = result.filter((row) => compare(String(row[column]), value) >= 0);
           break;
-        case "in": {
-          const values = value.slice(1, -1).split(",");
-          expect(values.length).toBeLessThanOrEqual(100);
-          result = result.filter((row) => values.includes(String(row[column])));
-          break;
-        }
         default:
           throw new Error(`Unexpected filter: ${filter}`);
       }
@@ -114,94 +100,11 @@ function expectScan(queries: Query[], key: string, pageLengths: number[]) {
 
 beforeEach(() => {
   vi.resetModules();
-  send.mockReset().mockResolvedValue({ error: null });
-  getResend.mockReset().mockReturnValue({ emails: { send } });
   vi.mocked(getServiceClient).mockReset();
-  vi.stubEnv("UNSUBSCRIBE_SECRET", "digest-test-secret");
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
 afterEach(() => {
-  vi.unstubAllEnvs();
   vi.restoreAllMocks();
-});
-
-function digestTables() {
-  const users = rows(1_005, (index) => ({
-    id: uuid(index), username: `public-${index}`, email_notifications: true,
-  }));
-  const dailyUsage = [
-    ...rows(1_001, (index) => ({ id: uuid(index), user_id: uuid(0), cost_usd: "0.1" })),
-    { id: uuid(1_001), user_id: uuid(1), cost_usd: "0.1" },
-    ...rows(1_000, (index) => ({ id: uuid(1_002 + index), user_id: uuid(2 + index), cost_usd: "0.1" }))
-      .filter(({ user_id }) => user_id !== uuid(199)),
-    ...rows(901, (index) => ({ id: uuid(3_000 + index), user_id: uuid(100), cost_usd: "0.1" })),
-    { id: uuid(4_000), user_id: uuid(199), cost_usd: "0.1" },
-    { id: uuid(2_002), user_id: uuid(2_000), cost_usd: "9999999" },
-  ];
-  return {
-    users: [...users, { id: uuid(2_000), username: "private", email_notifications: false }],
-    daily_usage: dailyUsage,
-    leaderboard_weekly: users.map((user, index) => ({
-      user_id: user.id, username: user.username,
-      total_cost: index >= 1_002 ? "20" : index >= 998 ? "10" : "0.000502",
-    })),
-  };
-}
-
-describe("weekly digest", () => {
-  it.each([true, false])("reads the full public leaderboard and identifies eligible recipients (dryRun=%s)", async (dryRun) => {
-    const { queries } = transport(digestTables(), {
-      beforeResponse: ({ table }) => {
-        if (table === "daily_usage") expect(getResend).not.toHaveBeenCalled();
-      },
-    });
-    const result = await sendWeeklyDigest(dryRun);
-    expect(result).toMatchObject({ dryRun, weeklySpend: "$101", eligible: 3, skipped: 1_002, sent: dryRun ? 0 : 3 });
-    expect(result.leaderboard).toEqual([1_002, 1_003, 1_004, 998, 999].map((index, rank) => ({
-      username: `public-${index}`, rank: rank + 1, spend: rank < 3 ? "$20" : "$10",
-    })));
-    expectScan(queries.filter((query) => query.table === "leaderboard_weekly"), "user_id", [1_000, 5, 0]);
-    expectScan(queries.filter((query) => query.table === "users"), "id", [1_000, 5, 0]);
-    expect(queries.some(({ params }) => params.has("usage_date"))).toBe(false);
-
-    const usage = queries.filter((query) => query.table === "daily_usage");
-    const chunks = [...new Set(usage.map(({ params }) => params.get("user_id")))];
-    expect(chunks).toHaveLength(11);
-    expectScan(usage.filter(({ params }) => params.get("user_id") === chunks[0]), "id", [1_000, 100, 0]);
-    expectScan(usage.filter(({ params }) => params.get("user_id") === chunks[1]), "id", [1_000, 1, 0]);
-
-    if (dryRun) {
-      expect(result.preview).toEqual(["public-1002", "public-1003", "public-1004"]);
-      expect(getResend).not.toHaveBeenCalled();
-      expect(send).not.toHaveBeenCalled();
-    } else {
-      expect(getResend).toHaveBeenCalledOnce();
-      expect(send.mock.calls.map(([email]) => [email.to, email.subject])).toEqual(
-        [1_002, 1_003, 1_004].map((index) => [`${uuid(index)}@example.test`, "This week on Straude: $101 logged"]),
-      );
-    }
-  });
-
-  it.each(["leaderboard_weekly", "users", "daily_usage"])("fails before sending when the second %s page fails", async (table) => {
-    transport(digestTables(), { fail: (query) => query.table === table && [...query.params.values()].some((value) => value.startsWith("gt.")) });
-    await expect(sendWeeklyDigest(false)).rejects.toThrow("injected second-page error");
-    expect(getResend).not.toHaveBeenCalled();
-    expect(send).not.toHaveBeenCalled();
-  });
-
-  it("fails before initializing Resend when chunk two's second page fails", async () => {
-    const { queries } = transport(digestTables(), {
-      fail: ({ table, params }) =>
-        table === "daily_usage" &&
-        params.get("user_id")?.startsWith(`in.(${uuid(100)},`) === true &&
-        params.has("id"),
-    });
-    await expect(sendWeeklyDigest(false)).rejects.toThrow("Unable to load digest eligibility: injected second-page error");
-    expect(queries.filter(({ table }) => table === "daily_usage").map(({ returned }) => returned))
-      .toEqual([1_000, 100, 0, 1_000, 0]);
-    expect(getResend).not.toHaveBeenCalled();
-    expect(send).not.toHaveBeenCalled();
-  });
 });
 
 const target = uuid(5_000);

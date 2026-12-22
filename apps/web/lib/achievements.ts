@@ -8,7 +8,6 @@ interface AchievementStats {
   totalOutputTokens: number;
   totalInputTokens: number;
   totalCacheTokens: number;
-  totalSessions: number;
   maxDailyCost: number;
   streak: number;
   syncCount: number;
@@ -169,14 +168,6 @@ export const ACHIEVEMENTS: AchievementDef[] = [
     emoji: "\u{1F3ED}",
     trigger: "usage",
     check: (s) => s.totalCacheTokens >= 20_000_000_000,
-  },
-  {
-    slug: "session-surge",
-    title: "Session Surge",
-    description: "Log 1,000 sessions",
-    emoji: "\u{1F300}",
-    trigger: "usage",
-    check: (s) => s.totalSessions >= 1_000,
   },
   {
     slug: "power-session",
@@ -438,7 +429,6 @@ export async function checkAndAwardAchievements(
     totalOutputTokens: Number(usageRow?.total_output_tokens ?? 0),
     totalInputTokens: Number(usageRow?.total_input_tokens ?? 0),
     totalCacheTokens: Number(usageRow?.total_cache_tokens ?? 0),
-    totalSessions: Number(usageRow?.total_sessions ?? 0),
     maxDailyCost: Number(usageRow?.max_daily_cost ?? 0),
     streak: (streakResult?.data as number) ?? 0,
     syncCount: Number(usageRow?.sync_count ?? 0),
