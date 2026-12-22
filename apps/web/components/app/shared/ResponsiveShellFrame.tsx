@@ -5,7 +5,6 @@ import { cn } from "@/lib/utils/cn";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { MobileNav } from "@/components/app/shared/MobileNav";
 import { PanelSheet } from "@/components/app/shared/PanelSheet";
-import { SubmitPromptWidget } from "@/components/app/prompts/SubmitPromptWidget";
 import { TopHeader } from "@/components/app/shared/TopHeader";
 import { useResponsiveShell, type ResponsiveShellMode } from "@/components/app/shared/useResponsiveShell";
 
@@ -15,7 +14,6 @@ interface ResponsiveShellFrameProps {
   leftPanel: ReactNode;
   rightPanel: ReactNode;
   children: ReactNode;
-  showPromptWidget?: boolean;
 }
 
 export function ResponsiveShellFrame({
@@ -24,7 +22,6 @@ export function ResponsiveShellFrame({
   leftPanel,
   rightPanel,
   children,
-  showPromptWidget = true,
 }: ResponsiveShellFrameProps) {
   const mode = useResponsiveShell();
   const [panelOpenMode, setPanelOpenMode] = useState<ResponsiveShellMode | null>(null);
@@ -132,7 +129,6 @@ export function ResponsiveShellFrame({
       </div>
 
       <MobileNav username={username} />
-      {showPromptWidget && <SubmitPromptWidget username={username} />}
 
       <PanelSheet
         key={`${mode}-${panelTriggerLabel ?? "none"}`}

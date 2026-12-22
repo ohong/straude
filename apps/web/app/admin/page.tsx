@@ -16,7 +16,6 @@ import { ModelShareChart } from "./components/ModelShareChart";
 import { CodexGrowthCharts } from "./components/CodexGrowthCharts";
 import { UsageValueConcentration } from "./components/UsageValueConcentration";
 import { TimeToFirstSync } from "./components/TimeToFirstSync";
-import { PromptInbox } from "./components/PromptInbox";
 import { UsersByCountry } from "./components/UsersByCountry";
 import { CompanySuggestionsInbox } from "./components/CompanySuggestionsInbox";
 import { UserSignupsChart } from "./components/UserSignupsChart";
@@ -33,15 +32,6 @@ type TopUserRow = {
 } & Record<string, unknown>;
 type FunnelRow = { stage: string; count: number | string };
 type GrowthRow = { date: string; signups: number | string; cumulative_users: number | string };
-type PromptInboxRow = {
-  id: string;
-  prompt: string;
-  is_anonymous: boolean;
-  status: "new" | "accepted" | "in_progress" | "rejected" | "shipped";
-  is_hidden: boolean;
-  created_at: string;
-  user: Array<{ username: string | null; display_name: string | null }> | null;
-};
 type TopUsersTableRow = {
   user_id: string;
   username: string;
@@ -96,7 +86,6 @@ export default async function AdminPage() {
     growthRes,
     dauRes,
     wauRes,
-    promptsRes,
     companySuggestionsRes,
   ] = await Promise.all([
     loadAllPages((start, end) => supabase.rpc("admin_cumulative_spend").order("date").range(start, end)),
@@ -105,13 +94,6 @@ export default async function AdminPage() {
     loadAllPages((start, end) => supabase.rpc("admin_growth_metrics").order("date").range(start, end)),
     countActive(today),
     countActive(weekStart),
-    supabase
-      .from("prompt_submissions")
-      .select(
-        "id,prompt,is_anonymous,status,is_hidden,created_at,user:users!prompt_submissions_user_id_fkey(username,display_name)"
-      )
-      .order("created_at", { ascending: false })
-      .limit(200),
     supabase
       .from("company_suggestions")
       .select(
@@ -196,16 +178,6 @@ export default async function AdminPage() {
     user: firstRelation(row.user),
   }));
 
-  const promptRows = ((promptsRes.data ?? []) as PromptInboxRow[]).map((row) => ({
-    id: row.id,
-    prompt: row.prompt,
-    is_anonymous: row.is_anonymous,
-    status: row.status,
-    is_hidden: row.is_hidden,
-    created_at: row.created_at,
-    user: firstRelation(row.user),
-  }));
-
   const spendFormatted = totalSpend.toLocaleString("en-US", {
     minimumFractionDigits: 0,
     maximumFractionDigits: 0,
@@ -275,8 +247,6 @@ export default async function AdminPage() {
 
       {/* Users by Country */}
       <UsersByCountry />
-
-      {promptsRes.error ? unavailable("Prompt inbox") : <PromptInbox initialPrompts={promptRows} />}
 
       {companySuggestionsRes.error ? unavailable("Company suggestions") : <CompanySuggestionsInbox initialSuggestions={companySuggestionRows} />}
 

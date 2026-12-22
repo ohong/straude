@@ -24,11 +24,10 @@ Supabase updates fixed-window counters atomically across instances. Exceeding a 
 | `cli-auth-init` | 5/min per IP | `POST /auth/cli/init` |
 | `profile-update` | 20/min per user | `PATCH /users/me` |
 | `activation-analytics` | 20/min per user or guest IP | `POST /analytics/activation` |
-| `prompt-submission` | 10/24h per user | `POST /prompts` |
 | `company-suggestion` | 5/24h per user | `POST /company-suggestions` |
 | `ai-caption:minute`, `ai-caption:day` | 5/min and 50/24h per user | `POST /ai/generate-caption` |
 
-Prompt and company submissions also check the previous 24 hours of submissions.
+Company submissions also check the previous 24 hours of submissions.
 
 ---
 
@@ -542,31 +541,6 @@ Generate a post title and description from screenshots using Claude. Each user c
 
 ---
 
-## Prompts
-
-### `GET /api/prompts`
-
-List public prompt submissions.
-
-- **Auth**: Session
-- **Query params**:
-  - `limit` — 1–50, default 20
-  - `offset` — default 0
-- **Response**: `{ prompts: Prompt[] }`
-
-### `POST /api/prompts`
-
-Submit a prompt.
-
-- **Auth**: Session
-- **Request body**:
-  - `prompt` — string, 10–2000 chars (required)
-  - `anonymous` — boolean (optional, default false)
-- **Response**: Submission object (status 201)
-- **Limits**: Max 10 submissions per 24 hours per user.
-
----
-
 ## Recap
 
 ### `GET /api/recap`
@@ -641,27 +615,6 @@ A cohort closes 35 days after its Monday start so even a Sunday activation gets 
 #### Weekly review returns
 
 The [weekly review query](analytics/weekly-review-returns.sql) uses consented first-sync confirmations and private recap pageviews. It reports review visits on days 21–27 after first sync and visits in multiple distinct UTC calendar weeks during the first 28 days. Each metric includes accounts with a full 28-day observation window. Visits measure when someone opened the review. Analytics opt-outs and blocking can reduce observed counts.
-
-### `GET /api/admin/prompts`
-
-List all prompt submissions with status counts.
-
-- **Query params**:
-  - `limit` — 1–200, default 50
-  - `offset` — default 0
-  - `status` — filter: `new`, `accepted`, `in_progress`, `rejected`, `shipped`, or `all`
-- **Response**: `{ prompts: Prompt[], counts: { all, new, accepted, in_progress, rejected, shipped, hidden } }`
-
-### `PATCH /api/admin/prompts/[id]`
-
-Update a prompt submission's status or admin metadata.
-
-- **Request body** (at least one required):
-  - `status` — `new`, `accepted`, `in_progress`, `rejected`, `shipped`
-  - `is_hidden` — boolean
-  - `admin_notes` — string (max 2000 chars)
-  - `pr_url` — string (max 500 chars)
-- **Response**: `{ prompt: Prompt }`
 
 ### `GET /api/admin/usage-value-concentration`
 

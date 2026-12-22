@@ -131,12 +131,6 @@ export function CommandPaletteInner({
         perform: () => router.push("/usage"),
       },
       {
-        id: "prompts",
-        name: "Prompts",
-        shortcut: ["g", "p"],
-        perform: () => router.push("/prompts"),
-      },
-      {
         id: "profile",
         name: "Profile",
         shortcut: ["g", "m"],

@@ -1,6 +1,4 @@
-import { createClient } from "@supabase/supabase-js";
 import { expect, it } from "vitest";
-import { getServiceClient } from "@/lib/supabase/service";
 import { insertUser, openTestDb } from "./db";
 
 it("limits private levels and achievements to owners and approved followers", async () => {
@@ -42,43 +40,6 @@ it("limits private levels and achievements to owners and approved followers", as
   } finally {
     await db.query("ROLLBACK");
     await db.query("DELETE FROM auth.users WHERE id IN ($1, $2)", [owner, viewer]);
-    await db.end();
-  }
-});
-
-it("allows only the service client to read prompts and embedded authors", async () => {
-  const db = await openTestDb();
-  const service = getServiceClient();
-  const email = crypto.randomUUID() + "@example.test";
-  const owner = await insertUser(db, { username: "prompt_writer", email });
-  try {
-    const { error: insertError } = await service.from("prompt_submissions").insert({
-      user_id: owner, prompt: "Anonymous request", is_anonymous: true,
-    });
-    expect(insertError).toBeNull();
-
-    const reader = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!);
-    const readAuthor = () => reader.from("prompt_submissions").select("user_id");
-    expect((await readAuthor()).error?.code).toBe("42501");
-    const { data: link, error } = await service.auth.admin.generateLink({ type: "magiclink", email });
-    expect(error).toBeNull();
-    expect((await reader.auth.verifyOtp({ token_hash: link.properties!.hashed_token, type: "email" })).error).toBeNull();
-    expect((await readAuthor()).error?.code).toBe("42501");
-    const grants = await db.query(
-      `SELECT role_name FROM unnest(ARRAY['anon', 'authenticated']) AS role_name
-       WHERE has_any_column_privilege(role_name::name, 'public.prompt_submissions', 'SELECT')`,
-    );
-    expect(grants.rows).toEqual([]);
-
-    const prompts = await service.from("prompt_submissions")
-      .select("user_id,is_anonymous,user:users!prompt_submissions_user_id_fkey(username)")
-      .eq("user_id", owner);
-    expect(prompts.error).toBeNull();
-    expect(prompts.data).toEqual([
-      { user_id: owner, is_anonymous: true, user: { username: "prompt_writer" } },
-    ]);
-  } finally {
-    await db.query("DELETE FROM auth.users WHERE id = $1", [owner]);
     await db.end();
   }
 });
