@@ -1,6 +1,6 @@
 # API Reference
 
-Straude exposes 36 API route files with 49 HTTP method handlers, organized by category below. All routes live under `apps/web/app/api/`.
+Routes live under `apps/web/app/api/`. The internal endpoints below support the Straude site and CLI.
 
 ## Authentication Models
 
@@ -14,14 +14,21 @@ Straude exposes 36 API route files with 49 HTTP method handlers, organized by ca
 
 ## Rate Limiting
 
-Best-effort in-process sliding window limiter, keyed by user ID or IP. Returns `429` with `Retry-After` header when exceeded, but it is not a shared/distributed abuse-control layer across multiple runtime instances.
+Supabase updates fixed-window counters atomically across instances. Exceeding a limit returns `429` with `Retry-After` in seconds. If the database check fails, the route returns `503`.
 
 | Bucket | Limit | Applied To |
 |--------|-------|------------|
 | `upload` | 10/min per user | `POST /upload` |
 | `usage-submit` | 20/min per user | `POST /usage/submit` |
 | `social` | 30/min per user | Comments, follows, kudos, reactions, messages |
-| CLI init | 5/min per IP | `POST /auth/cli/init` |
+| `cli-auth-init` | 5/min per IP | `POST /auth/cli/init` |
+| `profile-update` | 20/min per user | `PATCH /users/me` |
+| `activation-analytics` | 20/min per user or guest IP | `POST /analytics/activation` |
+| `prompt-submission` | 10/24h per user | `POST /prompts` |
+| `company-suggestion` | 5/24h per user | `POST /company-suggestions` |
+| `ai-caption:minute`, `ai-caption:day` | 5/min and 50/24h per user | `POST /ai/generate-caption` |
+
+Prompt and company submissions also check the previous 24 hours of submissions.
 
 ---
 
@@ -29,20 +36,24 @@ Best-effort in-process sliding window limiter, keyed by user ID or IP. Returns `
 
 ### `POST /api/auth/cli/init`
 
-Start a CLI login flow. Returns a one-time code and browser verify URL.
+Start a CLI login flow. Returns a one-time code, browser verification URL and separate polling secret.
 
 - **Auth**: Public (rate limited 5/min per IP)
 - **Request body**: None
-- **Response**: `{ code: string, verify_url: string }`
-- **Notes**: Code expires after 10 minutes.
+- **Response**: `{ code: string, verify_url: string, poll_secret: string }`
+- **Notes**: Open `verify_url` in the browser. It contains `code` and `verify_secret`. Keep `poll_secret` in the CLI. The code expires after 10 minutes.
+
+### `POST /api/auth/cli/verify`
+
+The signed-in browser submits `{ code, verify_secret }` from the verification URL after approval. Requires a session. Returns `{ ok: true }` or `400` for invalid or expired credentials.
 
 ### `POST /api/auth/cli/poll`
 
 Poll for CLI login completion.
 
 - **Auth**: Public
-- **Request body**: `{ code: string }`
-- **Response**: `{ status: "pending" | "completed" | "expired", token?: string, username?: string }`
+- **Request body**: `{ code: string, poll_secret: string }` from initialization. Missing secrets return `400`. Stop polling on completion or expiry. A completed code can be redeemed only once.
+- **Response**: `{ status: "pending" | "completed" | "expired", token?: string, username?: string | null }`
 
 ---
 
@@ -52,9 +63,10 @@ Poll for CLI login completion.
 
 Paginated feed of posts with usage data, enriched with kudos and comment previews.
 
-- **Auth**: Public for `type=global`; Session required for `type=following`
+- **Auth**: Public for global and visible user feeds. Session required for `type=following`
 - **Query params**:
-  - `type` — `global` (default), `following`
+  - `type` — `global` (default), `following`, or `user`
+  - `user_id` — profile UUID for `type=user`. Required for guests, defaults to the signed-in user.
   - `cursor` — composite `"date|created_at"` for pagination
   - `limit` — 1–50, default 20
 - **Response**: `{ posts: Post[], next_cursor?: string, pending_posts: Post[] }`
@@ -68,7 +80,7 @@ Ranked leaderboard entries with streaks.
 - **Query params**:
   - `period` — `day`, `week` (default), `month`, `all_time`
   - `region` — optional region filter
-  - `cursor` — cost threshold for pagination
+  - `cursor` — pass the previous `next_cursor` unchanged (`offset-N`, for example `offset-50`)
   - `limit` — 1–100, default 50
 - **Response**: `{ entries: LeaderEntry[], user_rank?: number, next_cursor?: string }`
 
@@ -124,7 +136,7 @@ Delete a post. Owner only.
 
 ### `GET /api/posts/[id]/comments`
 
-Paginated comment thread for a post.
+Comments are ordered by creation time and ID. Pass the returned `next_cursor` URL-encoded to continue. Legacy timestamp cursors still return comments strictly after that time.
 
 - **Auth**: Public
 - **Query params**:
@@ -224,7 +236,7 @@ Follow a user.
 
 - **Auth**: Session
 - **Rate limit**: `social` (30/min)
-- **Response**: `{ following: true }`
+- **Response**: `{ following: true, requested: false }` or `{ following: false, requested: true }` for a pending private follow request
 - **Side effects** (deferred): Follow notification.
 
 ### `DELETE /api/follow/[username]`
@@ -232,7 +244,7 @@ Follow a user.
 Unfollow a user.
 
 - **Auth**: Session
-- **Response**: `{ following: false }`
+- **Response**: `{ following: false, requested: false }`
 
 ---
 
@@ -284,9 +296,9 @@ Last 52 weeks of daily usage data for a user's contribution graph.
 - **Auth**: Public for public profiles; private profiles require owner or follower
 - **Response**: `{ data: { date, cost_usd, has_post }[], streak: number }`
 
-### `GET /api/consistency/[username]/image`
+### `GET /api/stats/[username]/image`
 
-Generate a 1200x630 PNG consistency card for a profile.
+Generate a 1200x630 PNG statistics card for a profile.
 
 - **Auth**: Public for public profiles; private profiles require the owner session
 - **Query params**:
@@ -325,7 +337,7 @@ imports are adapted server-side during the migration.
     },
     "collector": {
       "name": "ccusage",
-      "version": "20.0.18",
+      "version": "20.0.26",
       "pricing_mode": "online"
     },
     "entries": [
@@ -369,7 +381,11 @@ imports are adapted server-side during the migration.
 - **Status codes**: `200` success, `207` mixed outcomes, `400` invalid request
   or permanent failure, `401` unauthorized, `403` authenticated-source
   mismatch, `409` installation identity conflict, `413` oversized body, `429`
-  rate limited, `426` legacy protocol expired, and `503` retryable failure.
+  rate limited, and `503` retryable failure.
+- **CLI upgrades**: `426` means the legacy protocol has expired
+  (`usage_protocol_upgrade_required`) or the CLI used an unsupported collector
+  (`collector_outdated`). Use a stable ccusage release at least `20.0.26`.
+  Both responses include `update_command: "npx straude@latest"`.
 - **Side effects**: Reconciles installation-scoped daily usage transactionally,
   creates or updates posts, and schedules achievements and analytics after
   committed outcomes. Stable request IDs and entry hashes make retries
@@ -448,8 +464,8 @@ Fetch messages in a conversation with a specific user.
 
 - **Auth**: Session
 - **Query params**:
-  - `with` — recipient username (must match `/^[a-zA-Z0-9_]{3,20}$/`)
-  - `limit` — 1–200, default 100
+  - `with` — username or, for an existing conversation, recipient UUID
+  - `limit` — 1–200, default 50
 - **Response**: `{ counterpart: User, current_user_id: string, messages: Message[] }`
 - **Notes**: Private users only accessible if a conversation thread already exists.
 
@@ -460,7 +476,7 @@ Send a direct message.
 - **Auth**: Session
 - **Rate limit**: `social` (30/min)
 - **Request body**:
-  - `recipientUsername` — string (required)
+  - `recipientUsername` — username or, for an existing conversation, recipient UUID (required)
   - `content` — string (max 1000 chars, optional if attachments present)
   - `attachments` — array of `{ url, name, type, size }` (max 10, optional)
 - **Response**: Message object (status 201)
@@ -471,7 +487,7 @@ Send a direct message.
 Mark a conversation as read.
 
 - **Auth**: Session
-- **Request body**: `{ with: string }` (recipient username)
+- **Request body**: `{ with: string }` (recipient username or UUID for an existing conversation)
 - **Response**: `{ success: true }`
 
 ### `GET /api/messages/threads`
@@ -489,22 +505,24 @@ List all DM conversation threads for the authenticated user.
 
 ### `POST /api/upload`
 
-Upload a file to Supabase storage. Supports images and DM file attachments.
+Upload a post image, avatar or private DM attachment to Supabase storage.
 
 - **Auth**: Session
 - **Rate limit**: `upload` (10/min)
 - **Content-Type**: `multipart/form-data`
 - **Query params**:
-  - `bucket` — `post-images` (default) or `dm-attachments`
+  - `bucket` — `post-images` (default), `avatars`, or `dm-attachments`
 - **Form fields**: `file` — the file to upload
 - **Bucket limits**:
 
   | Bucket | Max size | Allowed types |
   |--------|----------|---------------|
-  | `post-images` | 20 MB | JPEG, PNG, WebP, GIF, HEIC/HEIF |
-  | `dm-attachments` | 10 MB | All image types + PDF, plain text, Markdown, CSV, JSON, ZIP |
+  | `avatars` | 5 MiB | JPEG, PNG, WebP, GIF, HEIC/HEIF |
+  | `post-images` | 10 MiB | JPEG, PNG, WebP, GIF, HEIC/HEIF |
+  | `dm-attachments` | 10 MiB | Same images + PDF, plain text, Markdown, CSV, JSON, ZIP |
 
-- **Response**: `{ url: string, name: string, type: string, size: number }`
+- **Post images and avatars**: `{ url: string, name: string, type: string, size: number }`
+- **Private DM attachments**: `{ bucket: "dm-attachments", path: string, name: string, type: string, size: number }`. Use the storage path. No public URL is returned.
 - **Notes**: HEIC/HEIF files auto-converted to JPEG. Magic-byte detection handles iOS MIME mislabeling.
 
 ---
@@ -513,11 +531,11 @@ Upload a file to Supabase storage. Supports images and DM file attachments.
 
 ### `POST /api/ai/generate-caption`
 
-Generate a post title and description from screenshots using Claude.
+Generate a post title and description from screenshots using Claude. Each user can make 5 requests per minute and 50 per 24 hours.
 
 - **Auth**: Session
 - **Request body**:
-  - `images` — array of URLs (1–10, must be hosted on Straude's Supabase storage)
+  - `images` — array of URLs (1–10, must be Straude post image uploads)
   - `usage` — optional object with `costUSD`, `totalTokens`, `inputTokens`, `outputTokens`, `models`, `sessionCount`
 - **Response**: `{ title: string, description: string }`
 - **Notes**: Uses `claude-sonnet-4-6`. Image origins validated to prevent SSRF. Returns `503` if `ANTHROPIC_API_KEY` not configured or API unavailable.
@@ -680,3 +698,127 @@ One-time manual endpoint to send weekly digest activation emails to unactivated 
 - **Query params**:
   - `send` — `true` to actually send (default: dry-run)
 - **Response**: Digest send report
+
+## Account and sharing
+
+### `DELETE /api/users/me`
+
+Session. Send `{ username }` matching the current account (null for an unset username). Successful deletion returns { ok: true }.
+
+### `PATCH /api/follow-requests/[id]`
+
+Session. The recipient sends `{ approve: true }` to accept or `{ approve: false }` to decline.
+
+### `POST /api/posts/[id]/build-note`
+
+Session or CLI JWT. Send `{ title }` with one line of up to 100 characters to replace an autogenerated title. A changed post returns 409.
+
+### `PUT /api/recap/highlight`
+
+Session. Send `{ week, post_id }` for the current week start. Use `null` for `post_id` to clear the highlight.
+
+### `GET /api/users/[username]/radar`
+
+Returns radar scores for a visible profile. A viewer without access receives 403.
+
+### `GET /api/card/[username]`
+
+Public GitHub PNG card. Use `theme=dark` for a dark background. Private profiles show a placeholder.
+
+### `GET /api/embed/[username]/svg`
+
+SVG scorecard. Use `compact=1` for a badge or `theme=dark` for dark styling.
+
+## Website and operations
+
+### `GET /api/markdown`
+
+Public Markdown representation of the page selected by `path` (default `/`).
+
+### `HEAD /api/markdown`
+
+Returns the same headers without a body.
+
+### `POST /api/company-suggestions`
+
+Session. Submit `company_name`, `company_url`, `policy_description` and `source_url`.
+
+### `POST /api/cookie-consent`
+
+Send `{ preference: "essential" }` or `{ preference: "all" }` to store the website cookie choice.
+
+### `POST /api/analytics/activation`
+
+Internal. Records an allowed event and properties with analytics consent. Without consent returns 204.
+
+### `GET /api/app/counts`
+
+Internal. Returns signed-in navigation counts.
+
+### `GET /api/app/right-sidebar`
+
+Internal. Loads sidebar data for the signed-in user.
+
+### `GET /api/cron/refresh-open-stats`
+
+Cron. Refreshes the public statistics snapshot and revalidates the homepage and /open.
+
+### `GET /api/admin/company-suggestions`
+
+Admin. Lists submissions for review.
+
+### `PATCH /api/admin/company-suggestions/[id]`
+
+Admin. Update `status`, `is_hidden` or `admin_notes`.
+
+### `GET /api/admin/model-share`
+
+Admin. Returns model share data.
+
+### `GET /api/admin/model-usage`
+
+Admin. Returns model usage data.
+
+### `GET /api/admin/user-signups`
+
+Admin. Returns signup statistics.
+
+### `GET /api/admin/users-by-country`
+
+Admin. Returns the geographic breakdown of users.
+
+## Private workspaces
+
+These routes require a session or CLI JWT. Membership and permissions determine which operations are available.
+
+### `GET /api/workspaces`
+
+List the caller’s workspaces.
+
+### `POST /api/workspaces`
+
+Create a workspace with `{ name }`.
+
+### `POST /api/workspaces/join`
+
+Redeem an invitation with `{ token }`.
+
+### `GET /api/workspaces/[id]`
+
+Load workspace details for a member.
+
+### `POST /api/workspaces/[id]`
+
+Send `{ action: "invite", email }`, `{ action: "revoke", invite_id }`, or `{ action: "remove", user_id }`.
+
+### `POST /api/workspaces/[id]/sources`
+
+Enroll with `{ installation_id, name, work_only: true }` and optional `previous_device_id`.
+
+### `POST /api/workspaces/[id]/sync`
+
+Submit `{ source_id, installation_id, timezone: "UTC", entries }`. Each daily entry contains `date` and `agents`. The receipt includes `accepted_days` and `last_received_at`.
+
+### `GET /api/workspaces/[id]/report`
+
+Request a weekly report with `week`. Add `format=csv` for a CSV download.

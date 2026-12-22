@@ -1,3 +1,5 @@
+import { loadAllPages } from "@/lib/data/all-pages";
+import { getResend } from "@/lib/email/resend";
 import { NextResponse, type NextRequest } from "next/server";
 import { getServiceClient } from "@/lib/supabase/service";
 import { sendEmptyProfileEmail } from "@/lib/email/send-empty-profile-email";
@@ -28,15 +30,23 @@ export async function GET(request: NextRequest) {
 
   const shouldSend = request.nextUrl.searchParams.get("send") === "true";
 
+  if (shouldSend && !getResend()) {
+    return NextResponse.json({ error: "RESEND_API_KEY not configured" }, { status: 500 });
+  }
+
   const db = getServiceClient();
 
   // Find onboarded users with a username and email_notifications enabled
-  const { data: candidates, error: queryError } = await db
-    .from("users")
-    .select("id, username")
-    .eq("onboarding_completed", true)
-    .eq("email_notifications", true)
-    .not("username", "is", null);
+  const { data: candidates, error: queryError } = await loadAllPages((start, end) =>
+    db.from("users")
+      .select("id, username, daily_usage(id)")
+      .limit(1, { referencedTable: "daily_usage" })
+      .eq("email_notifications", true)
+      .eq("onboarding_completed", true)
+      .not("username", "is", null)
+      .order("id")
+      .range(start, end),
+  );
 
   if (queryError) {
     return NextResponse.json(
@@ -49,21 +59,8 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ sent: 0, skipped: 0, dry_run: !shouldSend });
   }
 
-  // Filter out seed users and users who have any daily_usage rows
-  const realCandidates = candidates.filter(
-    (u) => !u.id.startsWith("a0000000-"),
-  );
-  const userIds = realCandidates.map((u) => u.id);
-
-  const { data: usageRows } = await db
-    .from("daily_usage")
-    .select("user_id")
-    .in("user_id", userIds);
-
-  const usersWithUsage = new Set((usageRows ?? []).map((r) => r.user_id));
-  const eligibleUsers = realCandidates.filter(
-    (u) => !usersWithUsage.has(u.id),
-  );
+  const realCandidates = candidates.filter((u) => !u.id.startsWith("a0000000-"));
+  const eligibleUsers = realCandidates.filter((u) => u.daily_usage?.length === 0);
 
   if (eligibleUsers.length === 0) {
     return NextResponse.json({

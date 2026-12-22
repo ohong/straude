@@ -34,9 +34,7 @@ export function notificationHref(n: Notification): string {
     case "mention":
       return n.post_id ? `/post/${n.post_id}` : "/notifications";
     case "message":
-      return n.actor?.username
-        ? `/messages?with=${encodeURIComponent(n.actor.username)}`
-        : "/messages";
+      return `/messages?with=${encodeURIComponent(n.actor?.username ?? n.actor_id)}`;
     case "referral":
       return n.actor?.username ? `/u/${n.actor.username}` : "/notifications";
     default:

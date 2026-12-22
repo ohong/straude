@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "../helpers/public-builder";
 
 test.describe("Public leaderboard", () => {
   test("page loads with period tabs", async ({ page }) => {
@@ -82,18 +82,11 @@ test.describe("Public leaderboard", () => {
     }
   });
 
-  test("clicking a username navigates to profile", async ({ page }) => {
+  test("clicking a username navigates to profile", async ({ page, publicBuilder }) => {
     await page.goto("/leaderboard?period=all_time");
-    await page.waitForLoadState("networkidle");
-
-    const userLink = page.locator('a[href^="/u/"]').first();
-    const linkVisible = await userLink.isVisible().catch(() => false);
-
-    if (linkVisible) {
-      await userLink.click();
-      await page.waitForURL(/\/u\//);
-      expect(page.url()).toContain("/u/");
-    }
+    const profile = `/u/${publicBuilder.username}`;
+    await page.locator(`a[href="${profile}"]`).first().click();
+    await expect(page).toHaveURL(profile);
   });
 
   test("guest header has Feed, Leaderboard, and Get Started links", async ({

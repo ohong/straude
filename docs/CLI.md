@@ -25,7 +25,7 @@ npm install -g straude
 # First run: authenticates via browser, then syncs the last 3 days
 npx straude@latest
 
-# Subsequent runs: pushes only new data since last sync
+# Subsequent runs recheck the last committed day for late activity
 npx straude@latest
 ```
 
@@ -55,7 +55,7 @@ Push usage data to Straude. Same as running `straude` with no command.
 ```bash
 straude push                  # Smart sync (same as bare `straude`)
 straude push --days 3         # Push last 3 days
-straude push --date 2026-03-08  # Push a specific date
+straude push --date YYYY-MM-DD  # Replace with a recent date
 straude push --dry-run        # Collect usage without submitting it
 ```
 
@@ -73,15 +73,15 @@ straude push --dry-run        # Collect usage without submitting it
 | Condition | Range pushed |
 |-----------|-------------|
 | `--date` specified | That single date |
-| `--days N` specified | Last N days (capped at 30) |
+| `--days N` specified | Last N days (1–30) |
+| First sync or pending protocol migration | Last 3 days, including today |
+| Collector upgrade detected | Last 30 days, including today |
 | Previously pushed today | Today only (re-sync) |
-| Previously pushed before today | Next uncommitted date through at most 7 contiguous days |
-| No previous push | Last 3 days |
+| Previously pushed before today | Up to 7 consecutive days starting with the last committed date or the oldest accepted date, whichever is later |
 
-The CLI does not automatically run a 30-day migration backfill. Use
-`straude push --days 30` when you deliberately want the full server window.
-When more than seven dates are pending, repeated normal runs advance the
-committed watermark in contiguous chunks instead of skipping ahead.
+Rechecking the last committed day picks up late activity. Run again to continue
+catching up. After a collector upgrade, the next eligible normal sync resubmits
+the last 30 days so corrected totals can replace older ones.
 
 ### `straude status`
 
@@ -91,18 +91,25 @@ Show current usage stats and leaderboard rank.
 straude status
 ```
 
-Output:
+Personal status uses `GET /api/cli/dashboard`. On a connected work source,
+`straude status` shows private workspace status instead.
 
+### Private workspaces
+
+Use a separate work-only device or OS account. Daily totals cannot separate
+personal and work activity on the same account.
+
+```bash
+straude workspace connect <workspace-id>              # Preview sharing without collecting usage
+straude workspace connect <workspace-id> --work-only  # Confirm and enroll this source
+straude workspace status                              # Check the latest receipt
 ```
-@username
-  Streak: 12 days
-  This week: $48.20 · 2.5M tokens
-  Global rank: #7
 
-Last push: 2026-03-11 (today)
-```
-
-**Note:** This command calls the CLI-authenticated `GET /api/cli/dashboard` endpoint.
+Connecting disables previous automatic sync. Sharing starts the next UTC day.
+Run `straude` to sync privately and check receipt with `straude workspace status`.
+Members can see contributed daily totals and source status. These syncs do
+not publish to personal profiles, feeds, recaps, or leaderboards. Run
+`straude --auto` from the installed CLI to re-enable automatic sync.
 
 ### `straude devices`
 
@@ -130,6 +137,7 @@ straude auto                   # Show current configuration
 straude auto logs              # Print scheduler logs
 ```
 
+Use `--time HH:MM` only when installing the daily scheduler with `--auto`.
 The OS scheduler uses launchd on macOS and cron on Linux. It is not available
 on Windows. Claude Code hooks are independent of the OS scheduler.
 
@@ -144,7 +152,7 @@ on Windows. Claude Code hooks are independent of the OS scheduler.
 
 ## Data Sources
 
-Straude invokes its installed `ccusage` native binary once per sync. Supported
+Straude invokes its installed `ccusage` native binary for each collection attempt. Supported
 collector versions are stable releases `>=20.0.26`:
 
 ```bash
@@ -156,12 +164,15 @@ The unified report automatically detects and combines every source ccusage suppo
 ccusage owns local path discovery, source-format parsing, deduplication, token accounting, model aliases, and per-model cost calculation. Straude validates the unified daily JSON, preserves each row's `metadata.agents`, and submits the aggregate token buckets, models, and model cost breakdown. The raw local logs and paths are never uploaded.
 
 Online LiteLLM pricing is required, so model prices can change independently of
-the installed collector code. If ccusage reports missing prices, falls back to
-its embedded snapshot, or emits nonzero-token Claude/Codex usage at zero cost,
-Straude retries within a bounded 60-second recovery budget and submits nothing
-unless live pricing becomes complete. Other sources may legitimately be free.
+the installed collector code. Missing live pricing, a fallback to embedded
+prices, or zero cost for first-party Claude Code or Codex models with tokens
+triggers retries within a 60-second recovery budget. If pricing does not
+recover, the CLI submits nothing. It excludes unpriced third-party models
+and their tokens while keeping priced usage.
 
-A SHA-256 hash of the ccusage version, detected sources, date range, and raw unified JSON is sent for deduplication.
+Each date has a SHA-256 hash of its canonical daily entry, including the date,
+sorted agent and model details, correction flag, and migration ID. Replaying
+the same day in a different range does not change its hash.
 
 ## Configuration
 
@@ -183,6 +194,8 @@ Auth tokens and sync state are stored in `~/.straude/config.json` with `0o600` p
 | `username` | Username at time of login |
 | `api_url` | API base URL (default: `https://straude.com`) |
 | `last_push_date` | Last contiguous committed date (the smart-sync watermark) |
+| `device_name` | Name sent on sync (defaults to the hostname) |
+| `ccusage_version_pushed` | Collector version used to detect upgrades |
 | `usage_protocol_v2_migration_completed_at` | Marks completion of the bounded v2 migration sync |
 
 ## Multi-Device Support
@@ -199,8 +212,10 @@ Pending v2 requests are durably stored in `~/.straude/pending-sync.json` before
 submission. A sync lock prevents overlapping writers, and dates requested by a
 second automatic run are queued for the lock holder. Committed outcomes advance
 the watermark; retryable or unresolved dates remain in the outbox with the same
-request ID and content hash. Permanently rejected dates are removed from the
-retry queue, while the contiguous watermark stays behind the failed date.
+request ID and content hash. If the saved collector is no longer supported,
+the CLI recollects the pending dates with the upgraded collector before retrying.
+Permanently rejected dates leave the retry queue. The contiguous watermark
+stays behind the failed date.
 
 ## Troubleshooting
 
@@ -247,7 +262,7 @@ preserves an error status already set by the command.
 
 ## Telemetry
 
-The CLI sends operational events to Straude's PostHog project: command and CLI
+By default the CLI sends operational events with your username or a device identifier to Straude's PostHog project: command and CLI
 version, success/failure outcome, stage timings, collector version and detected
 source IDs, and aggregate counts such as days, tokens, and cost. It does not send
 prompts, code, conversation content, or raw ccusage rows. Before transmission,
@@ -323,7 +338,7 @@ machine.
 | Constant | Value | Description |
 |----------|-------|-------------|
 | `MAX_BACKFILL_DAYS` | 30 | Maximum days that can be pushed via `--days` flag |
-| `DEFAULT_SYNC_DAYS` | 7 | Days synced automatically without `--days` flag |
+| `DEFAULT_SYNC_DAYS` | 7 | Maximum days per normal incremental sync |
 | `POLL_INTERVAL_MS` | 2000 | Login poll interval (2s) |
 | `POLL_TIMEOUT_MS` | 300000 | Login timeout (5 min) |
 | `DEFAULT_API_URL` | `https://straude.com` | Default API base URL |

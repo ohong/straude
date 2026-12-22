@@ -65,21 +65,13 @@ export async function PATCH(request: NextRequest) {
 
   const body = await request.json();
 
-  if (body.all) {
-    await supabase
-      .from("notifications")
-      .update({ read: true })
-      .eq("user_id", user.id)
-      .eq("read", false);
-  } else if (Array.isArray(body.ids) && body.ids.length > 0) {
-    await supabase
-      .from("notifications")
-      .update({ read: true })
-      .eq("user_id", user.id)
-      .in("id", body.ids);
-  } else {
+  if (!body.all && (!Array.isArray(body.ids) || body.ids.length === 0)) {
     return NextResponse.json({ error: "Provide { all: true } or { ids: [...] }" }, { status: 400 });
   }
+
+  const update = supabase.from("notifications").update({ read: true }).eq("user_id", user.id);
+  const { error } = await (body.all ? update.eq("read", false) : update.in("id", body.ids));
+  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
 
   return NextResponse.json({ success: true });
 }

@@ -19,6 +19,7 @@ import type { Metadata } from "next";
 export const revalidate = 3600; // keep snapshot age visible within an hour
 
 export const metadata: Metadata = {
+  alternates: { canonical: "/" },
   title: "Straude — Code like an athlete.",
   description:
     "Log daily usage from Claude Code, Codex, and other coding tools. Track tokens, estimated API cost, and streaks.",

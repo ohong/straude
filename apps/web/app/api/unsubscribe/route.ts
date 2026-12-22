@@ -3,7 +3,8 @@ import { verifyUnsubscribeToken } from "@/lib/email/unsubscribe";
 import { getServiceClient } from "@/lib/supabase/service";
 
 function getUnsubscribeKind(request: NextRequest) {
-  return request.nextUrl.searchParams.get("kind") === "dm" ? "dm" : "comment";
+  const kind = request.nextUrl.searchParams.get("kind");
+  return kind === "dm" || kind === "mention" ? kind : "comment";
 }
 
 async function applyUnsubscribe(request: NextRequest) {
@@ -24,7 +25,9 @@ async function applyUnsubscribe(request: NextRequest) {
     .update(
       kind === "dm"
         ? { email_dm_notifications: false }
-        : { email_notifications: false }
+        : kind === "mention"
+          ? { email_mention_notifications: false }
+          : { email_notifications: false }
     )
     .eq("id", userId);
 
@@ -57,7 +60,7 @@ export async function GET(request: NextRequest) {
 <body style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;display:flex;justify-content:center;padding:80px 16px;">
   <div style="max-width:400px;text-align:center;">
     <h2 style="margin:0 0 8px;">Unsubscribed</h2>
-    <p style="color:#666;">You will no longer receive email notifications for ${result.kind === "dm" ? "direct messages" : "comments"}.</p>
+    <p style="color:#666;">You will no longer receive email notifications for ${result.kind === "dm" ? "direct messages" : result.kind === "mention" ? "mentions" : "comments"}.</p>
     <p style="margin-top:24px;"><a href="${appUrl}/settings" style="color:#DF561F;">Manage settings</a></p>
   </div>
 </body></html>`,

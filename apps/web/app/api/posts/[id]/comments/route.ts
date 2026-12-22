@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { after } from "@/lib/utils/after";
 import { createClient } from "@/lib/supabase/server";
 import { getServiceClient } from "@/lib/supabase/service";
+import { mentionRecipients } from "@/lib/mention-recipients";
 import { parseMentions } from "@/lib/utils/mentions";
 import { sendNotificationEmail } from "@/lib/email/send-comment-email";
 import { checkAndAwardAchievements } from "@/lib/achievements";
@@ -11,7 +12,7 @@ import { rateLimit } from "@/lib/rate-limit";
 type RouteContext = { params: Promise<{ id: string }> };
 
 /**
- * Fire-and-forget: look up a user's email preference and send a notification email.
+ * Look up a user's email preference and send a notification email.
  * Never throws.
  */
 async function fireNotificationEmail(opts: {
@@ -148,13 +149,14 @@ export async function POST(request: NextRequest, context: RouteContext) {
   after(async () => {
     // Insert comment notification (skip self-comment)
     if (post && post.user_id !== user.id) {
-      await db.from("notifications").insert({
+      const { error } = await db.from("notifications").insert({
         user_id: post.user_id,
         actor_id: user.id,
         type: "comment",
         post_id: id,
         comment_id: comment.id,
       });
+      if (error) console.error("[notifications] insert failed", error);
 
       const commenterUsername =
         (comment.user as Record<string, unknown>)?.username as string ??
@@ -173,13 +175,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
     // Mention notifications (de-dup: skip self and post owner)
     const mentionedUsernames = parseMentions(content);
     if (mentionedUsernames.length > 0) {
-      const { data: mentionedUsers } = await db
-        .from("users")
-        .select("id, username")
-        .in("username", mentionedUsernames);
-
-      const skipIds = new Set([user.id, post?.user_id].filter(Boolean));
-      const toNotify = (mentionedUsers ?? []).filter((u) => !skipIds.has(u.id));
+      const toNotify = await mentionRecipients(post.user_id, user.id, mentionedUsernames);
 
       const mentionNotifs = toNotify.map((u) => ({
         user_id: u.id,
@@ -190,32 +186,35 @@ export async function POST(request: NextRequest, context: RouteContext) {
       }));
 
       if (mentionNotifs.length > 0) {
-        await db.from("notifications").insert(mentionNotifs);
+        const { error } = await db.from("notifications").insert(mentionNotifs);
+        if (error) {
+          console.error("[mentions] insert failed", error);
+        } else {
+          // Fire mention emails (one per mentioned user)
+          const actorUsername =
+            (comment.user as Record<string, unknown>)?.username as string ??
+            "Someone";
+
+          await Promise.allSettled(
+            toNotify.map((u) =>
+              fireNotificationEmail({
+                recipientUserId: u.id,
+                actorUsername,
+                type: "mention",
+                content,
+                postId: id,
+                idempotencyKey: `mention-notif/${comment.id}/${u.id}`,
+              })
+            )
+          );
+        }
       }
-
-      // Fire mention emails (one per mentioned user)
-      const actorUsername =
-        (comment.user as Record<string, unknown>)?.username as string ??
-        "Someone";
-
-      await Promise.allSettled(
-        toNotify.map((u) =>
-          fireNotificationEmail({
-            recipientUserId: u.id,
-            actorUsername,
-            type: "mention",
-            content,
-            postId: id,
-            idempotencyKey: `mention-notif/${comment.id}/${u.id}`,
-          })
-        )
-      );
     }
 
     // Award comment achievements
-    checkAndAwardAchievements(user.id, "comment").catch(() => {});
+    await checkAndAwardAchievements(user.id, "comment").catch((err) => console.error("[achievements] award failed", err));
     if (post && post.user_id !== user.id) {
-      checkAndAwardAchievements(post.user_id, "comment").catch(() => {});
+      await checkAndAwardAchievements(post.user_id, "comment").catch((err) => console.error("[achievements] award failed", err));
     }
   });
 

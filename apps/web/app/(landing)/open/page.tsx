@@ -159,7 +159,7 @@ export default async function OpenStatsPage() {
 
       <Navbar variant="light" />
 
-      <main className="bg-background py-32 text-foreground md:py-40">
+      <main id="main-content" className="bg-background py-32 text-foreground md:py-40">
         <article className="mx-auto max-w-3xl px-6 md:px-8">
           {/* ---- Header -------------------------------------------------- */}
           <h1 className="text-3xl font-bold tracking-tight md:text-4xl">

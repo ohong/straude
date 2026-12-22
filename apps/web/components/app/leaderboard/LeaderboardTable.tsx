@@ -10,6 +10,27 @@ import { LevelBadge } from "@/components/app/shared/LevelBadge";
 import { TeamBadge } from "@/components/app/shared/TeamBadge";
 import type { LeaderboardEntry } from "@/types";
 
+type RankedUser = Omit<LeaderboardEntry, "username"> & {
+  username: string | null;
+  display_name: string | null;
+};
+
+function userLabel(entry: RankedUser) {
+  return entry.username || entry.display_name?.trim() || "Straude user";
+}
+
+function UserName({ entry, mobile = false }: { entry: RankedUser; mobile?: boolean }) {
+  if (!entry.username) return <span className="truncate font-medium">{userLabel(entry)}</span>;
+  return (
+    <Link
+      href={`/u/${entry.username}`}
+      className={cn("truncate font-medium", mobile ? "before:absolute before:inset-0 before:content-['']" : "hover:underline")}
+    >
+      {entry.username}
+    </Link>
+  );
+}
+
 const PERIODS = [
   { value: "day", label: "Day" },
   { value: "week", label: "Week" },
@@ -41,7 +62,7 @@ export function LeaderboardTable({
   currentPeriod,
   currentRegion,
 }: {
-  entries: LeaderboardEntry[];
+  entries: RankedUser[];
   currentUserId: string | null;
   currentPeriod: string;
   currentRegion: string | null;
@@ -59,10 +80,11 @@ export function LeaderboardTable({
   return (
     <div>
       {/* Period tabs */}
-      <div className="flex justify-center overflow-x-auto border-b border-border">
+      <div className="flex justify-center-safe overflow-x-auto border-b border-border">
         {PERIODS.map(({ value, label }) => (
           <button
             key={value}
+            aria-pressed={currentPeriod === value}
             onClick={() => navigate(value, currentRegion ?? "")}
             className={cn(
               "shrink-0 border-b-2 border-transparent px-4 py-3 text-sm font-semibold text-muted sm:px-5",
@@ -119,25 +141,15 @@ export function LeaderboardTable({
                 </td>
                 <td className="px-6 py-3">
                   <div className="flex items-center gap-3">
-                    <Link
-                      href={`/u/${entry.username}`}
-                      aria-label={`Profile of @${entry.username}`}
-                      className="shrink-0"
-                    >
-                      <Avatar
-                        src={entry.avatar_url}
-                        alt={entry.username}
-                        fallback={entry.username}
-                        size="sm"
-                      />
-                    </Link>
-                    <div className="flex min-w-0 items-center gap-2">
-                      <Link
-                        href={`/u/${entry.username}`}
-                        className="truncate font-medium hover:underline"
-                      >
-                        {entry.username}
+                    {entry.username ? (
+                      <Link href={`/u/${entry.username}`} aria-label={`Profile of @${entry.username}`} className="shrink-0">
+                        <Avatar src={entry.avatar_url} alt="" fallback={entry.username} size="sm" />
                       </Link>
+                    ) : (
+                      <Avatar src={entry.avatar_url} alt="" fallback={userLabel(entry)} size="sm" />
+                    )}
+                    <div className="flex min-w-0 items-center gap-2">
+                      <UserName entry={entry} />
                       <TeamBadge
                         url={entry.team_url}
                         faviconUrl={entry.team_favicon_url}
@@ -188,8 +200,8 @@ export function LeaderboardTable({
             <Badge variant={rankVariant(entry.rank)}>{entry.rank}</Badge>
             <Avatar
               src={entry.avatar_url}
-              alt={entry.username}
-              fallback={entry.username}
+              alt={userLabel(entry)}
+              fallback={userLabel(entry)}
               size="sm"
             />
             <div className="flex-1 overflow-hidden">
@@ -198,12 +210,7 @@ export function LeaderboardTable({
                     stays clickable, while TeamBadge below uses position:
                     relative to remain an independent click target without
                     nesting <a> inside <a>. */}
-                <Link
-                  href={`/u/${entry.username}`}
-                  className="truncate font-medium before:absolute before:inset-0 before:content-['']"
-                >
-                  {entry.username}
-                </Link>
+                <UserName entry={entry} mobile />
                 <TeamBadge
                   url={entry.team_url}
                   faviconUrl={entry.team_favicon_url}

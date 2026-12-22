@@ -142,7 +142,7 @@ test.describe("public snapshot freshness (exclusive local database)", () => {
         // 1000-row response cap; it must count as 1005 streak DAYS, not people.
         await db.query(`INSERT INTO public.daily_usage
           (user_id, date, cost_usd, input_tokens, output_tokens, total_tokens, session_count, models, model_breakdown)
-          SELECT $1, current_date - 10 - i, 1.25, 1000, 500, 1500, 2,
+          SELECT $1, current_date - 7 - i, 1.25, 1000, 500, 1500, 2,
             '["claude-sonnet-4","gpt-5.6"]'::jsonb,
             '[{"model":"claude-sonnet-4","cost_usd":1},{"model":"gpt-5.6","cost_usd":0.25}]'::jsonb
           FROM generate_series(0,1004) i`, [ids[0]]);
@@ -169,6 +169,14 @@ test.describe("public snapshot freshness (exclusive local database)", () => {
           scope: "local aggregate fixtures; accepted CLI collection is tested separately",
           streakCases: { historicalConsecutive: 1005, brokenLatestRun: 2, currentRun: 3, historicalSingleDay: 1 },
         });
+      });
+
+      await test.step("referrals include all 1,005 dates but exclude seven days ago from this week", async () => {
+        const username = "stats_" + ids[0]!.replaceAll("-", "").slice(-10);
+        await db.query("UPDATE public.users SET username = $2 WHERE id = $1", [ids[0], username]);
+        await page.goto(`/join/${username}`);
+        await expect(page.locator("main h1")).toContainText("$1,256.25");
+        await expect(page.getByText("This Week", { exact: true }).locator("..")).toContainText("$0.00");
       });
 
       const expected = (await db.query(totalsSql)).rows[0] as Totals;

@@ -2,16 +2,12 @@ import { ImageResponse } from "next/og";
 import { getServiceClient } from "@/lib/supabase/service";
 import { getRecapData } from "@/lib/utils/recap";
 import { RecapCardImage } from "@/lib/utils/recap-image";
-import { getBackgroundById, DEFAULT_BACKGROUND_ID } from "@/lib/recap-backgrounds";
+import { recapOptions } from "../options";
 import { loadFonts } from "@/lib/og-fonts";
 
-export const alt = "Straude Recap";
-export const size = { width: 1200, height: 630 };
-export const contentType = "image/png";
+const size = { width: 1200, height: 630 };
 
-export default async function Image({
-  params,
-}: {
+export async function GET(request: Request, { params }: {
   params: Promise<{ username: string }>;
 }) {
   const { username } = await params;
@@ -21,7 +17,7 @@ export default async function Image({
 
   const { data: profile } = await supabase
     .from("users")
-    .select("id, username, is_public")
+    .select("id, username, is_public, streak_freezes")
     .eq("username", username)
     .single();
 
@@ -70,18 +66,20 @@ export default async function Image({
     );
   }
 
-  const bg = getBackgroundById(DEFAULT_BACKGROUND_ID);
+  const query = new URL(request.url).searchParams;
+  const { period, bg } = recapOptions({ period: query.get("period"), bg: query.get("bg") });
 
   const data = await getRecapData(
     supabase,
     profile.id,
     profile.username!,
     profile.is_public,
-    "week"
+    period,
+    profile.streak_freezes ?? 0
   );
 
   return new ImageResponse(
-    <RecapCardImage data={data} format="landscape" backgroundCss={bg.css} />,
+    <RecapCardImage data={data} format="landscape" backgroundCss={bg.css} dark={bg.dark} />,
     { ...size, fonts }
   );
 }

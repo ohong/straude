@@ -27,6 +27,7 @@ const nextConfig: NextConfig = {
   images: {
     remotePatterns: [
       { protocol: "https", hostname: "avatars.githubusercontent.com" },
+      { protocol: "https", hostname: "api.dicebear.com" },
       { protocol: "https", hostname: "unavatar.io" },
       { protocol: "https", hostname: "*.supabase.co", pathname: "/storage/v1/object/public/avatars/**" },
       { protocol: "https", hostname: "*.supabase.co", pathname: "/storage/v1/object/public/post-images/**" },
@@ -73,7 +74,7 @@ const nextConfig: NextConfig = {
               "default-src 'self'",
               scriptSrc,
               "style-src 'self' 'unsafe-inline'",
-              `img-src 'self' data: blob: https://avatars.githubusercontent.com https://unavatar.io https://*.supabase.co${localSupabaseSource}`,
+              `img-src 'self' data: blob: https://avatars.githubusercontent.com https://api.dicebear.com https://unavatar.io https://*.supabase.co${localSupabaseSource}`,
               "font-src 'self' data:",
               `connect-src 'self' https://*.supabase.co https://va.vercel-scripts.com${localSupabaseSource}`,
               "worker-src 'self' blob:",

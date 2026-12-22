@@ -2,6 +2,7 @@ import { ImageResponse } from "next/og";
 import { getServiceClient } from "@/lib/supabase/service";
 import { loadFonts } from "@/lib/og-fonts";
 import { loadSafeOgAvatar } from "@/lib/og-safe-image";
+import { loadReferralSpend } from "./spend";
 import { formatCurrency } from "@/lib/utils/format";
 
 export const alt = "Join Straude";
@@ -19,7 +20,7 @@ export default async function Image({
 
   const { data: referrer } = await supabase
     .from("users")
-    .select("id, username, avatar_url, is_public")
+    .select("id, username, avatar_url, is_public, timezone")
     .eq("username", username)
     .single();
 
@@ -30,34 +31,15 @@ export default async function Image({
   // throws mid-render, which would 500 the whole card.
   const safeAvatarUrl = await loadSafeOgAvatar(referrer.avatar_url);
 
-  const now = new Date();
-  const monthStart = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-01`;
-  const monthName = now.toLocaleString("en-US", { month: "long" });
-  const sevenDaysAgo = new Date(Date.now() - 7 * 86400000)
-    .toISOString()
-    .slice(0, 10);
-
-  const [{ data: weeklyRows }, { data: totalRows }, streakResult] =
+  const [{ monthName, monthlySpend, weeklySpend, totalSpend }, streakResult] =
     await Promise.all([
-      supabase
-        .from("daily_usage")
-        .select("cost_usd")
-        .eq("user_id", referrer.id)
-        .gte("date", sevenDaysAgo),
-      supabase
-        .from("daily_usage")
-        .select("cost_usd")
-        .eq("user_id", referrer.id),
+      loadReferralSpend(referrer.id, referrer.timezone),
       supabase.rpc("calculate_user_streak", {
         p_user_id: referrer.id,
         p_freeze_days: 0,
       }),
     ]);
 
-  const weeklySpend =
-    weeklyRows?.reduce((s, r) => s + Number(r.cost_usd), 0) ?? 0;
-  const totalSpend =
-    totalRows?.reduce((s, r) => s + Number(r.cost_usd), 0) ?? 0;
   const streak = (streakResult?.data as number) ?? 0;
 
   let headline: string;
@@ -72,14 +54,6 @@ export default async function Image({
     headline = `@${username} just joined Straude.`;
     subline = "Race them to the top.";
   }
-
-  const { data: monthlyRows } = await supabase
-    .from("daily_usage")
-    .select("cost_usd")
-    .eq("user_id", referrer.id)
-    .gte("date", monthStart);
-  const monthlySpend =
-    monthlyRows?.reduce((s, r) => s + Number(r.cost_usd), 0) ?? 0;
 
   const finalStats: { label: string; value: string }[] = [];
   if (streak > 0) finalStats.push({ label: "Streak", value: `${streak}d` });

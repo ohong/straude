@@ -50,18 +50,19 @@ export async function POST(_request: NextRequest, context: RouteContext) {
     after(async () => {
       // Insert kudos notification (skip self-kudos)
       if (post && post.user_id !== user.id) {
-        await db.from("notifications").insert({
+        const { error } = await db.from("notifications").insert({
           user_id: post.user_id,
           actor_id: user.id,
           type: "kudos",
           post_id: id,
         });
+        if (error) console.error("[notifications] insert failed", error);
       }
 
       // Award social achievements (only on INSERT not DELETE)
-      checkAndAwardAchievements(user.id, "kudos").catch(() => {});
+      await checkAndAwardAchievements(user.id, "kudos").catch((err) => console.error("[achievements] award failed", err));
       if (post && post.user_id !== user.id) {
-        checkAndAwardAchievements(post.user_id, "kudos").catch(() => {});
+        await checkAndAwardAchievements(post.user_id, "kudos").catch((err) => console.error("[achievements] award failed", err));
       }
     });
   }
@@ -85,11 +86,12 @@ export async function DELETE(_request: NextRequest, context: RouteContext) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  await getServiceClient()
+  const { error } = await getServiceClient()
     .from("kudos")
     .delete()
     .eq("user_id", user.id)
     .eq("post_id", id);
+  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
 
   const { count } = await supabase
     .from("kudos")
