@@ -1,7 +1,8 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { ProfileLink } from "@/components/app/shared/ProfileLink";
 import dynamic from "next/dynamic";
 import { AlertDialog } from "@base-ui-components/react/alert-dialog";
 import { ChevronDown, ChevronRight, Heart, Reply } from "lucide-react";
@@ -73,14 +74,17 @@ function CommentBody({ text }: { text: string }) {
 export function CommentThread({
   postId,
   initialComments,
+  initialCursor,
   userId,
   currentUser,
 }: {
   postId: string;
   initialComments: Comment[];
+  initialCursor?: string;
   userId: string | null;
   currentUser?: { username: string; avatar_url: string | null };
 }) {
+  const router = useRouter();
   const posthog = usePostHog();
   const [comments, setComments] = useState<Comment[]>(initialComments);
   const [content, setContent] = useState("");
@@ -106,7 +110,40 @@ export function CommentThread({
   const [collapsedThreads, setCollapsedThreads] = useState<Set<string>>(new Set());
   const [visibleRootCount, setVisibleRootCount] = useState(20);
 
+  const [cursor, setCursor] = useState(initialCursor);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [loadError, setLoadError] = useState(false);
   const threadedComments = buildCommentTree(comments);
+
+  async function loadMore() {
+    if (visibleRootCount < threadedComments.length) {
+      setVisibleRootCount((count) => count + 20);
+      return;
+    }
+    if (!cursor || loadingMore) return;
+    setLoadingMore(true);
+    setLoadError(false);
+    try {
+      const response = await fetch(`/api/posts/${postId}/comments?cursor=${encodeURIComponent(cursor)}`);
+      if (!response.ok) throw new Error();
+      const page: { comments: Comment[]; next_cursor?: string } = await response.json();
+      setComments((current) => {
+        const byId = new Map(current.map((comment) => [comment.id, comment]));
+        for (const comment of page.comments) {
+          if (!byId.has(comment.id)) byId.set(comment.id, comment);
+        }
+        return [...byId.values()].sort((a, b) =>
+          a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id)
+        );
+      });
+      setCursor(page.next_cursor);
+      setVisibleRootCount((count) => count + 20);
+    } catch {
+      setLoadError(true);
+    } finally {
+      setLoadingMore(false);
+    }
+  }
 
   function setReactionPending(commentId: string, pending: boolean) {
     setPendingReactionIds((prev) => {
@@ -168,12 +205,16 @@ export function CommentThread({
 
       if (res.ok) {
         const comment = await res.json();
-        setComments((prev) => prev.map((current) => (current.id === tempId ? comment : current)));
+        setComments((prev) => prev.some((current) => current.id === comment.id)
+          ? prev.filter((current) => current.id !== tempId)
+          : prev.map((current) => current.id === tempId ? comment : current)
+        );
         posthog.capture("comment_posted", {
           post_id: postId,
           is_reply: Boolean(opts.parentCommentId),
         });
         opts.onSuccess?.();
+        router.refresh();
       } else {
         setComments((prev) => prev.filter((comment) => comment.id !== tempId));
         opts.setDraft(trimmed);
@@ -264,55 +305,64 @@ export function CommentThread({
     setSavingEdit(true);
     setEditError(null);
 
-    const res = await fetch(`/api/comments/${commentId}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ content: trimmed }),
-    });
+    try {
+      const res = await fetch(`/api/comments/${commentId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ content: trimmed }),
+      });
 
-    if (res.ok) {
-      const updated = await res.json();
-      setComments((prev) =>
-        prev.map((comment) => (comment.id === commentId ? { ...comment, ...updated } : comment))
-      );
-      setEditingId(null);
-      setEditContent("");
-    } else {
-      setEditError(await readErrorMessage(res, "Couldn't save comment."));
+      if (res.ok) {
+        const updated = await res.json();
+        setComments((prev) =>
+          prev.map((comment) => (comment.id === commentId ? { ...comment, ...updated } : comment))
+        );
+        setEditingId(null);
+        setEditContent("");
+      } else {
+        setEditError(await readErrorMessage(res, "Couldn't save comment."));
+      }
+    } catch {
+      setEditError("Couldn’t save comment. Try again.");
+    } finally {
+      setSavingEdit(false);
     }
-
-    setSavingEdit(false);
   }
 
   async function handleDelete(comment: Comment) {
     setDeletingId(comment.id);
     setDeleteError(null);
 
-    const res = await fetch(`/api/comments/${comment.id}`, { method: "DELETE" });
+    try {
+      const res = await fetch(`/api/comments/${comment.id}`, { method: "DELETE" });
 
-    if (res.ok) {
-      setComments((prev) =>
-        prev.filter(
-          (current) =>
-            current.id !== comment.id && current.parent_comment_id !== comment.id,
-        )
-      );
-      if (replyingTo && (replyingTo.commentId === comment.id || replyingTo.parentId === comment.id)) {
-        setReplyingTo(null);
-        setReplyContent("");
-        setReplyError(null);
+      if (res.ok) {
+        setComments((prev) =>
+          prev.filter(
+            (current) =>
+              current.id !== comment.id && current.parent_comment_id !== comment.id,
+          )
+        );
+        if (replyingTo && (replyingTo.commentId === comment.id || replyingTo.parentId === comment.id)) {
+          setReplyingTo(null);
+          setReplyContent("");
+          setReplyError(null);
+        }
+        if (editingId === comment.id) {
+          setEditingId(null);
+          setEditContent("");
+          setEditError(null);
+        }
+        setDeleteTargetId(null);
+        router.refresh();
+      } else {
+        setDeleteError(await readErrorMessage(res, "Couldn't delete comment."));
       }
-      if (editingId === comment.id) {
-        setEditingId(null);
-        setEditContent("");
-        setEditError(null);
-      }
-      setDeleteTargetId(null);
-    } else {
-      setDeleteError(await readErrorMessage(res, "Couldn't delete comment."));
+    } catch {
+      setDeleteError("Couldn’t delete comment. Try again.");
+    } finally {
+      setDeletingId(null);
     }
-
-    setDeletingId(null);
   }
 
   async function toggleReaction(comment: Comment) {
@@ -320,6 +370,7 @@ export function CommentThread({
 
     const nextReacted = !comment.has_reacted;
     const previousCount = comment.reaction_count ?? 0;
+    let errorMessage = "Couldn’t update reaction. Try again.";
 
     setActionErrors((prev) => {
       const next = { ...prev };
@@ -339,11 +390,15 @@ export function CommentThread({
       )
     );
 
-    const res = await fetch(`/api/comments/${comment.id}/reactions`, {
-      method: nextReacted ? "POST" : "DELETE",
-    });
+    try {
+      const res = await fetch(`/api/comments/${comment.id}/reactions`, {
+        method: nextReacted ? "POST" : "DELETE",
+      });
 
-    if (res.ok) {
+      if (!res.ok) {
+        errorMessage = await readErrorMessage(res, errorMessage);
+        throw new Error();
+      }
       const data = await res.json();
       setComments((prev) =>
         prev.map((current) =>
@@ -361,8 +416,7 @@ export function CommentThread({
         comment_id: comment.id,
         liked: nextReacted,
       });
-    } else {
-      const errorMessage = await readErrorMessage(res, "Couldn't update reaction.");
+    } catch {
       setComments((prev) =>
         prev.map((current) =>
           current.id === comment.id
@@ -378,9 +432,9 @@ export function CommentThread({
         ...prev,
         [comment.id]: errorMessage,
       }));
+    } finally {
+      setReactionPending(comment.id, false);
     }
-
-    setReactionPending(comment.id, false);
   }
 
   function renderComposer(opts: {
@@ -459,7 +513,6 @@ export function CommentThread({
       (comment.user_id === userId ? currentUser?.username ?? null : null);
     const displayUsername =
       resolvedUsername ?? (comment.user_id === userId ? "you" : "anonymous");
-    const profileHref = resolvedUsername ? `/u/${resolvedUsername}` : "#";
     const replyBoxId = `reply-box-${comment.id}`;
     const isReplyBoxOpen = replyingTo?.commentId === comment.id;
     const isEditing = editingId === comment.id;
@@ -475,22 +528,22 @@ export function CommentThread({
         )}
       >
         <article className="flex gap-3">
-          <Link href={profileHref} className="shrink-0">
+          <ProfileLink username={resolvedUsername} className="shrink-0">
             <Avatar
               src={comment.user?.avatar_url}
               alt={resolvedUsername ?? displayUsername}
               size="xs"
               fallback={resolvedUsername ?? displayUsername}
             />
-          </Link>
+          </ProfileLink>
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2">
-              <Link
-                href={profileHref}
+              <ProfileLink
+                username={resolvedUsername}
                 className="truncate text-sm font-semibold hover:underline"
               >
                 {displayUsername}
-              </Link>
+              </ProfileLink>
               <span
                 suppressHydrationWarning
                 className="text-xs tabular-nums text-muted"
@@ -698,26 +751,28 @@ export function CommentThread({
 
   return (
     <section className="border-t border-border" aria-label="Comments">
-      {threadedComments.length === 0 && (
+      {threadedComments.length === 0 && !cursor && (
         <div className="px-4 py-5 text-sm text-muted sm:px-6">
           {userId ? "No comments yet. Start the conversation." : "No comments yet."}
         </div>
       )}
 
-      {threadedComments.length > 0 && (
+      {(threadedComments.length > 0 || cursor) && (
         <>
           <ol className="flex flex-col">
             {threadedComments.slice(0, visibleRootCount).map((comment) => renderComment(comment))}
           </ol>
-          {threadedComments.length > visibleRootCount && (
+          {(threadedComments.length > visibleRootCount || cursor) && (
             <div className="border-b border-dashed border-muted/30 px-4 py-4 text-center sm:px-6">
               <button
                 type="button"
-                onClick={() => setVisibleRootCount((prev) => prev + 20)}
+                onClick={loadMore}
+                disabled={loadingMore}
                 className="text-sm font-medium text-accent hover:underline"
               >
-                Load more comments ({threadedComments.length - visibleRootCount} remaining)
+                {loadingMore ? "Loading comments…" : "Load more comments"}
               </button>
+              {loadError && <p role="alert">Couldn’t load comments. Try again.</p>}
             </div>
           )}
         </>

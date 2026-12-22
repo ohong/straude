@@ -104,8 +104,9 @@ export async function getPendingPosts(
     .eq("user_id", userId)
     .is("description", null)
     .eq("images", "[]")
-    .order("date", { ascending: false, referencedTable: "daily_usage" })
+    .order("daily_usage(date)", { ascending: false })
     .order("created_at", { ascending: false })
+    .order("id")
     .limit(5);
 
   return ((data ?? []) as FeedPostRow[]).map(normalizeFeedPost);

@@ -1,6 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { calendarSeries } from "./calendarSeries";
+import { useMemo, useState } from "react";
 import {
   LineChart,
   Line,
@@ -16,10 +18,24 @@ import {
 import { useAdminTheme } from "./AdminShell";
 import { formatDateMonDay as formatDate } from "@/lib/utils/dates";
 
-interface ModelUsageRow {
+export interface ModelUsageRow {
   date: string;
   claude_spend: number;
   codex_spend: number;
+}
+
+export function useModelUsageData() {
+  return useQuery({
+    queryKey: ["admin", "model-usage"],
+    queryFn: async () => {
+      const response = await fetch("/api/admin/model-usage");
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const rows: ModelUsageRow[] = await response.json();
+      return calendarSeries(rows, new Date().toISOString().slice(0, 10), Infinity, (date) => ({
+        date, claude_spend: 0, codex_spend: 0,
+      }));
+    },
+  });
 }
 
 type ViewMode = "cumulative" | "daily";
@@ -76,20 +92,9 @@ function Skeleton() {
 export function ModelUsageChart() {
   const { theme } = useAdminTheme();
   const isDark = theme === "dark";
-  const [data, setData] = useState<ModelUsageRow[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const { data, error } = useModelUsageData();
   const [range, setRange] = useState<string>("30d");
   const [view, setView] = useState<ViewMode>("daily");
-
-  useEffect(() => {
-    fetch("/api/admin/model-usage")
-      .then((res) => {
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        return res.json();
-      })
-      .then(setData)
-      .catch((err) => setError(err.message));
-  }, []);
 
   const cumulative = useMemo(() => {
     if (!data) return [];
@@ -159,7 +164,7 @@ export function ModelUsageChart() {
     <Tooltip
       formatter={(value, name) => [
         formatUsd(Number(value)),
-        name === "claude_spend" ? "Claude" : "Codex",
+        name === "claude_spend" ? "Claude" : "Other models",
       ]}
       labelFormatter={(label) => formatDate(String(label))}
       contentStyle={{
@@ -176,7 +181,7 @@ export function ModelUsageChart() {
   const sharedLegend = (
     <Legend
       formatter={(value: string) =>
-        value === "claude_spend" ? "Claude" : "Codex"
+        value === "claude_spend" ? "Claude" : "Other models"
       }
       wrapperStyle={{ fontSize: 12 }}
     />

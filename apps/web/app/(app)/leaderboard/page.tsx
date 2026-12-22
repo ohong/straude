@@ -9,14 +9,7 @@ import {
 } from "@/lib/data/leaderboard";
 import { firstRelation } from "@/lib/utils/first-relation";
 import { LeaderboardTable } from "@/components/app/leaderboard/LeaderboardTable";
-import type { LeaderboardEntry } from "@/types";
 import type { Metadata } from "next";
-
-type LeaderboardViewRow = Omit<LeaderboardEntry, "rank" | "streak"> & {
-  display_name: string | null;
-  total_cost: number | string;
-  total_output_tokens: number | string;
-};
 
 const LEADERBOARD_DESCRIPTION =
   "Who's logging the most AI usage? Individual & team rankings by token spend from the Strava for Claude Code.";
@@ -65,11 +58,11 @@ export default async function LeaderboardPage({
   )
     ? (period as LeaderboardPeriod)
     : "week";
-  const entries = (await loadLeaderboardEntries({
+  const entries = await loadLeaderboardEntries({
     period: leaderboardPeriod,
     region,
     limit: 50,
-  })) as LeaderboardViewRow[];
+  });
 
   // Fetch streaks + levels + team affiliation for all leaderboard users in parallel.
   // The leaderboard materialized views don't carry team_url/team_favicon_url, so
@@ -104,7 +97,7 @@ export default async function LeaderboardPage({
   }
 
   // Add rank numbers and streaks
-  const ranked: LeaderboardEntry[] = entries.map((entry, i) => ({
+  const ranked = entries.map((entry, i) => ({
       ...entry,
       rank: i + 1,
       total_cost: Number(entry.total_cost),
@@ -123,7 +116,9 @@ export default async function LeaderboardPage({
     itemListElement: ranked.slice(0, 10).map((entry, i) => ({
       "@type": "ListItem",
       position: i + 1,
-      url: `https://straude.com/u/${entry.username}`,
+      ...(entry.username
+        ? { url: `https://straude.com/u/${entry.username}` }
+        : { name: entry.display_name?.trim() || "Straude user" }),
     })),
   };
 
@@ -171,7 +166,7 @@ export default async function LeaderboardPage({
       <h1 className="sr-only">Claude Code Global Leaderboard</h1>
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(itemListJsonLd) }}
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(itemListJsonLd).replace(/</g, "\\u003c") }}
       />
       <script
         type="application/ld+json"

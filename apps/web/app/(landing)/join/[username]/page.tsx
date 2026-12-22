@@ -8,6 +8,7 @@ import { HalftoneCanvas } from "@/components/landing/HalftoneCanvas";
 import { RefCookie } from "./ref-cookie";
 import { Flame } from "lucide-react";
 import type { Metadata } from "next";
+import { loadReferralSpend } from "./spend";
 import { formatCurrency } from "@/lib/utils/format";
 
 export const revalidate = 0;
@@ -22,7 +23,7 @@ export async function generateMetadata({
 
   const { data: referrer } = await supabase
     .from("users")
-    .select("username, display_name, avatar_url, is_public")
+    .select("id, is_public")
     .eq("username", username)
     .single();
 
@@ -30,19 +31,7 @@ export async function generateMetadata({
     return { title: "Join Straude" };
   }
 
-  // Fetch total spend for description
-  const { data: user } = await supabase
-    .from("users")
-    .select("id")
-    .eq("username", username)
-    .single();
-
-  const { data: totalRows } = await supabase
-    .from("daily_usage")
-    .select("cost_usd")
-    .eq("user_id", user?.id ?? "");
-
-  const totalSpend = totalRows?.reduce((s, r) => s + Number(r.cost_usd), 0) ?? 0;
+  const { totalSpend } = await loadReferralSpend(referrer.id);
 
   const description =
     totalSpend > 0
@@ -50,6 +39,7 @@ export async function generateMetadata({
       : `@${username} just joined Straude. Race them to the top.`;
 
   return {
+    alternates: { canonical: `/join/${encodeURIComponent(username)}` },
     title: `Join @${username} on Straude`,
     description,
     openGraph: {
@@ -83,42 +73,15 @@ export default async function JoinPage({
   }
 
   // Fetch stats in parallel
-  const now = new Date();
-  const monthStart = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-01`;
-  const monthName = now.toLocaleString("en-US", { month: "long" });
-
-  const sevenDaysAgo = new Date(now.getTime() - 7 * 86400000)
-    .toISOString()
-    .slice(0, 10);
-
-  const [{ data: monthlyRows }, { data: weeklyRows }, { data: totalRows }, streakResult] =
+  const [{ monthName, monthlySpend, weeklySpend, totalSpend }, streakResult] =
     await Promise.all([
-      supabase
-        .from("daily_usage")
-        .select("cost_usd")
-        .eq("user_id", referrer.id)
-        .gte("date", monthStart),
-      supabase
-        .from("daily_usage")
-        .select("cost_usd")
-        .eq("user_id", referrer.id)
-        .gte("date", sevenDaysAgo),
-      supabase
-        .from("daily_usage")
-        .select("cost_usd")
-        .eq("user_id", referrer.id),
+      loadReferralSpend(referrer.id),
       supabase.rpc("calculate_user_streak", {
         p_user_id: referrer.id,
         p_freeze_days: 0,
       }),
     ]);
 
-  const monthlySpend =
-    monthlyRows?.reduce((s, r) => s + Number(r.cost_usd), 0) ?? 0;
-  const weeklySpend =
-    weeklyRows?.reduce((s, r) => s + Number(r.cost_usd), 0) ?? 0;
-  const totalSpend =
-    totalRows?.reduce((s, r) => s + Number(r.cost_usd), 0) ?? 0;
   const streak = (streakResult?.data as number) ?? 0;
 
   // Choose competitive headline
@@ -143,7 +106,7 @@ export default async function JoinPage({
       <div className="relative z-10 flex min-h-screen flex-col">
         <Navbar />
 
-        <main className="flex flex-1 flex-col items-center justify-center px-5 py-24 sm:py-20">
+        <main id="main-content" className="flex flex-1 flex-col items-center justify-center px-5 py-24 sm:py-20">
           <div className="mx-auto w-full max-w-md text-center">
             <div className="flex justify-center">
               <Avatar

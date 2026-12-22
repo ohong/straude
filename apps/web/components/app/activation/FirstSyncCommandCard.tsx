@@ -1,5 +1,6 @@
 "use client";
 
+import { useClipboardFeedback } from "@/lib/utils/useClipboardFeedback";
 import { useState } from "react";
 import Link from "next/link";
 import { ArrowRight, Check, Copy } from "lucide-react";
@@ -12,11 +13,15 @@ export function FirstSyncCommandCard({
 }: {
   surface: "feed" | "profile";
 }) {
-  const [copied, setCopied] = useState(false);
+  const { copied, copyText } = useClipboardFeedback();
+  const [copyFailed, setCopyFailed] = useState(false);
+  const showCopied = copied && !copyFailed;
   const location = `${surface}_empty_state`;
 
-  function handleCopy() {
-    navigator.clipboard.writeText(SYNC_COMMAND).then(() => {
+  async function handleCopy() {
+    const success = await copyText(SYNC_COMMAND);
+    setCopyFailed(!success);
+    if (success) {
       trackActivationEvent("sync_command_copied", {
         surface: "empty_state",
         cta_location: location,
@@ -24,9 +29,7 @@ export function FirstSyncCommandCard({
         activation_state: "sync_command_copied",
         is_authenticated: true,
       });
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 2_000);
-    });
+    }
   }
 
   return (
@@ -47,14 +50,14 @@ export function FirstSyncCommandCard({
         aria-label="Copy first sync command"
       >
         <span className="truncate text-foreground">{SYNC_COMMAND}</span>
-        {copied ? (
+        {showCopied ? (
           <Check size={16} className="shrink-0 text-accent" aria-hidden="true" />
         ) : (
           <Copy size={16} className="shrink-0 text-muted" aria-hidden="true" />
         )}
       </button>
-      <p className="mt-1.5 text-xs text-muted">
-        {copied ? "Copied to clipboard" : "Run this after a coding session"}
+      <p role="status" className="mt-1.5 text-xs text-muted">
+        {copyFailed ? <>Copy manually <code className="select-all">{SYNC_COMMAND}</code></> : showCopied ? "Copied to clipboard" : "Run this after a coding session"}
       </p>
 
       <div className="mt-5 flex flex-col items-center gap-3 sm:flex-row">

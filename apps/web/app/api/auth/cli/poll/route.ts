@@ -28,9 +28,10 @@ export async function POST(request: Request) {
     .eq("code", code)
     .eq("poll_secret_hash", pollSecretHash)
     .neq("status", "expired")
-    .single();
+    .maybeSingle();
 
-  if (error || !authCode) {
+  if (error) return NextResponse.json({ error: "Login unavailable" }, { status: 503 });
+  if (!authCode) {
     return NextResponse.json({ status: "expired" });
   }
 
@@ -64,9 +65,10 @@ export async function POST(request: Request) {
       .eq("poll_secret_hash", pollSecretHash)
       .is("redeemed_at", null)
       .select("user_id")
-      .single();
+      .maybeSingle();
 
-    if (redeemError || !redeemed?.user_id) {
+    if (redeemError) return NextResponse.json({ error: "Login unavailable" }, { status: 503 });
+    if (!redeemed?.user_id) {
       return NextResponse.json({ status: "expired" });
     }
 

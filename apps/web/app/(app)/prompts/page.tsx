@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import type { Metadata } from "next";
-import { createClient } from "@/lib/supabase/server";
+import { loadCommunityPrompts } from "@/lib/data/community-prompts";
 import { getAuthContext } from "@/lib/supabase/auth";
 import { firstRelation } from "@/lib/utils/first-relation";
 import { timeAgo } from "@/lib/utils/format";
@@ -14,23 +14,13 @@ type PromptListRow = Pick<PromptSubmission, "id" | "prompt" | "is_anonymous" | "
 export const metadata: Metadata = { title: "Prompts" };
 
 export default async function PromptsPage() {
-  const supabase = await createClient();
   const { identity } = await getAuthContext();
 
   if (!identity) {
     redirect("/login");
   }
 
-  const { data, error } = await supabase
-    .from("prompt_submissions")
-    .select(
-      "id,prompt,is_anonymous,created_at,status,user:users!prompt_submissions_user_id_fkey(username)"
-    )
-    .eq("is_public", true)
-    .eq("is_hidden", false)
-    .not("status", "in", "(shipped,rejected)")
-    .order("created_at", { ascending: false })
-    .limit(100);
+  const { data, error } = await loadCommunityPrompts(100);
 
   if (error) {
     throw new Error(error.message);

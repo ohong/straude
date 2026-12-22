@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef, useEffect, useCallback } from "react";
+import { useState, useRef, useEffect } from "react";
 import { Avatar } from "@/components/ui/Avatar";
 import { getMentionQuery } from "@/lib/utils/mentions";
 
@@ -43,28 +43,36 @@ export function MentionInput({
   const [mentionQuery, setMentionQuery] = useState<string | null>(null);
 
   const inputRef = useRef<HTMLInputElement | HTMLTextAreaElement>(null);
-  const dropdownRef = useRef<HTMLDivElement>(null);
-  const abortRef = useRef<AbortController | null>(null);
-  const debounceRef = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const visible = mentionQuery !== null && suggestions.length > 0;
 
-  const fetchSuggestions = useCallback(async (q: string) => {
-    abortRef.current?.abort();
+  useEffect(() => {
+    if (mentionQuery === null) return;
     const controller = new AbortController();
-    abortRef.current = controller;
+    const timer = setTimeout(async () => {
+      try {
+        const res = await fetch(
+          `/api/mentions?q=${encodeURIComponent(mentionQuery)}`,
+          { signal: controller.signal },
+        );
+        if (!res.ok) return;
+        const data = await res.json();
+        if (controller.signal.aborted) return;
+        setSuggestions(data.users ?? []);
+        setActiveIndex(0);
+      } catch {
+        // Aborted or offline.
+      }
+    }, 200);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [mentionQuery]);
 
-    try {
-      const res = await fetch(
-        `/api/mentions?q=${encodeURIComponent(q)}`,
-        { signal: controller.signal },
-      );
-      if (!res.ok) return;
-      const data = await res.json();
-      setSuggestions(data.users ?? []);
-      setActiveIndex(0);
-    } catch {
-      // aborted or network error — ignore
-    }
-  }, []);
+  function closeSuggestions() {
+    setMentionQuery(null);
+    setSuggestions([]);
+  }
 
   function handleInputChange(
     e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>,
@@ -74,13 +82,9 @@ export function MentionInput({
 
     const cursorPos = e.target.selectionStart ?? newValue.length;
     const q = getMentionQuery(newValue, cursorPos);
-    setMentionQuery(q);
-
-    if (q !== null) {
-      clearTimeout(debounceRef.current);
-      debounceRef.current = setTimeout(() => fetchSuggestions(q), 200);
-    } else {
+    if (q !== mentionQuery) {
       setSuggestions([]);
+      setMentionQuery(q);
     }
   }
 
@@ -100,8 +104,7 @@ export function MentionInput({
     const newValue =
       value.slice(0, atStart) + `@${user.username} ` + after;
     onChange(newValue);
-    setSuggestions([]);
-    setMentionQuery(null);
+    closeSuggestions();
 
     // Restore focus
     requestAnimationFrame(() => {
@@ -114,7 +117,12 @@ export function MentionInput({
   function handleKeyDown(
     e: React.KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>,
   ) {
-    if (suggestions.length > 0) {
+    if (e.key === "Escape" && mentionQuery !== null) {
+      e.preventDefault();
+      closeSuggestions();
+      return;
+    }
+    if (visible && getMentionQuery(value, e.currentTarget.selectionStart ?? value.length) === mentionQuery) {
       if (e.key === "ArrowDown") {
         e.preventDefault();
         setActiveIndex((i) => (i + 1) % suggestions.length);
@@ -128,12 +136,6 @@ export function MentionInput({
       if (e.key === "Enter" || e.key === "Tab") {
         e.preventDefault();
         selectUser(suggestions[activeIndex]);
-        return;
-      }
-      if (e.key === "Escape") {
-        e.preventDefault();
-        setSuggestions([]);
-        setMentionQuery(null);
         return;
       }
     }
@@ -150,37 +152,13 @@ export function MentionInput({
     }
   }
 
-  // Close dropdown on outside click
-  useEffect(() => {
-    function handleClick(e: MouseEvent) {
-      if (
-        dropdownRef.current &&
-        !dropdownRef.current.contains(e.target as Node) &&
-        inputRef.current &&
-        !inputRef.current.contains(e.target as Node)
-      ) {
-        setSuggestions([]);
-        setMentionQuery(null);
-      }
-    }
-    document.addEventListener("mousedown", handleClick);
-    return () => document.removeEventListener("mousedown", handleClick);
-  }, []);
-
-  // Cleanup on unmount
-  useEffect(() => {
-    return () => {
-      abortRef.current?.abort();
-      clearTimeout(debounceRef.current);
-    };
-  }, []);
-
   const sharedProps = {
     id,
     ref: inputRef as React.RefObject<HTMLInputElement & HTMLTextAreaElement>,
     value,
     onChange: handleInputChange,
     onKeyDown: handleKeyDown,
+    onBlur: closeSuggestions,
     placeholder,
     maxLength,
     disabled,
@@ -201,9 +179,8 @@ export function MentionInput({
         <input {...(sharedProps as React.InputHTMLAttributes<HTMLInputElement>)} />
       )}
 
-      {suggestions.length > 0 && mentionQuery !== null && (
+      {visible && (
         <div
-          ref={dropdownRef}
           role="listbox"
           aria-label="Mention suggestions"
           className="absolute left-0 top-full z-50 mt-1 w-64 overflow-hidden border border-border bg-background shadow-lg"
@@ -214,6 +191,7 @@ export function MentionInput({
               key={user.id}
               type="button"
               role="option"
+              tabIndex={-1}
               aria-selected={i === activeIndex}
               onMouseDown={(e) => {
                 e.preventDefault(); // prevent blur

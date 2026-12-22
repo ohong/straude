@@ -44,7 +44,7 @@ export async function sendNotificationEmail({
   ).replace(/\/+$/, "");
   const postUrl = `${appUrl}/post/${postId}`;
   const unsubscribeToken = createUnsubscribeToken(recipientUserId);
-  const unsubscribeUrl = `${appUrl}/api/unsubscribe?token=${unsubscribeToken}`;
+  const unsubscribeUrl = `${appUrl}/api/unsubscribe?token=${unsubscribeToken}${type === "comment" ? "" : "&kind=mention"}`;
   const fromEmail =
     process.env.RESEND_FROM_EMAIL ?? "notifications@straude.com";
 

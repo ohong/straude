@@ -3,6 +3,7 @@ import { after } from "@/lib/utils/after";
 import { createClient } from "@/lib/supabase/server";
 import { getServiceClient } from "@/lib/supabase/service";
 import { isFirstPartyPublicStorageUrl } from "@/lib/storage";
+import { mentionRecipients } from "@/lib/mention-recipients";
 import { parseMentions } from "@/lib/utils/mentions";
 import { sendNotificationEmail } from "@/lib/email/send-comment-email";
 import { checkAndAwardAchievements } from "@/lib/achievements";
@@ -163,7 +164,8 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     const isEnriching = wasBare && (body.title || body.description);
     if (isEnriching) {
       const db = getServiceClient();
-      db.rpc("increment_streak_freezes", { p_user_id: user.id, p_max: 7 }).then(() => {}, () => {});
+      const { error } = await db.rpc("increment_streak_freezes", { p_user_id: user.id, p_max: 7 });
+      if (error) console.error("[posts] streak freeze failed", error);
     }
 
     // Mention notifications — only when description was actually changed
@@ -171,23 +173,17 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       const mentionedUsernames = parseMentions(post.description);
       if (mentionedUsernames.length > 0) {
         const db = getServiceClient();
-        const { data: mentionedUsers } = await db
-          .from("users")
-          .select("id, username")
-          .in("username", mentionedUsernames);
-
-        const candidates = (mentionedUsers ?? []).filter(
-          (u) => u.id !== user.id,
-        );
+        const candidates = await mentionRecipients(user.id, user.id, mentionedUsernames);
 
         if (candidates.length > 0) {
-          // Deduplicate: skip users who already have a mention notification for this post.
+          // Comment mentions are independent of description edits.
           // Must use service client — RLS restricts notification reads to the owner,
           // so the post author can't see other users' notifications for dedup.
           const { data: existingNotifs, error: dedupError } = await db
             .from("notifications")
             .select("user_id")
             .eq("type", "mention")
+            .is("comment_id", null)
             .eq("post_id", id)
             .in("user_id", candidates.map((u) => u.id));
 
@@ -212,6 +208,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
             const { error: insertError } = await db.from("notifications").insert(mentionNotifs);
             if (insertError) {
               console.error("[notifications] insert failed:", insertError.message);
+              return;
             }
           }
 

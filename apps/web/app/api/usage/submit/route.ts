@@ -567,6 +567,13 @@ function adaptLegacyRequest(value: unknown): LegacyAdaptResult | { ok: false; er
   };
 }
 
+async function checkCrewAchievements(userId: string) {
+  const { data, error } = await getServiceClient().from("users")
+    .select("referred_by").eq("id", userId).single();
+  if (error) throw error;
+  if (data.referred_by) await checkAndAwardAchievements(data.referred_by, "referral");
+}
+
 function schedulePostCommitWork(
   userId: string,
   request: UsageSubmitRequestV2,
@@ -587,7 +594,9 @@ function schedulePostCommitWork(
 
   after(async () => {
     await Promise.allSettled([
-      checkAndAwardAchievements(userId, "usage"),
+      checkAndAwardAchievements(userId, "usage").catch((err) => console.error("[usage] achievement failed", err)),
+      successful.some((outcome) => outcome.status === "committed")
+        && checkCrewAchievements(userId).catch((err) => console.error("[usage] crew achievement failed", err)),
       Promise.resolve(
         getServiceClient().rpc("recalculate_user_level", { p_user_id: userId }),
       ),
