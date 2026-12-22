@@ -45,6 +45,10 @@ Published CLI 0.3.0 includes private workspace sync and requires ccusage 20.0.26
 - Automatic device merges respect devices you chose to keep separate, even through a third device. Repairs clear resolved pairs so they no longer block sync. Merges leave unrelated days and post titles alone.
 - Overlapping repairs can be undone in reverse order across time zones. Rollbacks stop if the repair history is incomplete or a later sync or edit changed the data.
 
+- **Pin web deployments to Node.js 24.** The Vercel web project no longer inherits the default Node.js major.
+
+- **Patched web dependencies.** Updated Sharp and DOMPurify, which process team favicons, and brought the PostCSS override up to the version requested by Next.js.
+
 - **Documented local-development commands run on the supported Bun toolchain.** The worktree Supabase stack and legacy status lookup reuse the running Bun executable. Under Node, the legacy lookup finds `bun` on `PATH`. `dev:local` writes the local Supabase environment before starting the web app.
 
 - **Admin usage value is no longer labeled as revenue.** The concentration card, API, and database function now describe the `daily_usage.cost_usd` aggregate as estimated API-equivalent usage value rather than customer payments.
