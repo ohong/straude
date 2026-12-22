@@ -13,55 +13,14 @@ import {
 import { sendDirectMessageEmail } from "@/lib/email/send-direct-message-email";
 import { rateLimit } from "@/lib/rate-limit";
 import type { MessageAttachmentInput } from "@/types";
+import { buildPairFilter, resolveConversationUser, USERNAME_RE, USER_ID_RE, type ConversationUser } from "@/lib/message-conversation";
 
-const USERNAME_RE = /^[a-zA-Z0-9_]{3,20}$/;
 const MAX_MESSAGE_LENGTH = 1000;
-
-interface ConversationUser {
-  id: string;
-  username: string | null;
-  avatar_url: string | null;
-  display_name: string | null;
-  is_public?: boolean;
-}
-
-function buildPairFilter(a: string, b: string) {
-  return `and(sender_id.eq.${a},recipient_id.eq.${b}),and(sender_id.eq.${b},recipient_id.eq.${a})`;
-}
-
-async function resolveConversationUser(viewerId: string, username: string) {
-  const db = getServiceClient();
-  const { data: counterpart, error } = await db
-    .from("users")
-    .select("id, username, avatar_url, display_name, is_public")
-    .eq("username", username)
-    .maybeSingle();
-
-  if (error || !counterpart) {
-    return null;
-  }
-
-  if (counterpart.id === viewerId) {
-    return counterpart as ConversationUser;
-  }
-
-  if (counterpart.is_public) {
-    return counterpart as ConversationUser;
-  }
-
-  const { data: existingThread } = await db
-    .from("direct_messages")
-    .select("id")
-    .or(buildPairFilter(viewerId, counterpart.id))
-    .limit(1)
-    .maybeSingle();
-
-  return existingThread ? (counterpart as ConversationUser) : null;
-}
 
 async function fireDirectMessageNotificationEmail(opts: {
   recipientUserId: string;
   actorUsername: string;
+  conversationKey: string;
   content: string;
   idempotencyKey: string;
 }) {
@@ -101,6 +60,7 @@ async function fireDirectMessageNotificationEmail(opts: {
       recipientUserId: opts.recipientUserId,
       recipientEmail: email,
       actorUsername: opts.actorUsername,
+      conversationKey: opts.conversationKey,
       content: opts.content,
       idempotencyKey: opts.idempotencyKey,
     });
@@ -126,7 +86,7 @@ export async function GET(request: NextRequest) {
   );
   const before = request.nextUrl.searchParams.get("before")?.trim() ?? "";
 
-  if (!USERNAME_RE.test(username)) {
+  if (!USERNAME_RE.test(username) && !USER_ID_RE.test(username)) {
     return NextResponse.json({ error: "Invalid recipient" }, { status: 400 });
   }
 
@@ -235,7 +195,7 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  if (!USERNAME_RE.test(normalizedUsername)) {
+  if (!USERNAME_RE.test(normalizedUsername) && !USER_ID_RE.test(normalizedUsername)) {
     return NextResponse.json({ error: "Invalid recipient" }, { status: 400 });
   }
   if (normalizedContent.length > MAX_MESSAGE_LENGTH) {
@@ -305,6 +265,7 @@ export async function POST(request: NextRequest) {
     await fireDirectMessageNotificationEmail({
       recipientUserId: counterpart.id,
       actorUsername: sender.username ?? "Someone",
+      conversationKey: sender.username ?? sender.id,
       content: emailContent,
       idempotencyKey: `dm-notif/${message.id}`,
     });
@@ -326,7 +287,7 @@ export async function PATCH(request: NextRequest) {
   const { with: username } = await request.json();
   const normalizedUsername = typeof username === "string" ? username.trim() : "";
 
-  if (!USERNAME_RE.test(normalizedUsername)) {
+  if (!USERNAME_RE.test(normalizedUsername) && !USER_ID_RE.test(normalizedUsername)) {
     return NextResponse.json({ error: "Invalid recipient" }, { status: 400 });
   }
 

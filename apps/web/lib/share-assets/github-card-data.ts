@@ -1,3 +1,4 @@
+import { queryLeaderboardRank } from "@/lib/data/leaderboard";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { fromMicrodollars, toMicrodollars } from "@/lib/usage-view";
 import { prettifyModel } from "@/lib/utils/post-share";
@@ -11,7 +12,6 @@ export interface GithubCardData {
   active_days_last_30: number;
   level: number | null;
   global_rank: number | null;
-  total_users: number | null;
   primary_model: string;
   contribution_data: Array<{ date: string; cost_usd: number }>;
 }
@@ -81,7 +81,7 @@ export async function getGithubCardData(
     { data: recentRows },
     total_cost,
     { data: levelRow },
-    { data: leaderboardEntry },
+    global_rank,
   ] = await Promise.all([
     supabase.rpc("calculate_user_streak", { p_user_id: profile.id }),
     supabase
@@ -96,11 +96,7 @@ export async function getGithubCardData(
       .select("level")
       .eq("user_id", profile.id)
       .maybeSingle(),
-    supabase
-      .from("leaderboard_weekly")
-      .select("total_cost")
-      .eq("user_id", profile.id)
-      .maybeSingle(),
+    queryLeaderboardRank("week", profile.id, null, supabase),
   ]);
 
   // Contribution data for heatmap (84 days)
@@ -117,25 +113,6 @@ export async function getGithubCardData(
   // Primary model from recent rows
   const primary_model = resolvePrimaryModel(recentRows ?? []);
 
-  // Rank: count users with higher weekly cost
-  let global_rank: number | null = null;
-  let total_users: number | null = null;
-
-  if (leaderboardEntry) {
-    const userCost = Number(leaderboardEntry.total_cost);
-    const [{ count: aboveCount }, { count: totalCount }] = await Promise.all([
-      supabase
-        .from("leaderboard_weekly")
-        .select("*", { count: "exact", head: true })
-        .gt("total_cost", userCost),
-      supabase
-        .from("leaderboard_weekly")
-        .select("*", { count: "exact", head: true }),
-    ]);
-    global_rank = (aboveCount ?? 0) + 1;
-    total_users = totalCount ?? 0;
-  }
-
   return {
     username: profile.username ?? "anonymous",
     display_name: profile.display_name,
@@ -144,7 +121,6 @@ export async function getGithubCardData(
     active_days_last_30,
     level: levelRow ? Number(levelRow.level) : null,
     global_rank,
-    total_users,
     primary_model,
     contribution_data,
   };

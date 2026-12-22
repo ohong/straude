@@ -30,9 +30,6 @@ export const metadata: Metadata = {
   },
   description:
     "Log daily usage from Claude Code, Codex, and other coding tools. Track tokens, estimated API cost, and streaks.",
-  alternates: {
-    canonical: "/",
-  },
   openGraph: {
     type: "website",
     siteName: "Straude",

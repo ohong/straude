@@ -8,7 +8,6 @@ import {
 } from "@/lib/supabase/auth";
 import { Sidebar } from "@/components/app/shared/Sidebar";
 import { LazyRightSidebar } from "@/components/app/shared/RightSidebar";
-import { InviteButton } from "@/components/app/profile/InviteButton";
 import { ResponsiveShellFrame } from "@/components/app/shared/ResponsiveShellFrame";
 import { GuestHeader, GuestMobileNav } from "@/components/app/shared/GuestHeader";
 import { CommandPalette } from "@/components/app/shared/CommandPalette";
@@ -33,30 +32,26 @@ async function measure<T>(operation: () => Promise<T>): Promise<[T, number]> {
 }
 
 function formatLatestPosts(rows: LatestPostRow[]) {
-  return rows
-    .map((row) => {
-      // Prefer the usage date (user's local date) over created_at (UTC timestamp)
-      const usageDate = firstRelation(row.daily_usage)?.date;
-      const sortKey = usageDate ?? row.created_at;
-      const displayDate = usageDate
-        ? new Date(usageDate + "T12:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })
-        : new Date(row.created_at).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
-      return { id: row.id, title: row.title ?? "Untitled", date: displayDate, sortKey };
-    })
-    .sort((a, b) => b.sortKey.localeCompare(a.sortKey));
+  return rows.map((row) => {
+    const usageDate = firstRelation(row.daily_usage)?.date;
+    const displayDate = usageDate
+      ? new Date(usageDate + "T12:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })
+      : new Date(row.created_at).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+    return { id: row.id, title: row.title ?? "Untitled", date: displayDate };
+  });
 }
 
 const loadLatestPosts = cache(async (userId: string) => {
   const supabase = await createClient();
   // Order by daily_usage.date so backfills (which insert many posts in the same
-  // second) still surface the most recent activity. !inner is required for
-  // referencedTable ordering to apply to the parent rows.
+  // second) still surface the most recent activity.
   const { data } = await supabase
     .from("posts")
     .select("id, title, created_at, daily_usage:daily_usage!posts_daily_usage_id_fkey!inner(date)")
     .eq("user_id", userId)
-    .order("date", { ascending: false, referencedTable: "daily_usage" })
+    .order("daily_usage(date)", { ascending: false })
     .order("created_at", { ascending: false })
+    .order("id")
     .limit(3);
 
   return formatLatestPosts((data ?? []) as LatestPostRow[]);
@@ -101,17 +96,6 @@ function SidebarFallback({ profile }: { profile: ShellProfile | null }) {
           <Skeleton className="h-4 w-3/4" />
         </div>
       </div>
-      {username && (
-        <div className="border-b border-border p-6">
-          <p className="mb-1 text-xs font-semibold uppercase tracking-widest text-muted">
-            Grow Your Crew
-          </p>
-          <p className="mb-3 text-sm text-muted">
-            Invite a training partner. See who racks up more.
-          </p>
-          <InviteButton username={username} />
-        </div>
-      )}
       <div className="mt-auto border-t border-border p-6">
         <Skeleton className="mb-3 h-3 w-20" />
         <Skeleton className="h-8 w-28" />
@@ -137,6 +121,7 @@ async function DeferredSidebar({
     latestPosts,
     usageTotals,
     streakRes,
+    visibility,
   ] = await Promise.all([
     supabase
       .from("follows")
@@ -156,10 +141,12 @@ async function DeferredSidebar({
       p_user_id: userId,
       p_freeze_days: profile?.streak_freezes ?? 0,
     }),
+    supabase.from("users").select("is_public").eq("id", userId).single(),
   ]);
 
   return (
     <Sidebar
+      isPublic={visibility.data?.is_public === true}
       username={profile?.username ?? null}
       avatarUrl={profile?.avatar_url ?? null}
       displayName={profile?.display_name ?? null}

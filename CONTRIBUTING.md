@@ -21,13 +21,13 @@ bun run local:setup   # starts local Supabase, writes .env.local, seeds demo dat
 bun run dev           # http://localhost:3000
 ```
 
-Enable the pre-push hook so you can't push code that fails CI:
+Enable the pre-push hook to run the local subset of CI checks:
 
 ```bash
 git config core.hooksPath .githooks
 ```
 
-Prerequisites: Bun ≥ 1.3.3, Node ≥ 20, Docker (for local Supabase). The pre-push hook runs knip, lint, typecheck, build, and tests — matching CI.
+Prerequisites: Bun ≥ 1.3.3, Node ≥ 20, Docker (for local Supabase). The pre-push hook runs Knip, migration checks, web lint, typechecking, builds, and unit tests. CI also runs real Supabase integration tests, browser journeys, and installed CLI checks across operating systems.
 
 ## Filing a Good Issue
 
@@ -100,7 +100,8 @@ Run tests:
 ```bash
 bun --cwd apps/web test                  # runtime (local HTTP transport and native image processing)
 bun --cwd apps/web test:integration      # integration (vitest + real Supabase)
-bun --cwd apps/web test:e2e              # e2e (playwright, chromium)
+(cd apps/web && bunx playwright install chromium webkit)  # First time only
+bun --cwd apps/web test:e2e              # Playwright
 bun --cwd packages/cli test              # built CLI, native collector, HTTP and disk integration
 ```
 

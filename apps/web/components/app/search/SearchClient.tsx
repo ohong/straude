@@ -12,9 +12,11 @@ export type SearchUser = Pick<
 >;
 
 export default function SearchClient({
+  initialError = false,
   initialQuery,
   initialResults,
 }: {
+  initialError?: boolean;
   initialQuery: string;
   initialResults: SearchUser[];
 }) {
@@ -24,7 +26,7 @@ export default function SearchClient({
   const timerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
 
   const activeRequest = useRef<AbortController | null>(null);
-  const [error, setError] = useState(false);
+  const [error, setError] = useState(initialError);
   useEffect(() => () => {
     clearTimeout(timerRef.current);
     activeRequest.current?.abort();

@@ -122,6 +122,11 @@ export function PanelSheet({
 
       <div
         ref={panelRef}
+        onClick={(event) => {
+          if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+          const link = (event.target as Element).closest("a");
+          if (link?.origin === window.location.origin && link.target !== "_blank") onClose();
+        }}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}

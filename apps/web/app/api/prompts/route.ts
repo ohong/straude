@@ -1,3 +1,4 @@
+import { loadCommunityPrompts } from "@/lib/data/community-prompts";
 import { NextResponse, type NextRequest } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { getServiceClient } from "@/lib/supabase/service";
@@ -27,22 +28,13 @@ export async function GET(request: NextRequest) {
   const limit = Math.min(Math.max(Number(request.nextUrl.searchParams.get("limit")) || 20, 1), 50);
   const offset = Math.max(Number(request.nextUrl.searchParams.get("offset")) || 0, 0);
 
-  const { data, error } = await supabase
-    .from("prompt_submissions")
-    .select(
-      "id,prompt,is_anonymous,status,created_at,user:users!prompt_submissions_user_id_fkey(username)"
-    )
-    .eq("is_public", true)
-    .eq("is_hidden", false)
-    .not("status", "in", "(shipped,rejected)")
-    .order("created_at", { ascending: false })
-    .range(offset, offset + limit - 1);
+  const { data, error } = await loadCommunityPrompts(limit, offset);
 
   if (error) {
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
 
-  return NextResponse.json({ prompts: data ?? [] });
+  return NextResponse.json({ prompts: data });
 }
 
 export async function POST(request: NextRequest) {
@@ -87,7 +79,7 @@ export async function POST(request: NextRequest) {
 
   const since = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
 
-  const { count, error: countError } = await supabase
+  const { count, error: countError } = await getServiceClient()
     .from("prompt_submissions")
     .select("id", { count: "exact", head: true })
     .eq("user_id", user.id)

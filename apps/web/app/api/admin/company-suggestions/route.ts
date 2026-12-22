@@ -1,3 +1,4 @@
+import { loadAllPages } from "@/lib/data/all-pages";
 import { NextResponse, type NextRequest } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { getServiceClient } from "@/lib/supabase/service";
@@ -32,6 +33,7 @@ export async function GET(request: NextRequest) {
       "id,user_id,company_name,company_url,policy_description,source_url,status,is_hidden,admin_notes,created_at,updated_at,reviewed_at,user:users!company_suggestions_user_id_fkey(username,display_name)"
     )
     .order("created_at", { ascending: false })
+    .order("id")
     .range(offset, offset + limit - 1);
 
   if (statusFilter && statusFilter !== "all") {
@@ -43,7 +45,7 @@ export async function GET(request: NextRequest) {
 
   const [rowsRes, countsRes] = await Promise.all([
     query,
-    db.from("company_suggestions").select("status,is_hidden"),
+    loadAllPages((start, end) => db.from("company_suggestions").select("status,is_hidden").order("id").range(start, end)),
   ]);
 
   if (rowsRes.error || countsRes.error) {

@@ -18,6 +18,7 @@ import { cn } from "@/lib/utils/cn";
 import { BoltIcon } from "@/components/landing/icons";
 import { createClient } from "@/lib/supabase/client";
 import { fetchAppCounts } from "@/lib/query/app-counts";
+import { useMarkNotificationsRead } from "@/components/app/notifications/useMarkNotificationsRead";
 import { fetchNotifications } from "@/lib/query/notifications";
 import { queryKeys } from "@/lib/query/keys";
 import { timeAgo, notificationMessage, notificationHref } from "@/lib/utils/notifications";
@@ -47,6 +48,7 @@ export function TopHeader({
   const router = useRouter();
 
   const [profileOpen, setProfileOpen] = useState(false);
+  const markRead = useMarkNotificationsRead();
   const [notifOpen, setNotifOpen] = useState(false);
 
   const profileRef = useRef<HTMLDivElement>(null);
@@ -102,54 +104,26 @@ export function TopHeader({
   // Initial unread count fetch + mark as returning user + listen for external changes.
   // The full notifications list stays lazy until the menu is opened.
   useEffect(() => {
-    function refreshCounts() {
+    function handleSync(event: Event) {
       void queryClient.invalidateQueries({ queryKey: queryKeys.appCounts() });
-      if (notifOpen) {
-        void queryClient.invalidateQueries({
-          queryKey: queryKeys.notifications(),
-        });
+      if (event.type === "notifications-updated") {
+        void queryClient.invalidateQueries({ queryKey: queryKeys.notifications() });
       }
     }
 
     try { localStorage.setItem("straude_returning", "1"); } catch {}
-    function handleSync() {
-      refreshCounts();
-    }
     window.addEventListener("notifications-updated", handleSync);
     window.addEventListener("messages-updated", handleSync);
     return () => {
       window.removeEventListener("notifications-updated", handleSync);
       window.removeEventListener("messages-updated", handleSync);
     };
-  }, [notifOpen, queryClient]);
+  }, [queryClient]);
 
   async function handleLogout() {
     const supabase = createClient();
     await supabase.auth.signOut();
     router.push("/");
-  }
-
-  async function handleMarkAllRead() {
-    await fetch("/api/notifications", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ all: true }),
-    });
-    queryClient.setQueryData<Awaited<ReturnType<typeof fetchNotifications>>>(
-      queryKeys.notifications(),
-      (previous) => ({
-        notifications:
-          previous?.notifications.map((n) => ({ ...n, read: true })) ?? [],
-        unread_count: 0,
-      }),
-    );
-    queryClient.setQueryData<Awaited<ReturnType<typeof fetchAppCounts>>>(
-      queryKeys.appCounts(),
-      (previous) => ({
-        notification_unread_count: 0,
-        message_unread_count: previous?.message_unread_count ?? 0,
-      }),
-    );
   }
 
   return (
@@ -234,7 +208,8 @@ export function TopHeader({
                   {unreadCount > 0 && (
                     <button
                       type="button"
-                      onClick={handleMarkAllRead}
+                      disabled={markRead.isPending}
+                      onClick={() => markRead.mutate(null)}
                       className="text-xs text-muted hover:text-foreground"
                     >
                       Mark all read
@@ -242,7 +217,8 @@ export function TopHeader({
                   )}
                 </div>
                 <div className="max-h-[60vh] overflow-y-auto sm:max-h-80" style={{ WebkitOverflowScrolling: "touch" }}>
-                  {notificationsQuery.isLoading ? (
+                  {markRead.isError && <p role="alert" className="px-4 py-2 text-sm text-error">Couldn’t mark notifications read. Try again.</p>}
+                  {notificationsQuery.isFetching ? (
                     <p className="px-4 py-6 text-center text-sm text-muted">
                       Loading notifications...
                     </p>
@@ -261,38 +237,7 @@ export function TopHeader({
                         href={notificationHref(n)}
                         onClick={() => {
                           setNotifOpen(false);
-                          if (!n.read) {
-                            queryClient.setQueryData<
-                              Awaited<ReturnType<typeof fetchNotifications>>
-                            >(queryKeys.notifications(), (previous) => ({
-                              notifications:
-                                previous?.notifications.map((x) =>
-                                  x.id === n.id ? { ...x, read: true } : x,
-                                ) ?? [],
-                              unread_count: Math.max(
-                                0,
-                                (previous?.unread_count ?? unreadCount) - 1,
-                              ),
-                            }));
-                            queryClient.setQueryData<
-                              Awaited<ReturnType<typeof fetchAppCounts>>
-                            >(queryKeys.appCounts(), (previous) =>
-                              previous
-                                ? {
-                                    ...previous,
-                                    notification_unread_count: Math.max(
-                                      0,
-                                      previous.notification_unread_count - 1,
-                                    ),
-                                  }
-                                : previous,
-                            );
-                            fetch("/api/notifications", {
-                              method: "PATCH",
-                              headers: { "Content-Type": "application/json" },
-                              body: JSON.stringify({ ids: [n.id] }),
-                            });
-                          }
+                          if (!n.read) markRead.mutate(n.id);
                         }}
                         className={cn(
                           "flex items-start gap-3 px-4 py-3 hover:bg-subtle",
@@ -350,12 +295,12 @@ export function TopHeader({
             {profileOpen && (
               <div className="fixed right-2 top-[57px] z-50 w-48 rounded border border-border bg-background shadow-lg sm:absolute sm:right-0 sm:top-full sm:mt-1">
                 <Link
-                  href={`/u/${username ?? ""}`}
+                  href={username ? `/u/${username}` : "/settings"}
                   className="flex items-center gap-3 px-4 py-2.5 text-sm hover:bg-subtle"
                   onClick={() => setProfileOpen(false)}
                 >
                   <User size={16} aria-hidden="true" />
-                  View Profile
+                  {username ? "View Profile" : "Set up profile"}
                 </Link>
                 <Link href="/challenges" className="flex items-center gap-3 px-4 py-2.5 text-sm hover:bg-subtle" onClick={() => setProfileOpen(false)}>
                   <User size={16} aria-hidden="true" /> Build challenges
