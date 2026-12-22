@@ -11,6 +11,7 @@ export interface DashboardData {
   username: string | null;
   level: number | null;
   streak: number;
+  window_end?: string;
   daily: Array<{ date: string; cost_usd: number }>;
   week_cost: number;
   prev_week_cost: number;
@@ -36,7 +37,7 @@ export interface PushSummaryProps {
 export function PushSummary({ dashboard, postUrl }: PushSummaryProps) {
   const username = dashboard.username?.trim();
   // Last 7 days for bar chart
-  const today = new Date().toISOString().slice(0, 10);
+  const today = dashboard.window_end ?? new Date().toISOString().slice(0, 10);
   const costs = new Map(dashboard.daily.map(row => [row.date, row.cost_usd]));
   const last7 = listCalendarDates(addCalendarDays(today, -6), today)
     .map(date => ({ date, cost_usd: costs.get(date) ?? 0 }));

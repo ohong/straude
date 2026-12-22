@@ -14,6 +14,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import {
   parseUsageSubmitV2,
   type UsageSubmitRequestV2,
@@ -43,6 +44,7 @@ export interface PendingUsageBatch {
   account_key: string;
   request: UsageSubmitRequestV2;
   requested_dates: string[];
+  settled_hashes?: Record<string, string>;
   explicit_dates?: string[];
   /** Last date proven contiguous for automatic-sync watermark advancement. */
   watermark_date?: string;
@@ -165,6 +167,9 @@ function parseOutbox(value: unknown): OutboxState | null {
       return null;
     }
     const requestedDates = batch.requested_dates as string[];
+    const hashes = batch.settled_hashes;
+    if (hashes !== undefined && (!hashes || typeof hashes !== "object" || Array.isArray(hashes)
+      || Object.values(hashes).some(hash => typeof hash !== "string" || !/^[a-f0-9]{64}$/.test(hash)))) return null;
     if (batch.explicit_dates !== undefined && (!Array.isArray(batch.explicit_dates)
       || batch.explicit_dates.some(date => !requestedDates.includes(date)))) return null;
     try {
@@ -201,6 +206,7 @@ function parseOutbox(value: unknown): OutboxState | null {
       account_key: batch.account_key,
       request: parsedRequest.value,
       requested_dates: requestedDates,
+      ...(hashes ? { settled_hashes: hashes as Record<string, string> } : {}),
       ...(batch.explicit_dates ? { explicit_dates: batch.explicit_dates } : {}),
       ...(typeof batch.after_request_id === "string" ? { after_request_id: batch.after_request_id } : {}),
       ...(typeof batch.after_date === "string" ? { after_date: batch.after_date } : {}),
@@ -316,7 +322,7 @@ export function replacePendingBatch(
         batch.account_key === previous.account_key
         && batch.request.request_id === previous.request.request_id
       ));
-      if (index === -1 || JSON.stringify(batches[index]) !== JSON.stringify(previous)) {
+      if (index === -1 || !isDeepStrictEqual(batches[index], previous)) {
         throw new Error("Pending usage changed during recollection. Retry without modifying the outbox.");
       }
       batches.splice(index, 1, ...parts);
@@ -332,14 +338,17 @@ export function removePendingBatch(
   requestId: string,
   { paths = DEFAULT_PATHS, committed }: {
     paths?: SyncStatePaths;
-    committed?: { watermark?: string; remaining: PendingUsageBatch[] };
+    committed?: { watermark?: string; remaining: PendingUsageBatch[]; settledHashes?: Record<string, string> };
   } = {},
 ): void {
   function unlockNext(batches: PendingUsageBatch[]) {
     if (!committed) return;
     const next = batches.find(batch => batch.after_request_id === requestId);
     // A permanent rejection can shorten a retry's safe watermark.
-    if (next && next.after_date === committed.watermark) delete next.after_request_id;
+    if (next && next.after_date === committed.watermark) {
+      delete next.after_request_id;
+      next.settled_hashes = committed.settledHashes;
+    }
   }
   withFileLock(
     `${paths.outbox}.lock`,

@@ -196,6 +196,7 @@ export async function GET(request: Request) {
       username: profile.username,
       level: levelRow ? Number(levelRow.level) : null,
       streak,
+      window_end: todayStr,
       daily,
       week_cost,
       prev_week_cost,

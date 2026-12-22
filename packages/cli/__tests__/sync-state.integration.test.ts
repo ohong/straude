@@ -646,18 +646,41 @@ it("does not complete a saved migration after its predecessor was permanently re
   expect(sent.at(-1)?.authoritative_correction).toBeUndefined();
 });
 
-it("waits for Retry-After and resumes the same part of an interactive range", async () => {
+it("reports permanent rejections when a retry fails", async () => {
+  const { account_key, directory, pushCommand } = await isolatedSync();
+  const saved = batch();
+  const dates = ["2026-07-22", "2026-07-23"];
+  saved.request.entries = dates.map(date => ({ ...saved.request.entries[0]!, date }));
+  upsertPendingBatch({ ...saved, account_key, requested_dates: dates, range_mode: "explicit_days" },
+    syncStatePathsForDirectory(directory));
+  const error = vi.spyOn(console, "error");
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(Response.json({
+    request_id: saved.request.request_id,
+    outcomes: [
+      { date: dates[0], status: "permanent_error", error: { code: "usage_regression_rejected", message: "smaller" } },
+      { date: dates[1], status: "retryable_error", error: { code: "busy", message: "retry", retry_after_ms: 1 } },
+    ],
+  })).mockResolvedValueOnce(Response.json({ error: "Unavailable" }, { status: 503, headers: { "Retry-After": "60" } })));
+  expect(await pushCommand({ days: 2, nonInteractive: true })).toBe(75);
+  expect(error).toHaveBeenCalledWith("Sync error: Unavailable");
+  expect(error).toHaveBeenCalledWith("2026-07-22: usage_regression_rejected: smaller");
+});
+
+it.each(["interactive", "unchanged", "changed first day", "changed retry day"])("resumes a rate-limited split range (%s)", async scenario => {
   const { directory, pushCommand } = await isolatedSync();
   const { addCalendarDays, localDateToCalendarDate } = await import("../src/lib/calendar.js");
   const { _setCcusageCommandForTests } = await import("../src/lib/ccusage.js");
   const { setInteractiveOverride } = await import("../src/lib/prompt.js");
-  setInteractiveOverride(true);
+  const interactive = scenario === "interactive";
+  setInteractiveOverride(interactive);
   const today = localDateToCalendarDate(new Date());
+  const yesterday = addCalendarDays(today, -1);
   const fixture = join(directory, "daily.json");
-  writeFileSync(fixture, JSON.stringify({ daily: [day(addCalendarDays(today, -1), 900), day(today, 900)] }));
+  writeFileSync(fixture, JSON.stringify({ daily: [day(yesterday, 900), day(today, 900)] }));
   _setCcusageCommandForTests({ cmd: process.execPath, args: ["-e",
     "process.stdout.write(require('fs').readFileSync(process.argv[1]))", fixture, "--"] });
   const sent: string[] = [];
+  const dates: string[] = [];
   const timer = setTimeout;
   const waits: number[] = [];
   vi.stubGlobal("setTimeout", (callback: () => void, delay: number) => {
@@ -668,12 +691,20 @@ it("waits for Retry-After and resumes the same part of an interactive range", as
     if (!url.endsWith("/submit")) return Response.json({}, { status: 404 });
     const request = JSON.parse(String(options.body));
     sent.push(request.request_id);
+    dates.push(...request.entries.map((entry: { date: string }) => entry.date));
     if (sent.length === 2) return Response.json({}, { status: 429, headers: { "Retry-After": "60" } });
     return Response.json({ request_id: request.request_id, outcomes: [{ date: request.entries[0].date, status: "committed" }] });
   });
-  expect(await pushCommand({ days: 30 })).toBe(0);
-  expect(waits).toEqual([60000]);
-  expect(sent).toHaveLength(3);
+  const options = { days: 30, nonInteractive: !interactive };
+  if (!interactive) expect(await pushCommand(options)).toBe(75);
+  const changed = scenario === "changed first day" ? yesterday : scenario === "changed retry day" ? today : undefined;
+  if (changed) {
+    writeFileSync(fixture, JSON.stringify({ daily: [yesterday, today].map(date => day(date, date === changed ? 901 : 900)) }));
+  }
+  expect(await pushCommand(options)).toBe(0);
+  expect(waits).toEqual(interactive ? [60000] : []);
+  expect(dates).toEqual([yesterday, today, today, ...(changed ? [changed] : [])]);
+  if (changed) expect(sent.slice(0, 3)).not.toContain(sent[3]);
   expect(sent[0]).not.toBe(sent[1]);
   expect(sent[1]).toBe(sent[2]);
   expect(loadPendingBatches(syncStatePathsForDirectory(directory))).toEqual([]);
