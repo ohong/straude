@@ -17,7 +17,7 @@ bunx straude
 npm install -g straude
 ```
 
-**Requirements**: Node.js >= 20
+**Requirements**: Node.js `^20.20.0 || >=22.22.0`
 
 ## Quick Start
 
@@ -40,7 +40,7 @@ With no command argument, runs the push flow: logs in if needed, then syncs usag
 Authenticate with Straude via browser.
 
 1. Opens a browser to the Straude verification page
-2. Polls for confirmation every 2 seconds (up to 5 minutes)
+2. Polls for confirmation every 2 seconds (up to 10 minutes)
 3. Saves the auth token to `~/.straude/config.json`
 
 ```bash
@@ -77,9 +77,9 @@ straude push --dry-run        # Collect usage without submitting it
 | First sync or pending protocol migration | Last 3 days, including today |
 | Collector upgrade detected | Last 30 days, including today |
 | Previously pushed today | Today only (re-sync) |
-| Previously pushed before today | Up to 7 consecutive days starting with the last committed date or the oldest accepted date, whichever is later |
+| Previously pushed before today | Up to 7 consecutive days starting with the last synced date or the oldest accepted date, whichever is later |
 
-Rechecking the last committed day picks up late activity. Run again to continue
+Rechecking the last synced day picks up late activity. Run again to continue
 catching up. After a collector upgrade, the next eligible normal sync resubmits
 the last 30 days so corrected totals can replace older ones.
 
@@ -193,7 +193,7 @@ Auth tokens and sync state are stored in `~/.straude/config.json` with `0o600` p
 | `token` | CLI JWT token from login |
 | `username` | Username at time of login |
 | `api_url` | API base URL (default: `https://straude.com`) |
-| `last_push_date` | Last contiguous committed date (the smart-sync watermark) |
+| `last_push_date` | Last date processed by automatic sync |
 | `device_name` | Name sent on sync (defaults to the hostname) |
 | `ccusage_version_pushed` | Collector version used to detect upgrades |
 | `usage_protocol_v2_migration_completed_at` | Marks completion of the bounded v2 migration sync |
@@ -210,12 +210,17 @@ one machine does not transfer or collide with the first account's usage. Legacy
 
 Pending v2 requests are durably stored in `~/.straude/pending-sync.json` before
 submission. A sync lock prevents overlapping writers, and dates requested by a
-second automatic run are queued for the lock holder. Committed outcomes advance
-the watermark; retryable or unresolved dates remain in the outbox with the same
-request ID and content hash. If the saved collector is no longer supported,
-the CLI recollects the pending dates with the upgraded collector before retrying.
-Permanently rejected dates leave the retry queue. The contiguous watermark
-stays behind the failed date.
+second automatic run are queued for the lock holder. Retryable or unresolved
+dates remain in the outbox with the same request ID and content hash. If the saved
+collector is no longer supported, the CLI recollects the pending dates with the
+upgraded collector before retrying.
+
+If Straude rejects a smaller local snapshot for a past date,
+incremental sync and collector upgrades warn and continue. Straude keeps the
+stored date and excludes it from the sync totals. Restore complete logs and
+run `straude push --date YYYY-MM-DD` to retry it. A smaller snapshot still
+fails for today, explicit ranges, first sync and migration. Other permanent
+errors still block automatic progress.
 
 ## Troubleshooting
 

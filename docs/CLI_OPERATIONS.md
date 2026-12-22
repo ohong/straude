@@ -36,16 +36,25 @@ through `20261221090700` in timestamp order before running repairs or rollbacks.
 ## Snapshot recovery
 
 Trusted online ccusage snapshots can update prices and token categories while
-preserving or increasing each source's total tokens. A smaller source snapshot
-rejects the entire date with `usage_regression_rejected`; the CLI prints the date
-and instructions, retains its previous watermark, and recollects on the next run.
-Restore complete local logs before retrying. Retries never report skipped data
-as committed. Unpartitioned legacy submissions cannot add a second copy after a
-date has switched to per-agent accounting.
+preserving or increasing each source's total tokens. If the server rejects a smaller
+snapshot, it rejects the whole date with `usage_regression_rejected`. During incremental
+sync and collector upgrades, CLI 0.4.1 and later warn and advance past earlier
+dates with this error. The server keeps its existing data. Skipped dates do
+not count toward sync totals. Today's date, explicit ranges, first sync and
+migration still fail on rejection. Queued explicit dates keep this behavior
+when an automatic run picks them up. Restore complete local logs and run
+`straude push --date YYYY-MM-DD` to retry a skipped date. Unpartitioned
+legacy submissions cannot add a second copy after a date has switched to
+per-agent accounting.
 
 Automatic catch-up begins at the oldest date the server accepts after a long
 absence, with an explicit notice about expired dates. Each submitted date gets
 its own outcome, including expired outbox dates, so valid work can settle.
+
+An oversized day stays pending until a replacement covers every saved agent's
+token total or the server accepts a correction covering all saved agents.
+If the day leaves the migration window, retry it with
+`straude push --date YYYY-MM-DD`. The next automatic run checks migration completion again.
 
 ## Required alerts and dashboards
 

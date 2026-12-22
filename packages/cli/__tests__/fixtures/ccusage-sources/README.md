@@ -10,4 +10,4 @@ Shapes follow the [ccusage v20.0.26 adapters](https://github.com/ccusage/ccusage
 
 The test supplies one source root at a time, then all three roots. Its child environment excludes inherited source paths, configuration, and pricing caches. Offline embedded prices keep source parsing tests independent of the network; the separate GPT-5.6 test checks online pricing.
 
-`../ccusage-sources.json` lists the 16 source IDs exposed by the released native binary. It is shared with CLI parser and API tests. The native help comparison must change when a dependency update adds another built-in source.
+`../ccusage-sources.json` lists the 18 source IDs exposed by the released native binary. It is shared with CLI parser and API tests. The native help comparison must change when a dependency update adds another built-in source.

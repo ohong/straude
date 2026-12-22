@@ -173,11 +173,6 @@ export function RecapCardImage({
               palette={palette}
             />
             <StatBox
-              label="Sessions"
-              value={String(data.session_count)}
-              palette={palette}
-            />
-            <StatBox
               label="Streak"
               value={String(data.streak)}
               suffix="days"
@@ -332,7 +327,7 @@ export function RecapCardImage({
           estimated value at API prices
         </div>
 
-        {/* Stats row — 4 across */}
+        {/* Stats row */}
         <div
           style={{
             display: "flex",
@@ -350,12 +345,6 @@ export function RecapCardImage({
             label="Active"
             value={`${data.active_days}/${data.total_days}`}
             suffix="days"
-            large
-            palette={palette}
-          />
-          <StatBox
-            label="Sessions"
-            value={String(data.session_count)}
             large
             palette={palette}
           />

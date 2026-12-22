@@ -2,7 +2,6 @@
 
 import { useMemo, useState } from "react";
 import Image from "next/image";
-import Link from "next/link";
 import { ExternalLink, ChevronUp, ChevronDown, ChevronsUpDown } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import type { TokenRichCompany } from "@/data/token-rich";
@@ -73,16 +72,12 @@ function SortIndicator({ column, sortKey, sortDir }: { column: string; sortKey: 
     : <ChevronDown size={12} className="ml-1 inline text-foreground" aria-hidden />;
 }
 
-const FREE_LIMIT = 20;
-
 export function PrometheusTable({
   companies,
   onSuggest,
-  isLoggedIn = false,
 }: {
   companies: TokenRichCompany[];
   onSuggest?: () => void;
-  isLoggedIn?: boolean;
 }) {
   const [stageFilter, setStageFilter] = useState<StageFilter>("all");
   const [policyFilter, setPolicyFilter] = useState<PolicyFilter>("all");
@@ -120,9 +115,6 @@ export function PrometheusTable({
     }
     return result;
   }, [companies, stageFilter, policyFilter, countryFilter, sortKey, sortDir]);
-
-  const isGated = !isLoggedIn && filtered.length > FREE_LIMIT;
-  const visible = isGated ? filtered.slice(0, FREE_LIMIT) : filtered;
 
   return (
     <div>
@@ -279,7 +271,7 @@ export function PrometheusTable({
             </tr>
           </thead>
           <tbody>
-            {visible.map((company) => {
+            {filtered.map((company) => {
               const loc = formatLocation(company.hqCity);
               return (
                 <tr
@@ -325,7 +317,7 @@ export function PrometheusTable({
                 </tr>
               );
             })}
-            {visible.length === 0 && (
+            {filtered.length === 0 && (
               <tr>
                 <td colSpan={5} className="px-6 py-12 text-center text-muted">
                   No companies match the selected filters.
@@ -338,7 +330,7 @@ export function PrometheusTable({
 
       {/* Mobile cards */}
       <div className="sm:hidden">
-        {visible.map((company) => {
+        {filtered.map((company) => {
           const loc = formatLocation(company.hqCity);
           return (
           <div
@@ -380,30 +372,12 @@ export function PrometheusTable({
           </div>
           );
         })}
-        {visible.length === 0 && (
+        {filtered.length === 0 && (
           <p className="px-6 py-12 text-center text-muted">
             No companies match the selected filters.
           </p>
         )}
       </div>
-
-      {/* Sign-in gate */}
-      {isGated && (
-        <div className="relative -mt-[1px]">
-          <div className="pointer-events-none absolute bottom-full left-0 right-0 h-[25vh] min-h-32 bg-gradient-to-t from-background from-10% via-background/50 via-50% to-transparent" />
-          <div className="flex flex-col items-center gap-4 border-t border-border px-6 py-12 text-center">
-            <p className="max-w-md text-sm text-muted">
-              Sign in to Straude to see the full list for free.
-            </p>
-            <Link
-              href="/signup"
-              className="inline-flex items-center gap-2 rounded-[4px] bg-accent px-6 py-2.5 text-sm font-semibold text-accent-foreground transition-[filter] duration-150 hover:brightness-110 active:brightness-90"
-            >
-              Unlock Full List
-            </Link>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

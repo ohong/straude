@@ -12,7 +12,7 @@ export const DEFAULT_API_URL = "https://straude.com";
 export const CLI_VERSION = pkg.version;
 
 export const POLL_INTERVAL_MS = 2000;
-export const POLL_TIMEOUT_MS = 300_000; // 5 minutes
+export const POLL_TIMEOUT_MS = 600_000; // 10 minutes
 
 export const MAX_BACKFILL_DAYS = 30;
 export const DEFAULT_SYNC_DAYS = 7;

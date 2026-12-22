@@ -67,7 +67,7 @@ export default async function TokenRichPage() {
 
   return (
     <SuggestCompanyWidget isLoggedIn={!!user}>
-      <PrometheusTable companies={companies} isLoggedIn={!!user} />
+      <PrometheusTable companies={companies} />
     </SuggestCompanyWidget>
   );
 }

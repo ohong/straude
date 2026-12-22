@@ -15,8 +15,6 @@ export default function OGImagePage() {
         [data-nextjs-dialog],
         nextjs-portal,
         #__next-build-indicator,
-        [data-agentation],
-        .agentation-widget,
         body > div:last-child > button {
           display: none !important;
         }

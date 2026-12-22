@@ -21,7 +21,7 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
   const url = `${path}?${query}`;
   const images = [`${path}/opengraph-image?${query}`];
   const title = `@${username}'s Recap — Straude`;
-  const description = `See @${username}'s Claude Code usage recap on Straude`;
+  const description = `See @${username}'s coding agent usage recap on Straude`;
   return {
     title,
     description,
@@ -119,7 +119,7 @@ export default async function PublicRecapPage({ params, searchParams }: Props) {
           </div>
 
           {/* Stats grid */}
-          <div className="mt-8 grid grid-cols-4 gap-4">
+          <div className="mt-8 grid grid-cols-3 gap-2 sm:gap-4">
             <div>
               <p
                 className="text-[0.65rem] font-medium uppercase tracking-widest"
@@ -152,20 +152,6 @@ export default async function PublicRecapPage({ params, searchParams }: Props) {
                 >
                   days
                 </span>
-              </p>
-            </div>
-            <div>
-              <p
-                className="text-[0.65rem] font-medium uppercase tracking-widest"
-                style={{ color: palette.textSubtle }}
-              >
-                Sessions
-              </p>
-              <p
-                className="font-[family-name:var(--font-mono)] text-xl font-bold tabular-nums"
-                style={{ color: palette.text }}
-              >
-                {data.session_count}
               </p>
             </div>
             <div>
@@ -221,7 +207,7 @@ export default async function PublicRecapPage({ params, searchParams }: Props) {
       {/* CTA */}
       <div className="mt-8 text-center">
         <p className="text-sm text-muted">
-          Track your Claude Code usage
+          Track your coding agent usage
         </p>
         <Link
           href="/"
