@@ -342,6 +342,35 @@ function day(date: string, count: number, agent = "source", perModel = 1) {
   return { date, ...row, metadata: { agents: [agent] }, agents: [{ agent, ...row }] };
 }
 
+it("keeps distinct, stable installation IDs for two machines syncing the same account", async () => {
+  const { localDateToCalendarDate } = await import("../src/lib/calendar.js");
+  const date = localDateToCalendarDate(new Date());
+  const requests: PendingUsageBatch["request"][] = [];
+  vi.stubGlobal("fetch", async (url: string, options: RequestInit) => {
+    if (!url.endsWith("/submit")) return Response.json({}, { status: 404 });
+    const request = JSON.parse(String(options.body));
+    requests.push(request);
+    return Response.json({ request_id: request.request_id, outcomes: [{ date, status: "committed" }] });
+  });
+  const desktop = await isolatedSync();
+  const laptop = await isolatedSync();
+  for (const [machine, tokens] of [[desktop, 900], [laptop, 100], [desktop, 950], [laptop, 200]] as const) {
+    const home = join(machine.directory, "..");
+    vi.stubEnv("HOME", home);
+    vi.stubEnv("USERPROFILE", home);
+    vi.resetModules();
+    const { _setCcusageCommandForTests } = await import("../src/lib/ccusage.js");
+    _setCcusageCommandForTests({ cmd: process.execPath, args: ["-e", "console.log(process.argv[1])",
+      JSON.stringify({ daily: [day(date, 1, "codex", tokens)] }), "--"] });
+    const { pushCommand } = await import("../src/commands/push.js");
+    expect(await pushCommand({ date, nonInteractive: true })).toBe(0);
+  }
+  const ids = requests.map(request => request.installation.id);
+  expect(new Set(ids).size).toBe(2);
+  expect(ids).toEqual([ids[0], ids[1], ids[0], ids[1]]);
+  expect(requests.map(request => request.entries[0]!.agents[0]!.total_tokens)).toEqual([900, 100, 950, 200]);
+});
+
 it.each(["", "/straude"])("replays uploads and queued dates saved before upgrade at %s", async suffix => {
   const { config, configFile, directory, pushCommand } = await isolatedSync();
   const paths = syncStatePathsForDirectory(directory);
@@ -499,6 +528,8 @@ it("settles skipped split parts and counts only accepted usage across the sync",
   writeFileSync(configFile, JSON.stringify(initial));
   expect(await push(day(first, 900), day(second, 900))).toBe(0);
   expect(sent).toEqual([[first], [second]]);
+  expect(warn).toHaveBeenCalledTimes(1);
+  expect(warn).toHaveBeenCalledWith(`Kept higher saved totals for ${first} and ${second}.`);
   expect(JSON.parse(readFileSync(configFile, "utf8")).last_push_date).toBe(today);
   expect(loadPendingBatches(paths)).toEqual([]);
   expect(readSyncHealth(config)?.last_success_at).toBeUndefined();
@@ -515,10 +546,12 @@ it("settles skipped split parts and counts only accepted usage across the sync",
   expect(readSyncHealth(config)?.last_success_at).toBeUndefined();
   expect(JSON.parse(readFileSync(configFile, "utf8")).last_push_date).toBe(today);
 
-  writeFileSync(configFile, JSON.stringify(initial));
-  expect(await push(day(first, 900), day(second, 900), day(today, 2))).toBe(0);
-  expect(warn).toHaveBeenCalledWith(expect.stringContaining(first));
-  expect(warn).toHaveBeenCalledWith(expect.stringContaining(second));
+  const earlier = addCalendarDays(today, -3);
+  writeFileSync(configFile, JSON.stringify({ ...initial, last_push_date: earlier }));
+  warn.mockClear();
+  expect(await push(day(earlier, 1), day(first, 900), day(second, 900), day(today, 2))).toBe(0);
+  expect(warn).toHaveBeenCalledTimes(1);
+  expect(warn).toHaveBeenCalledWith("Kept higher saved totals for 3 days.");
   expect(log).toHaveBeenCalledWith("Synced 1 day ($2.00, 2 tokens).");
   expect(capture).toHaveBeenCalledWith(expect.objectContaining({
     event: "usage_pushed", properties: expect.objectContaining({ days_pushed: 1, total_cost_usd: 2, total_tokens: 2 }),

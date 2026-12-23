@@ -17,17 +17,19 @@ Full instructions live in [`docs/SETUP.md`](docs/SETUP.md) and [`docs/LOCAL_DEV.
 ```bash
 git clone <your-fork-url> && cd straude
 bun install
+bun run ci:local      # routine checks, no Docker required
+# Optional for running the app with local data
 bun run local:setup   # starts local Supabase, writes .env.local, seeds demo data
 bun run dev           # http://localhost:3000
 ```
 
-Enable the pre-push hook to run the local subset of CI checks:
+To run the same checks automatically before pushing, enable the optional hook:
 
 ```bash
 git config core.hooksPath .githooks
 ```
 
-Prerequisites: Bun ≥ 1.3.3, Node ≥ 20, Docker (for local Supabase). The pre-push hook runs Knip, migration checks, web lint, typechecking, builds, and unit tests. CI also runs real Supabase integration tests, browser journeys, and installed CLI checks across operating systems.
+Use Bun ≥ 1.3.3 and a supported Node version. `bun run ci:local` runs Knip, migration checks, web lint, type checks and the regular test suites. Run the full CI workflow manually when you need database, browser or cross-platform package coverage.
 
 ## Filing a Good Issue
 
@@ -56,7 +58,7 @@ flowchart LR
     B[Feature / bigger change] --> I[Open issue]
     I --> D{Maintainer agrees on scope}
     D -- yes --> P
-    P --> R[Review → CI green → merge]
+    P --> R[Review → local checks pass → merge]
 
     classDef contributor fill:#fef3c7,stroke:#b45309,color:#78350f;
     classDef maintainer fill:#dbeafe,stroke:#1d4ed8,color:#1e3a8a;
@@ -85,7 +87,7 @@ flowchart LR
 6. Open the PR. Title in the imperative mood ("fix streak rollover at UTC midnight"). The description should explain the *why*, not just the *what* — the diff covers the *what*.
 7. Link the issue with `Closes #123` if there is one.
 
-A maintainer will review. CI must be green before merge.
+A maintainer will review. Run `bun run ci:local` before merging and include the result in the PR.
 
 ## Testing
 
@@ -105,7 +107,7 @@ bun --cwd apps/web test:e2e              # Playwright
 bun --cwd packages/cli test              # built CLI, native collector, HTTP and disk integration
 ```
 
-Integration tests in `apps/web/__tests__/integration/` exercise the real route handlers against a real local Supabase stack — full migration history, real Postgres, real PostgREST, real CLI JWT signing. Avoid `vi.mock` in this directory; that's the whole point. Start the stack with `bun run local:up` (or `bunx supabase start`) before running them. CI starts it automatically. See `apps/web/__tests__/integration/usage-submit.test.ts` for the pattern.
+Integration tests in `apps/web/__tests__/integration/` exercise the real route handlers against a real local Supabase stack — full migration history, real Postgres, real PostgREST, real CLI JWT signing. Avoid `vi.mock` in this directory; that's the whole point. Start the stack with `bun run local:up` (or `bunx supabase start`) before running them. This suite is optional and clears its test database. Never point it at a shared database. See `apps/web/__tests__/integration/usage-submit.test.ts` for the pattern.
 
 ## Code Style
 
