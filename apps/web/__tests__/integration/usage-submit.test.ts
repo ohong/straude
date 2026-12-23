@@ -1775,12 +1775,12 @@ describe("device dedupe at submit time (real Supabase)", () => {
   const day = (offset: number) =>
     new Date(Date.now() - offset * 86_400_000).toISOString().slice(0, 10);
 
-  // One machine, two installation ids: same display name, same ccusage tokens.
+  // Default to matching names to exercise duplicate-installation detection.
   async function pushDay(
     token: string,
     device: string,
     date: string,
-    opts: { cost: number; input?: number; collectorVersion?: string },
+    opts: { cost: number; input?: number; collectorVersion?: string; name?: string },
   ) {
     const input = opts.input ?? 100;
     const total = input + 20 + 10 + 30;
@@ -1807,10 +1807,10 @@ describe("device dedupe at submit time (real Supabase)", () => {
       },
       opts.collectorVersion,
     );
-    body.installation = { id: device, name: "Same-Mac" };
+    body.installation = { id: device, name: opts.name ?? "Same-Mac" };
     const res = await callSubmit(body, token);
     const json = await res.json();
-    return { status: res.status, json, outcome: json.outcomes?.[0] ?? json };
+    return { body, status: res.status, json, outcome: json.outcomes?.[0] ?? json };
   }
 
   async function candidate(userId: string) {
@@ -1822,6 +1822,34 @@ describe("device dedupe at submit time (real Supabase)", () => {
     );
     return rows.rows[0];
   }
+
+  it("adds a smaller second Mac and replaces only its own snapshot on resync", async () => {
+    const userId = await insertUser(db, { username: "two_macs" });
+    const token = await mintCliToken(userId, "two_macs");
+    const date = day(1);
+    const desktop = { name: "Desktop", input: 900, cost: 2 };
+    const laptop = { name: "Laptop", input: 100, cost: 0.25 };
+    const check = (input: number, cost: number) => expectAccounting(userId, [
+      { device_id: DEVICE_A, agent: "codex", total_tokens: 960, cost_usd: 2, version: "20.0.26" },
+      { device_id: DEVICE_B, agent: "codex", total_tokens: input + 60, cost_usd: cost, version: "20.0.26" },
+    ], date);
+
+    expect((await pushDay(token, DEVICE_A, date, desktop)).status).toBe(200);
+    const initial = await pushDay(token, DEVICE_B, date, laptop);
+    expect(initial.status).toBe(200);
+    await check(100, 0.25);
+
+    const growth = { ...laptop, input: 200, cost: 0.5 };
+    expect((await pushDay(token, DEVICE_B, date, growth)).status).toBe(200);
+    await check(200, 0.5);
+    const retry = await callSubmit(initial.body, token);
+    expect((await retry.json()).outcomes[0].status).toBe("unchanged");
+    await check(200, 0.5);
+
+    const stale = await pushDay(token, DEVICE_B, date, { ...laptop, input: 90 });
+    expect(stale.outcome.error?.code).toBe("usage_regression_rejected");
+    await check(200, 0.5);
+  });
 
   it("auto-merges token-identical devices even when costs differ", async () => {
     const userId = await insertUser(db, { username: "dedupe_merge" });

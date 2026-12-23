@@ -342,6 +342,35 @@ function day(date: string, count: number, agent = "source", perModel = 1) {
   return { date, ...row, metadata: { agents: [agent] }, agents: [{ agent, ...row }] };
 }
 
+it("keeps distinct, stable installation IDs for two machines syncing the same account", async () => {
+  const { localDateToCalendarDate } = await import("../src/lib/calendar.js");
+  const date = localDateToCalendarDate(new Date());
+  const requests: PendingUsageBatch["request"][] = [];
+  vi.stubGlobal("fetch", async (url: string, options: RequestInit) => {
+    if (!url.endsWith("/submit")) return Response.json({}, { status: 404 });
+    const request = JSON.parse(String(options.body));
+    requests.push(request);
+    return Response.json({ request_id: request.request_id, outcomes: [{ date, status: "committed" }] });
+  });
+  const desktop = await isolatedSync();
+  const laptop = await isolatedSync();
+  for (const [machine, tokens] of [[desktop, 900], [laptop, 100], [desktop, 950], [laptop, 200]] as const) {
+    const home = join(machine.directory, "..");
+    vi.stubEnv("HOME", home);
+    vi.stubEnv("USERPROFILE", home);
+    vi.resetModules();
+    const { _setCcusageCommandForTests } = await import("../src/lib/ccusage.js");
+    _setCcusageCommandForTests({ cmd: process.execPath, args: ["-e", "console.log(process.argv[1])",
+      JSON.stringify({ daily: [day(date, 1, "codex", tokens)] }), "--"] });
+    const { pushCommand } = await import("../src/commands/push.js");
+    expect(await pushCommand({ date, nonInteractive: true })).toBe(0);
+  }
+  const ids = requests.map(request => request.installation.id);
+  expect(new Set(ids).size).toBe(2);
+  expect(ids).toEqual([ids[0], ids[1], ids[0], ids[1]]);
+  expect(requests.map(request => request.entries[0]!.agents[0]!.total_tokens)).toEqual([900, 100, 950, 200]);
+});
+
 it.each(["", "/straude"])("replays uploads and queued dates saved before upgrade at %s", async suffix => {
   const { config, configFile, directory, pushCommand } = await isolatedSync();
   const paths = syncStatePathsForDirectory(directory);
