@@ -1,28 +1,2 @@
 #!/usr/bin/env bash
-# Run static analysis, typecheck, build, and tests before pushing.
-# Enable with: git config core.hooksPath .githooks
-
-set -e
-
-echo "pre-push: knip"
-bun run knip
-
-echo "pre-push: usage migrations"
-bun ./scripts/check-usage-migrations.mjs
-
-echo "pre-push: lint"
-(cd apps/web && bun run lint --max-warnings 0)
-
-echo "pre-push: typecheck"
-bun run typecheck
-
-echo "pre-push: build"
-NEXT_PUBLIC_SUPABASE_URL="${NEXT_PUBLIC_SUPABASE_URL:-http://localhost:54321}" \
-NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY="${NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:-sb_publishable_placeholder}" \
-SUPABASE_SECRET_KEY="${SUPABASE_SECRET_KEY:-sb_secret_placeholder}" \
-bunx turbo run build
-
-echo "pre-push: tests"
-bunx turbo run test
-
-echo "pre-push: all checks passed"
+exec bun run ci:local
