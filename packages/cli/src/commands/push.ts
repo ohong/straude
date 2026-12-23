@@ -848,13 +848,14 @@ export async function pushCommand(
   const isMigrationBatch = resolution.mode === "first_sync"
     || resolution.mode === "migration";
   const waitForRateLimit = !nonInteractive && resolution.mode === "explicit_days";
-  const warnedDates = new Set<string>();
-  function printSkippedDates(dates: Set<string>): void {
-    for (const date of dates) {
-      if (warnedDates.has(date)) continue;
-      warnedDates.add(date);
-      console.warn(`${date}: Straude kept the stored usage because the local snapshot was smaller. After restoring logs, retry with straude push --date ${date}`);
-    }
+  const protectedDates = new Set<string>();
+  function printProtectedUsage(): void {
+    if (!protectedDates.size) return;
+    const period = protectedDates.size <= 2
+      ? [...protectedDates].sort().join(" and ")
+      : `${protectedDates.size} days`;
+    console.warn(`Kept higher saved totals for ${period}.`);
+    protectedDates.clear();
   }
 
   let noteTarget: DatedUsageResult | undefined;
@@ -918,6 +919,7 @@ export async function pushCommand(
     }
     function retireCovered(entry: UsageEntryV2, replacement: PendingUsageBatch | "accepted" | "skipped") {
       if (replacement === "accepted") syncedAny = true;
+      if (replacement === "skipped") protectedDates.add(entry.date);
       const saved = oversized.get(entry.date);
       if (!saved) return;
       const remaining = saved.filter(previous => {
@@ -991,7 +993,6 @@ export async function pushCommand(
         continue;
       }
       const pendingResult = await submitBatch(config, pending, waitForRateLimit, retireCovered);
-      printSkippedDates(pendingResult.skippedDates);
       if (!pendingResult.complete) {
         return reportFailure(pendingResult);
       }
@@ -1181,7 +1182,6 @@ export async function pushCommand(
     } finally {
       syncSpinner.stop();
     }
-    printSkippedDates(submitted.skippedDates);
     if (!submitted.complete) return reportFailure(submitted);
 
     reportOversized();
@@ -1195,6 +1195,7 @@ export async function pushCommand(
       (last, row) => !last || row.date > last.date ? row : last, undefined,
     );
     printSubmitSuccess(synced, submitted.results, latest);
+    printProtectedUsage();
     const dashboard = await renderDashboard(updatedConfig, latest?.post_url);
     timings.dashboard_ms = dashboard.durationMs;
 
@@ -1225,6 +1226,7 @@ export async function pushCommand(
 
   } finally {
     lease.release();
+    printProtectedUsage();
   }
   if (noteTarget) {
     try {

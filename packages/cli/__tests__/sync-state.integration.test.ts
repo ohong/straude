@@ -499,6 +499,8 @@ it("settles skipped split parts and counts only accepted usage across the sync",
   writeFileSync(configFile, JSON.stringify(initial));
   expect(await push(day(first, 900), day(second, 900))).toBe(0);
   expect(sent).toEqual([[first], [second]]);
+  expect(warn).toHaveBeenCalledTimes(1);
+  expect(warn).toHaveBeenCalledWith(`Kept higher saved totals for ${first} and ${second}.`);
   expect(JSON.parse(readFileSync(configFile, "utf8")).last_push_date).toBe(today);
   expect(loadPendingBatches(paths)).toEqual([]);
   expect(readSyncHealth(config)?.last_success_at).toBeUndefined();
@@ -515,10 +517,12 @@ it("settles skipped split parts and counts only accepted usage across the sync",
   expect(readSyncHealth(config)?.last_success_at).toBeUndefined();
   expect(JSON.parse(readFileSync(configFile, "utf8")).last_push_date).toBe(today);
 
-  writeFileSync(configFile, JSON.stringify(initial));
-  expect(await push(day(first, 900), day(second, 900), day(today, 2))).toBe(0);
-  expect(warn).toHaveBeenCalledWith(expect.stringContaining(first));
-  expect(warn).toHaveBeenCalledWith(expect.stringContaining(second));
+  const earlier = addCalendarDays(today, -3);
+  writeFileSync(configFile, JSON.stringify({ ...initial, last_push_date: earlier }));
+  warn.mockClear();
+  expect(await push(day(earlier, 1), day(first, 900), day(second, 900), day(today, 2))).toBe(0);
+  expect(warn).toHaveBeenCalledTimes(1);
+  expect(warn).toHaveBeenCalledWith("Kept higher saved totals for 3 days.");
   expect(log).toHaveBeenCalledWith("Synced 1 day ($2.00, 2 tokens).");
   expect(capture).toHaveBeenCalledWith(expect.objectContaining({
     event: "usage_pushed", properties: expect.objectContaining({ days_pushed: 1, total_cost_usd: 2, total_tokens: 2 }),
