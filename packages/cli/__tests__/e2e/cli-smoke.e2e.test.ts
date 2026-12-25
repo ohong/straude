@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
-import { existsSync, mkdtempSync, statSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -132,5 +132,11 @@ describe("straude binary — smoke", () => {
       expect(marker.mode & 0o777).toBe(0o600);
       expect(statSync(stateDir).mode & 0o777).toBe(0o700);
     }
+  });
+
+  it("defers ink, react, and posthog-node out of dist/index.js top-level imports", () => {
+    const entry = readFileSync(join(PKG_DIR, "dist", "index.js"), "utf8");
+    const staticImports = entry.match(/^import\s.+$/gm) ?? [];
+    expect(staticImports.some((line) => /["'](?:ink|react(?:\/[^"']+)?|posthog-node)["']/.test(line))).toBe(false);
   });
 });
