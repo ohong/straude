@@ -13,7 +13,7 @@
     "lint": "turbo lint",
     "typecheck": "turbo typecheck",
     "knip": "knip",
-    "ci:local": "bun run knip && bun scripts/check-usage-migrations.mjs && bun run --cwd apps/web lint --max-warnings 0 && turbo run typecheck test --concurrency=1",
+    "ci": "bun run knip && bun scripts/check-usage-migrations.mjs && bun run --cwd apps/web lint --max-warnings 0 && turbo run typecheck test --concurrency=1",
     "local:up": "bunx supabase start",
     "local:down": "bunx supabase stop",
     "local:reset": "bunx supabase db reset --yes",

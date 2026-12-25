@@ -37,9 +37,13 @@ For integration tests that use custom endpoints, supply both
 
 ## Browser checks
 
-Use `bun run --cwd apps/web test:e2e:core` for the everyday journeys on a disposable local stack. Use `bun run --cwd apps/web test:e2e` for the full suite.
+Database integration and browser tests require the local Supabase stack. Run them on demand from the repo root. `bun run ci` skips both suites.
 
-Pull requests run the core journeys. Apply the `ci:full-browser` label to run the complete suite on the same PR head before merging. Main and merge-queue runs always use the full suite. Both modes retain the database integration tests and packaged CLI platform checks.
+```bash
+bun run --cwd apps/web test:integration  # database integration
+bun run --cwd apps/web test:e2e:core     # core browser journeys
+bun run --cwd apps/web test:e2e          # full browser suite
+```
 
 ## Verify private workspace sharing and weekly reports
 
@@ -56,11 +60,11 @@ POSTHOG_API_KEY= NEXT_PUBLIC_POSTHOG_KEY= NEXT_PUBLIC_APP_URL=http://localhost:3
   PLAYWRIGHT_USE_DEV_SERVER=1 bun run test:e2e e2e/private-workspaces.spec.ts --reporter=list
 ```
 
-The browser test covers personal recap → workspace creation → email-bound invitation acceptance → sharing preview → built CLI enrollment/status → setup/weekly report → CSV → removal. It checks direct database/RPC access, revoked invitations, exclusion of personal history and public publication, no-data/zero/stale states, retries, declined token regressions, keyboard forms, and a narrow layout. A separate test runs actual native Codex log collection through the built CLI and private API. CI builds that CLI before browser tests and runs both tests.
+The browser test covers personal recap → workspace creation → email-bound invitation acceptance → sharing preview → built CLI enrollment/status → setup/weekly report → CSV → removal. It checks direct database/RPC access, revoked invitations, exclusion of personal history and public publication, no-data/zero/stale states, retries, declined token regressions, keyboard forms, and a narrow layout. A separate test runs actual native Codex log collection through the built CLI and private API.
 
-The native collector needs online pricing access. Some intercepted cloud networks cannot be trusted by the bundled collector's native TLS implementation. Do not disable certificate checks. For independent local UI/API verification only, set `STRAUDE_E2E_SKIP_NETWORK_COLLECTOR=1`; Playwright explicitly reports the native collection test skipped. Run the default command or hosted CI before claiming that boundary passed.
+The native collector needs online pricing access. Some intercepted cloud networks cannot be trusted by the bundled collector's native TLS implementation. Do not disable certificate checks. For independent local UI/API verification only, set `STRAUDE_E2E_SKIP_NETWORK_COLLECTOR=1`; Playwright explicitly reports the native collection test skipped. Run the default command without the skip flag to verify native collection.
 
-Sanitized screenshots, CSV and CLI receipts are saved under `apps/web/test-results/private-workspaces-evidence/` and uploaded by CI as `private-workspace-walkthrough`. General Playwright traces can contain authentication material and are not included in that artifact.
+Sanitized screenshots, CSV and CLI receipts are saved under `apps/web/test-results/private-workspaces-evidence/`. General Playwright traces can contain authentication material.
 
 For a manual walkthrough, use two local accounts with private profiles. Review `/recap`, create a workspace at `/workspaces`, generate an invitation link for the other account, and accept it after reading the sharing disclosure. On an exclusively work-only device or OS account with the compatible CLI installed, run `straude login`, then `straude workspace connect <workspace-id> --work-only`. Sharing starts at the next UTC midnight. Run `straude` after that date and `straude workspace status` to confirm receipt. Refresh the workspace, compare the weekly figures and CSV, then remove the member and confirm both access and further sync fail. Past contributed totals remain. The published older CLI may lack these commands; install a built candidate for local verification.
 

@@ -17,7 +17,7 @@ Full instructions live in [`docs/SETUP.md`](docs/SETUP.md) and [`docs/LOCAL_DEV.
 ```bash
 git clone <your-fork-url> && cd straude
 bun install
-bun run ci:local      # routine checks, no Docker required
+bun run ci            # routine checks, no Docker required
 # Optional for running the app with local data
 bun run local:setup   # starts local Supabase, writes .env.local, seeds demo data
 bun run dev           # http://localhost:3000
@@ -29,7 +29,9 @@ To run the same checks automatically before pushing, enable the optional hook:
 git config core.hooksPath .githooks
 ```
 
-Use Bun ≥ 1.3.3 and a supported Node version. `bun run ci:local` runs Knip, migration checks, web lint, type checks and the regular test suites. Run the full CI workflow manually when you need database, browser or cross-platform package coverage.
+Use Bun ≥ 1.3.3 and a supported Node version. Pull requests use a Vercel preview build and `bun run ci` on the owner's Mac mini. The command runs Knip, migration checks, web lint, type checks and the regular test suites.
+
+Database integration and browser tests require the local Supabase stack. Run them [on demand](docs/LOCAL_DEV.md#browser-checks). `bun run ci` skips both suites.
 
 ## Filing a Good Issue
 
@@ -71,23 +73,12 @@ flowchart LR
 1. Branch from `main`, prefixed with your handle: `alice/fix-streak-rollover`.
 2. Make the change. Keep the diff focused on one logical thing.
 3. Add or update tests (see [Testing](#testing)).
-4. Run the checks locally — they should all pass:
-
-   ```bash
-   bun run knip        # dead files, unused exports, and dependencies across all workspaces
-   bun run lint        # apps/web ESLint (including server-only import & legacy key rules)
-   bun run typecheck   # turbo: @straude/shared + @straude/web + packages/cli (including tests)
-   bun run test        # turbo: @straude/shared + @straude/web + packages/cli
-   bun run build       # turbo: full build, with placeholder Supabase env vars
-   ```
-
-   Or just `git push` with the pre-push hook enabled — it runs all of them.
-
+4. Run `bun run ci` locally or enable the pre-push hook. Vercel builds the preview separately.
 5. Add a `docs/CHANGELOG.md` entry under `## Unreleased` if your change is user-visible. Use Keep a Changelog sections (`Added` / `Changed` / `Fixed` / `Removed`). Skip for pure refactors and internal docs.
 6. Open the PR. Title in the imperative mood ("fix streak rollover at UTC midnight"). The description should explain the *why*, not just the *what* — the diff covers the *what*.
 7. Link the issue with `Closes #123` if there is one.
 
-A maintainer will review. Run `bun run ci:local` before merging and include the result in the PR.
+A maintainer will review. Run `bun run ci` before merging and include the result in the PR.
 
 ## Testing
 
