@@ -1,8 +1,14 @@
 import { defineConfig, devices } from "@playwright/test";
 
-const port = process.env.CI ? 3000 : 3099;
+const parsedPort = Number(process.env.PLAYWRIGHT_PORT);
+const port = Number.isInteger(parsedPort) && parsedPort > 0
+  ? parsedPort
+  : process.env.CI
+    ? 3000
+    : 3099;
 const globalStateSpecs = ["**/public-stats-freshness.spec.ts", "**/analytics-consent.spec.ts"];
 const useDevServer = process.env.PLAYWRIGHT_USE_DEV_SERVER === "1";
+const skipBuild = process.env.PLAYWRIGHT_SKIP_BUILD === "1";
 
 export default defineConfig({
   testDir: "./e2e",
@@ -19,12 +25,12 @@ export default defineConfig({
   webServer: {
     command: useDevServer
       ? `bun run dev --port ${port}`
-      : process.env.CI
+      : process.env.CI || skipBuild
       ? `bun run start -p ${port}`
       : `bun run build && bun run start -p ${port}`,
     url: `http://localhost:${port}`,
     reuseExistingServer: useDevServer && !process.env.CI,
-    timeout: useDevServer ? 60_000 : 240_000,
+    timeout: useDevServer || skipBuild ? 60_000 : 240_000,
   },
   projects: [
     {

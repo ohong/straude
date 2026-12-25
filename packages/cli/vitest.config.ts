@@ -5,5 +5,7 @@ export default defineConfig({
     globals: true,
     globalSetup: ["./__tests__/e2e/setup.ts"],
     include: ["src/**/*.test.ts", "__tests__/**/*.test.ts"],
+    // Cap local fork workers so concurrent agent/dev runs do not starve worker startup.
+    maxWorkers: process.env.CI ? undefined : "50%",
   },
 });
