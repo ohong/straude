@@ -31,18 +31,23 @@ export async function GET(_request: NextRequest, context: RouteContext) {
   startDate.setDate(startDate.getDate() - 364); // 52 weeks
   const startStr = startDate.toISOString().split("T")[0];
 
-  const { data: usage } = await db
-    .from("daily_usage")
-    .select("date, cost_usd")
-    .eq("user_id", profile.id)
-    .gte("date", startStr)
-    .order("date", { ascending: true });
-
-  const { data: posts } = await db
-    .from("posts")
-    .select("daily_usage_id, daily_usage:daily_usage!posts_daily_usage_id_fkey!inner(date)")
-    .eq("user_id", profile.id)
-    .gte("daily_usage.date", startStr);
+  const [{ data: usage }, { data: posts }, { data: streakData }] = await Promise.all([
+    db
+      .from("daily_usage")
+      .select("date, cost_usd")
+      .eq("user_id", profile.id)
+      .gte("date", startStr)
+      .order("date", { ascending: true }),
+    db
+      .from("posts")
+      .select("daily_usage_id, daily_usage:daily_usage!posts_daily_usage_id_fkey!inner(date)")
+      .eq("user_id", profile.id)
+      .gte("daily_usage.date", startStr),
+    db.rpc("calculate_user_streak", {
+      p_user_id: profile.id,
+      p_freeze_days: profile.streak_freezes ?? 0,
+    }),
+  ]);
 
   const postDates = new Set(
     (posts ?? []).map((p) => {
@@ -57,11 +62,6 @@ export async function GET(_request: NextRequest, context: RouteContext) {
     has_post: postDates.has(d.date),
   }));
 
-  // Compute streak
-  const { data: streakData } = await db.rpc("calculate_user_streak", {
-    p_user_id: profile.id,
-    p_freeze_days: profile.streak_freezes ?? 0,
-  });
   const streak = typeof streakData === "number" ? streakData : 0;
 
   return NextResponse.json({ data, streak });

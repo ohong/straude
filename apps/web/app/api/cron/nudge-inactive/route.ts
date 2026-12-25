@@ -78,16 +78,19 @@ export async function GET(request: NextRequest) {
   const fromEmail =
     process.env.RESEND_FROM_EMAIL ?? "notifications@straude.com";
 
+  const resendClient = resend;
+  const NUDGE_CONCURRENCY = 5;
   let sent = 0;
   const errors: string[] = [];
+  let nextIndex = 0;
 
-  for (const user of eligibleUsers) {
+  async function processUser(user: (typeof eligibleUsers)[number]) {
     // Fetch email from Supabase Auth admin API
     const { data: authData } = await db.auth.admin.getUserById(user.id);
     const email = authData?.user?.email;
     if (!email) {
       errors.push(`${user.id}: no email found`);
-      continue;
+      return;
     }
 
     const displayName = user.username ?? "there";
@@ -98,7 +101,7 @@ export async function GET(request: NextRequest) {
     const unsubscribeUrl = `${appUrl}/api/unsubscribe?token=${unsubscribeToken}`;
 
     try {
-      const { error: deliveryError } = await resend.emails.send({
+      const { error: deliveryError } = await resendClient.emails.send({
         from: `Straude <${fromEmail}>`,
         replyTo: "hey@straude.com",
         to: email,
@@ -109,7 +112,6 @@ export async function GET(request: NextRequest) {
           unsubscribeUrl,
         }),
         headers: {
-
           "List-Unsubscribe": `<${unsubscribeUrl}>`,
           "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
         },
@@ -123,6 +125,18 @@ export async function GET(request: NextRequest) {
       );
     }
   }
+
+  async function worker() {
+    while (nextIndex < eligibleUsers.length) {
+      const index = nextIndex;
+      nextIndex += 1;
+      await processUser(eligibleUsers[index]!);
+    }
+  }
+
+  await Promise.all(
+    Array.from({ length: Math.min(NUDGE_CONCURRENCY, eligibleUsers.length) }, () => worker()),
+  );
 
   return NextResponse.json({
     sent,
