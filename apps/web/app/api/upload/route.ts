@@ -3,7 +3,6 @@ import { createClient } from "@/lib/supabase/server";
 import { getServiceClient } from "@/lib/supabase/service";
 import { rateLimit } from "@/lib/rate-limit";
 import { randomUUID } from "node:crypto";
-import convert from "heic-convert";
 
 const IMAGE_TYPES = [
   "image/jpeg",
@@ -215,6 +214,8 @@ export async function POST(request: NextRequest) {
 
   if (hasHeicSignature) {
     try {
+      // Lazy-load libheif WASM only for HEIC/HEIF uploads (~26MB RSS saved on JPEG/PNG/WebP/file cold starts).
+      const { default: convert } = await import("heic-convert");
       const jpegBuf = await (convert as unknown as HeicConverter)({ buffer, format: "JPEG", quality: 0.9 });
       buffer = ArrayBuffer.isView(jpegBuf)
         ? Buffer.from(jpegBuf.buffer, jpegBuf.byteOffset, jpegBuf.byteLength)

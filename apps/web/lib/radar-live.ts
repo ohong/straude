@@ -5,29 +5,43 @@ import type { RadarScores } from "@/lib/radar";
 
 /**
  * Percentile rank (0–100) for a value within a sorted-ascending array.
+ * Uses binary search (lower bound) in O(log n) to count elements strictly < value.
  */
 function percentileRank(sortedValues: number[], value: number, total: number): number {
   if (total === 0) return 0;
-  let rank = 0;
-  for (const v of sortedValues) {
-    if (v < value) rank++;
-    else break;
+  let lo = 0;
+  let hi = sortedValues.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    if (sortedValues[mid]! < value) lo = mid + 1;
+    else hi = mid;
   }
-  return Math.min(100, Math.max(0, Math.round((rank / total) * 100)));
+  return Math.min(100, Math.max(0, Math.round((lo / total) * 100)));
 }
 
 // ---------------------------------------------------------------------------
 // Simple in-memory cache for the expensive global distributions.
-// The distributions change slowly (new usage rows trickle in) so a short TTL
-// is fine — it avoids re-scanning every table on every profile view.
+// Pre-computes per-user metrics and sorted arrays once per 5-minute window so
+// cached profile views score in O(log U) with zero per-request array sorts.
 // ---------------------------------------------------------------------------
+type UserMetrics = {
+  output: number;
+  intensity: number;
+  consistency: number;
+  toolkit: number;
+  community: number;
+};
+
 type CachedDistributions = {
-  userStats: Map<string, { totalOutput: number; totalCostMicro: number; rowCount: number; models: Set<string> }>;
+  userMetrics: Map<string, UserMetrics>;
+  sortedOutput: number[];
+  sortedIntensity: number[];
+  sortedConsistency: number[];
+  sortedToolkit: number[];
+  sortedCommunity: number[];
   followerCounts: Map<string, number>;
   kudosCounts: Map<string, number>;
   crewCounts: Map<string, number>;
-  usersMap: Map<string, { created_at: string }>;
-  allUserIds: Set<string>;
 };
 
 let _cache: { data: CachedDistributions; ts: number } | null = null;
@@ -67,8 +81,11 @@ async function scanById<Row extends { id: string }>(
 
 async function loadDistributions(): Promise<CachedDistributions> {
   const db = getServiceClient();
-  const userStats: CachedDistributions["userStats"] = new Map();
-  const usersMap: CachedDistributions["usersMap"] = new Map();
+  const userStats = new Map<
+    string,
+    { totalOutput: number; totalCostMicro: number; rowCount: number; models: Set<string> }
+  >();
+  const userCreatedAtMs = new Map<string, number>();
   const followerCounts = new Map<string, number>();
   const crewCounts = new Map<string, number>();
   const postOwnerMap = new Map<string, string>();
@@ -103,7 +120,10 @@ async function loadDistributions(): Promise<CachedDistributions> {
         .order("id", { ascending: true }).limit(PAGE_SIZE);
       return lastId ? query.gt("id", lastId) : query;
     }, (user) => {
-      usersMap.set(user.id, { created_at: user.created_at });
+      const createdAtMs = Date.parse(user.created_at);
+      if (Number.isFinite(createdAtMs)) {
+        userCreatedAtMs.set(user.id, createdAtMs);
+      }
       if (user.referred_by) {
         crewCounts.set(user.referred_by, (crewCounts.get(user.referred_by) ?? 0) + 1);
       }
@@ -135,7 +155,54 @@ async function loadDistributions(): Promise<CachedDistributions> {
   const failure = results.find((result) => result.status === "rejected");
   if (failure) throw failure.reason;
 
-  return { userStats, followerCounts, kudosCounts, crewCounts, usersMap, allUserIds: new Set(userStats.keys()) };
+  const now = Date.now();
+  const userMetrics = new Map<string, UserMetrics>();
+  const sortedOutput: number[] = [];
+  const sortedIntensity: number[] = [];
+  const sortedConsistency: number[] = [];
+  const sortedToolkit: number[] = [];
+  const sortedCommunity: number[] = [];
+
+  for (const [uid, stats] of userStats) {
+    const output = stats.totalOutput;
+    const intensity = stats.rowCount > 0 ? fromMicrodollars(stats.totalCostMicro) / stats.rowCount : 0;
+
+    let consistency = 0;
+    const createdAtMs = userCreatedAtMs.get(uid);
+    if (createdAtMs !== undefined && stats.rowCount > 0) {
+      const daysSinceCreation = Math.max(1, Math.floor((now - createdAtMs) / 86_400_000));
+      consistency = Math.min(100, (stats.rowCount / daysSinceCreation) * 100);
+    }
+
+    const toolkit = stats.models.size;
+    const community =
+      (followerCounts.get(uid) ?? 0) + (kudosCounts.get(uid) ?? 0) + (crewCounts.get(uid) ?? 0);
+
+    userMetrics.set(uid, { output, intensity, consistency, toolkit, community });
+    sortedOutput.push(output);
+    sortedIntensity.push(intensity);
+    sortedConsistency.push(consistency);
+    sortedToolkit.push(toolkit);
+    sortedCommunity.push(community);
+  }
+
+  sortedOutput.sort((a, b) => a - b);
+  sortedIntensity.sort((a, b) => a - b);
+  sortedConsistency.sort((a, b) => a - b);
+  sortedToolkit.sort((a, b) => a - b);
+  sortedCommunity.sort((a, b) => a - b);
+
+  return {
+    userMetrics,
+    sortedOutput,
+    sortedIntensity,
+    sortedConsistency,
+    sortedToolkit,
+    sortedCommunity,
+    followerCounts,
+    kudosCounts,
+    crewCounts,
+  };
 }
 
 async function getDistributions(): Promise<CachedDistributions> {
@@ -156,76 +223,41 @@ async function getDistributions(): Promise<CachedDistributions> {
 
 /**
  * Compute radar scores for a given user. Uses a cached global distribution
- * so only the first call in a 5-minute window hits the database.
+ * so only the first call in a 5-minute window hits the database, and cached
+ * lookups run in O(log U) via binary search over pre-sorted arrays.
  */
 export async function computeLiveRadarScores(userId: string): Promise<RadarScores> {
   const dist = await getDistributions();
-  const { userStats, followerCounts, kudosCounts, crewCounts, usersMap, allUserIds } = dist;
+  const {
+    userMetrics,
+    sortedOutput,
+    sortedIntensity,
+    sortedConsistency,
+    sortedToolkit,
+    sortedCommunity,
+    followerCounts,
+    kudosCounts,
+    crewCounts,
+  } = dist;
 
-  // Ensure the target user is in the set
-  const ids = new Set(allUserIds);
-  ids.add(userId);
-
-  const now = Date.now();
-
-  const outputValues: number[] = [];
-  const intensityValues: number[] = [];
-  const consistencyValues: number[] = [];
-  const toolkitValues: number[] = [];
-  const communityValues: number[] = [];
-
-  let targetOutput = 0;
-  let targetIntensity = 0;
-  let targetConsistency = 0;
-  let targetToolkit = 0;
-  let targetCommunity = 0;
-
-  for (const uid of ids) {
-    const stats = userStats.get(uid);
-    const userCreatedAt = usersMap.get(uid)?.created_at;
-
-    const output = stats?.totalOutput ?? 0;
-    outputValues.push(output);
-
-    const intensity = stats && stats.rowCount > 0 ? fromMicrodollars(stats.totalCostMicro) / stats.rowCount : 0;
-    intensityValues.push(intensity);
-
-    let consistency = 0;
-    if (userCreatedAt && stats && stats.rowCount > 0) {
-      const daysSinceCreation = Math.max(1, Math.floor((now - new Date(userCreatedAt).getTime()) / 86_400_000));
-      consistency = Math.min(100, (stats.rowCount / daysSinceCreation) * 100);
-    }
-    consistencyValues.push(consistency);
-
-    const toolkit = stats?.models.size ?? 0;
-    toolkitValues.push(toolkit);
-
-    const community =
-      (followerCounts.get(uid) ?? 0) + (kudosCounts.get(uid) ?? 0) + (crewCounts.get(uid) ?? 0);
-    communityValues.push(community);
-
-    if (uid === userId) {
-      targetOutput = output;
-      targetIntensity = intensity;
-      targetConsistency = consistency;
-      targetToolkit = toolkit;
-      targetCommunity = community;
-    }
-  }
-
-  outputValues.sort((a, b) => a - b);
-  intensityValues.sort((a, b) => a - b);
-  consistencyValues.sort((a, b) => a - b);
-  toolkitValues.sort((a, b) => a - b);
-  communityValues.sort((a, b) => a - b);
-
-  const total = ids.size;
+  const existing = userMetrics.get(userId);
+  const total = existing ? sortedOutput.length : sortedOutput.length + 1;
+  const target: UserMetrics = existing ?? {
+    output: 0,
+    intensity: 0,
+    consistency: 0,
+    toolkit: 0,
+    community:
+      (followerCounts.get(userId) ?? 0)
+      + (kudosCounts.get(userId) ?? 0)
+      + (crewCounts.get(userId) ?? 0),
+  };
 
   return {
-    output: percentileRank(outputValues, targetOutput, total),
-    intensity: percentileRank(intensityValues, targetIntensity, total),
-    consistency: percentileRank(consistencyValues, targetConsistency, total),
-    toolkit: percentileRank(toolkitValues, targetToolkit, total),
-    community: percentileRank(communityValues, targetCommunity, total),
+    output: percentileRank(sortedOutput, target.output, total),
+    intensity: percentileRank(sortedIntensity, target.intensity, total),
+    consistency: percentileRank(sortedConsistency, target.consistency, total),
+    toolkit: percentileRank(sortedToolkit, target.toolkit, total),
+    community: percentileRank(sortedCommunity, target.community, total),
   };
 }

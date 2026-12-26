@@ -347,6 +347,9 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   },
 ];
 
+const STREAK_ACHIEVEMENT_SLUGS = new Set(["7-day-streak", "30-day-streak"]);
+const FIRST_WEEK_ACHIEVEMENT_SLUG = "ship-week";
+
 function fetchIf<T>(condition: boolean, fn: () => PromiseLike<T>): Promise<T | null> {
   return condition ? Promise.resolve(fn()) : Promise.resolve(null);
 }
@@ -376,16 +379,28 @@ export async function checkAndAwardAchievements(
     .eq("user_id", userId);
 
   const earnedSlugs = new Set(earned?.map((r) => r.achievement_slug) ?? []);
+  const unearned = candidates.filter((a) => !earnedSlugs.has(a.slug));
 
-  const needs = (...triggers: AchievementTrigger[]) =>
-    !trigger || triggers.includes(trigger);
+  if (unearned.length === 0) return;
+
+  const needsUsageStats = unearned.some(
+    (a) =>
+      a.trigger === "usage"
+      && !STREAK_ACHIEVEMENT_SLUGS.has(a.slug)
+      && a.slug !== FIRST_WEEK_ACHIEVEMENT_SLUG,
+  );
+  const needsStreak = unearned.some((a) => STREAK_ACHIEVEMENT_SLUGS.has(a.slug));
+  const needsFirstWeek = unearned.some((a) => a.slug === FIRST_WEEK_ACHIEVEMENT_SLUG);
+  const needsSocial = unearned.some((a) => a.trigger === "kudos" || a.trigger === "comment");
+  const needsPhoto = unearned.some((a) => a.trigger === "photo");
+  const needsReferral = unearned.some((a) => a.trigger === "referral");
 
   const [usageResult, streakResult, socialResult, photoResult, firstWeekResult, referralResult] = await Promise.all([
-    fetchIf(needs("usage"), () => db.rpc("get_achievement_stats", { p_user_id: userId }).single()),
-    fetchIf(needs("usage"), () => db.rpc("calculate_user_streak", { p_user_id: userId })),
-    fetchIf(needs("kudos", "comment"), () => db.rpc("get_social_achievement_stats", { p_user_id: userId }).single()),
-    fetchIf(needs("photo"), () => db.from("posts").select("id").eq("user_id", userId).not("images", "is", null).neq("images", "[]").limit(1)),
-    fetchIf(needs("usage"), async () => {
+    fetchIf(needsUsageStats, () => db.rpc("get_achievement_stats", { p_user_id: userId }).single()),
+    fetchIf(needsStreak, () => db.rpc("calculate_user_streak", { p_user_id: userId })),
+    fetchIf(needsSocial, () => db.rpc("get_social_achievement_stats", { p_user_id: userId }).single()),
+    fetchIf(needsPhoto, () => db.from("posts").select("id").eq("user_id", userId).not("images", "is", null).neq("images", "[]").limit(1)),
+    fetchIf(needsFirstWeek, async () => {
       const { data: userRow } = await db.from("users").select("created_at, timezone").eq("id", userId).single();
       if (!userRow?.created_at) return { count: 0 };
       const firstDate = todayInTimezone(userRow.timezone, new Date(userRow.created_at));
@@ -396,7 +411,7 @@ export async function checkAndAwardAchievements(
         .lt("date", shiftDate(firstDate, 7));
       return { count: count ?? 0 };
     }),
-    fetchIf(needs("referral"), async () => {
+    fetchIf(needsReferral, async () => {
       const { count, error: countError } = await db
         .from("users")
         .select("id", { count: "exact", head: true })
@@ -444,9 +459,7 @@ export async function checkAndAwardAchievements(
     crewTotalSpend: (referralResult as ReferralStats | null)?.crewTotalSpend ?? 0,
   };
 
-  const newAwards = candidates.filter(
-    (a) => !earnedSlugs.has(a.slug) && a.check(stats),
-  );
+  const newAwards = unearned.filter((a) => a.check(stats));
 
   if (newAwards.length === 0) return;
 

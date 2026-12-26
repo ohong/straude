@@ -213,6 +213,9 @@ function buildOpenStats(params: {
   let totalSessions = 0;
   let totalTokens = 0;
   let totalSpend = 0;
+  let earliestDate: string | null = null;
+  let latestDate: string | null = null;
+  let datedRowCount = 0;
   const datesByUser = new Map<string, string[]>();
   const modelCostMap = new Map<string, number>();
   const spendByUser = new Map<string, number>();
@@ -222,10 +225,19 @@ function buildOpenStats(params: {
     totalTokens += row.total_tokens ?? 0;
     totalSpend += row.cost_usd ?? 0;
 
+    if (row.date) {
+      datedRowCount += 1;
+      if (earliestDate === null || row.date < earliestDate) earliestDate = row.date;
+      if (latestDate === null || row.date > latestDate) latestDate = row.date;
+    }
+
     if (row.user_id && row.date) {
-      const dates = datesByUser.get(row.user_id) ?? [];
+      let dates = datesByUser.get(row.user_id);
+      if (!dates) {
+        dates = [];
+        datesByUser.set(row.user_id, dates);
+      }
       dates.push(row.date);
-      datesByUser.set(row.user_id, dates);
       spendByUser.set(row.user_id, (spendByUser.get(row.user_id) ?? 0) + (row.cost_usd ?? 0));
     }
 
@@ -244,16 +256,16 @@ function buildOpenStats(params: {
   let totalStreaks = 0;
 
   for (const [, dates] of datesByUser) {
-    const sorted = [...new Set(dates)].sort(
-      (a, b) => new Date(b).getTime() - new Date(a).getTime(),
-    );
+    // ISO YYYY-MM-DD strings sort identically to timestamps without Date allocations.
+    const sorted = [...new Set(dates)].sort((a, b) => (a < b ? 1 : a > b ? -1 : 0));
 
     let streak = 1;
+    let prevMs = Date.parse(sorted[0]!);
     for (let index = 1; index < sorted.length; index += 1) {
-      const prev = new Date(sorted[index - 1]).getTime();
-      const current = new Date(sorted[index]).getTime();
-      if (prev - current <= DAY_MS) {
+      const currentMs = Date.parse(sorted[index]!);
+      if (prevMs - currentMs <= DAY_MS) {
         streak += 1;
+        prevMs = currentMs;
       } else {
         break;
       }
@@ -264,12 +276,10 @@ function buildOpenStats(params: {
   const avgStreak =
     trackedUsers > 0 ? Math.round(totalStreaks / trackedUsers) : 0;
 
-  const allDates = usageRows.map((row) => row.date).filter(Boolean) as string[];
   let weeksOfData = 1;
-  if (allDates.length > 1) {
-    const sorted = [...allDates].sort();
-    const earliest = new Date(sorted[0]).getTime();
-    const latest = new Date(sorted[sorted.length - 1]).getTime();
+  if (datedRowCount > 1 && earliestDate && latestDate) {
+    const earliest = Date.parse(earliestDate);
+    const latest = Date.parse(latestDate);
     weeksOfData = Math.max(1, (latest - earliest) / (7 * DAY_MS));
   }
 
