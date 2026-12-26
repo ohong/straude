@@ -1,5 +1,15 @@
 # Architecture & Design Decisions
 
+## Move pull request checks off GitHub Actions (2026-12-25)
+
+**Decision:** Use Vercel preview builds and `bun run ci` on the owner's Mac mini for pull requests. Keep release publishing and other non-CI workflows on GitHub Actions.
+
+**Alternatives considered:** Keep GitHub-hosted Actions or register the Mac mini as a self-hosted Actions runner.
+
+**Why:** Vercel already builds the web app. Running the same command as the pre-push hook on the Mac mini avoids hosted runner usage and the work of maintaining a self-hosted runner.
+
+**Trade-off:** PRs lose the automatic Linux and Windows packaged-CLI matrix. Database integration and browser tests also lose automatic coverage. Run them on demand with the local Supabase stack.
+
 ## Retire community prompts (2026-12-22)
 
 **Decision:** Remove the submission widget, `/prompts` page, admin inbox, and related APIs. Keep kudos and comments unchanged.

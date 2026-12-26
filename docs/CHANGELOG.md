@@ -17,6 +17,7 @@ Published CLI 0.3.0 includes private workspace sync and requires ccusage 20.0.26
 
 ### Changed
 
+- Pull requests now use Vercel preview builds and `bun run ci` on the owner's Mac mini. Database integration and browser tests run on demand. PRs no longer test the packaged CLI automatically on Linux and Windows.
 - The CLI requires Node.js `^20.20.0 || >=22.22.0` and labels lifetime output tokens in summaries.
 - The homepage and recaps show days logged instead of counting devices as sessions.
 - Guests can browse the full Prometheus List. Suggestions still require sign-in.

@@ -177,13 +177,9 @@ bun run build        # Build all packages
 
 ## CI Pipeline
 
-GitHub Actions (`.github/workflows/ci.yml`) runs on push and PR:
+Pull requests use a Vercel preview build and `bun run ci` on the owner's Mac mini. To repeat the Mac mini checks locally, run `bun install --frozen-lockfile` followed by `bun run ci`. This checks for dead code and unused dependencies, validates usage migrations, lints the web app, and runs type checks and fast Vitest suites across the workspaces.
 
-1. Install dependencies (`bun install --frozen-lockfile`, pinned Bun 1.3.3)
-2. Dead code & dependency check (`bun run knip`) and usage migration preflight (`scripts/check-usage-migrations.mjs`)
-3. Lint (`apps/web`), typecheck (`@straude/shared`, `@straude/web`, `packages/cli`), and fast Vitest suites
-4. Real-Supabase integration + Playwright E2E shards (`.github/workflows/web-runtime.yml`)
-5. Packaged CLI tarball matrix on Linux, macOS, and Windows (Node 20 & 22)
+Database integration and Playwright browser tests require the local Supabase stack and run [on demand](./LOCAL_DEV.md#browser-checks). `bun run ci` skips both suites.
 
 ## Project Conventions
 

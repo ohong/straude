@@ -9,8 +9,6 @@
     "apps/web": {
       "entry": [
         "scripts/*.mjs",
-        "e2e/helpers/shard-reporter.ts",
-        "e2e/helpers/summary-reporter.ts",
         "e2e/perf/auth.setup.ts"
       ]
     },
