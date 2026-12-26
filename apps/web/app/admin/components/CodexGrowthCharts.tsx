@@ -17,6 +17,7 @@ import {
   ReferenceLine,
 } from "recharts";
 import { useAdminTheme } from "./AdminShell";
+import { ChartPills } from "./ChartPills";
 import { formatDateMonDay as formatDate } from "@/lib/utils/dates";
 
 const RANGES = [
@@ -35,39 +36,6 @@ function useChartTheme() {
     tooltipBg: isDark ? "#1A1A1A" : "#FFF",
     tooltipBorder: isDark ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.12)",
   };
-}
-
-function RangePills({
-  range,
-  setRange,
-}: {
-  range: string;
-  setRange: (r: string) => void;
-}) {
-  return (
-    <div className="flex gap-0.5">
-      {RANGES.map((r) => (
-        <button
-          key={r.key}
-          type="button"
-          onClick={() => setRange(r.key)}
-          className="rounded-md px-2.5 py-1 text-xs font-medium transition-colors duration-100"
-          style={{
-            backgroundColor:
-              range === r.key
-                ? "var(--admin-pill-active-bg)"
-                : "var(--admin-pill-bg)",
-            color:
-              range === r.key
-                ? "var(--admin-pill-active-fg)"
-                : "var(--admin-fg-secondary)",
-          }}
-        >
-          {r.label}
-        </button>
-      ))}
-    </div>
-  );
 }
 
 function ChartCard({
@@ -100,7 +68,7 @@ function ChartCard({
             {subtitle}
           </p>
         </div>
-        <RangePills range={range} setRange={setRange} />
+        <ChartPills options={RANGES} value={range} onChange={setRange} />
       </div>
       <div className="h-[260px] px-2 pb-4">{children}</div>
     </div>

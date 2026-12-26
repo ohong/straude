@@ -16,6 +16,7 @@ import {
   Legend,
 } from "recharts";
 import { useAdminTheme } from "./AdminShell";
+import { ChartPills } from "./ChartPills";
 import { formatDateMonDay as formatDate } from "@/lib/utils/dates";
 
 export interface ModelUsageRow {
@@ -213,28 +214,7 @@ export function ModelUsageChart() {
           </p>
         </div>
         <div className="flex items-center gap-3">
-          <div className="flex gap-0.5">
-            {VIEW_MODES.map((m) => (
-              <button
-                key={m.key}
-                type="button"
-                onClick={() => setView(m.key)}
-                className="rounded-md px-2.5 py-1 text-xs font-medium transition-colors duration-100"
-                style={{
-                  backgroundColor:
-                    view === m.key
-                      ? "var(--admin-pill-active-bg)"
-                      : "var(--admin-pill-bg)",
-                  color:
-                    view === m.key
-                      ? "var(--admin-pill-active-fg)"
-                      : "var(--admin-fg-secondary)",
-                }}
-              >
-                {m.label}
-              </button>
-            ))}
-          </div>
+          <ChartPills options={VIEW_MODES} value={view} onChange={setView} />
           <div
             style={{
               width: 1,
@@ -242,28 +222,7 @@ export function ModelUsageChart() {
               backgroundColor: "var(--admin-border)",
             }}
           />
-          <div className="flex gap-0.5">
-            {RANGES.map((r) => (
-              <button
-                key={r.key}
-                type="button"
-                onClick={() => setRange(r.key)}
-                className="rounded-md px-2.5 py-1 text-xs font-medium transition-colors duration-100"
-                style={{
-                  backgroundColor:
-                    range === r.key
-                      ? "var(--admin-pill-active-bg)"
-                      : "var(--admin-pill-bg)",
-                  color:
-                    range === r.key
-                      ? "var(--admin-pill-active-fg)"
-                      : "var(--admin-fg-secondary)",
-                }}
-              >
-                {r.label}
-              </button>
-            ))}
-          </div>
+          <ChartPills options={RANGES} value={range} onChange={setRange} />
         </div>
       </div>
       <div className="h-[300px] px-2 pb-4">
