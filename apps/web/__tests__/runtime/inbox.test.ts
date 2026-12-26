@@ -3,6 +3,7 @@ import { createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { expect, it, vi } from "vitest";
+import { waitForUI } from "./wait-for-ui";
 import { MessagesInbox } from "@/components/app/messages/MessagesInbox";
 
 it.each([null, "alice"])("keeps UUID links, receipts and replies in one thread for username %s", async (name) => {
@@ -48,28 +49,28 @@ it.each([null, "alice"])("keeps UUID links, receipts and replies in one thread f
         }],
       },
     })));
-    await vi.waitFor(() => expect(host.textContent).toContain("Could not mark messages read"));
+    await waitForUI(() => expect(host.textContent).toContain("Could not mark messages read"));
     expect(receipts).toEqual([id]);
     expect(host.querySelector("aside button")?.getAttribute("aria-pressed")).toBe("true");
     expect(host.textContent).toContain("Alice only");
     host.querySelector<HTMLButtonElement>('[role="alert"] button')!.click();
-    await vi.waitFor(() => expect(receipts).toEqual([id, id]));
+    await waitForUI(() => expect(receipts).toEqual([id, id]));
     const field = host.querySelector("textarea")!;
     Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(field, "Hello");
     field.dispatchEvent(new Event("input", { bubbles: true }));
     host.querySelectorAll("aside button")[1].dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    await vi.waitFor(() => expect(window.location.search).toBe("?with=bob"));
-    await vi.waitFor(() => expect(host.textContent).not.toContain("Alice only"));
+    await waitForUI(() => expect(window.location.search).toBe("?with=bob"));
+    await waitForUI(() => expect(host.textContent).not.toContain("Alice only"));
     expect(host.querySelector("textarea")).toBeNull();
     host.querySelectorAll("aside button")[0].dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    await vi.waitFor(() => expect(host.textContent).toContain(name ? "Message @alice" : "Message Straude user"));
+    await waitForUI(() => expect(host.textContent).toContain(name ? "Message @alice" : "Message Straude user"));
     expect(host.textContent).not.toContain(id);
     expect(host.textContent).toContain("Alice only");
     expect(host.querySelector("textarea")?.value).toBe("Hello");
     const send = host.querySelector<HTMLButtonElement>('button[type="submit"]')!;
-    await vi.waitFor(() => expect(send.disabled).toBe(false));
+    await waitForUI(() => expect(send.disabled).toBe(false));
     send.click();
-    await vi.waitFor(() => expect(replies).toEqual([{ recipientUsername: id, content: "Hello" }]));
+    await waitForUI(() => expect(replies).toEqual([{ recipientUsername: id, content: "Hello" }]));
   } finally {
     root.unmount();
     client.clear();
@@ -119,7 +120,7 @@ it("refreshes on return without dropping history, a draft or a pending reply", a
       initialThreads: { threads: [], unread_count: 0 },
       initialConversation: { ...conversation, messages: [message("Older message"), message("Overlap")] },
     })));
-    await vi.waitFor(() => expect(host.querySelector("textarea")).toBeTruthy());
+    await waitForUI(() => expect(host.querySelector("textarea")).toBeTruthy());
     const field = host.querySelector("textarea")!;
     function type(value: string) {
       Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(field, value);
@@ -134,21 +135,21 @@ it("refreshes on return without dropping history, a draft or a pending reply", a
     scrollUp();
     type("Sending now");
     const send = host.querySelector<HTMLButtonElement>('button[type="submit"]')!;
-    await vi.waitFor(() => expect(send.disabled).toBe(false));
+    await waitForUI(() => expect(send.disabled).toBe(false));
     scroll.mockClear();
     send.click();
-    await vi.waitFor(() => expect(host.querySelector("section")?.textContent).toContain("Sending now"));
-    await vi.waitFor(() => expect(scroll.mock.contexts.at(-1)).toBe(history.firstElementChild!.lastElementChild));
+    await waitForUI(() => expect(host.querySelector("section")?.textContent).toContain("Sending now"));
+    await waitForUI(() => expect(scroll.mock.contexts.at(-1)).toBe(history.firstElementChild!.lastElementChild));
     await started.promise;
     type("Next draft");
     scrollUp();
     scroll.mockClear();
     window.dispatchEvent(new Event("focus"));
-    await vi.waitFor(() => expect(host.querySelector("section")?.textContent).toContain(latest));
-    await vi.waitFor(() => expect(host.querySelector("aside")?.textContent).toContain(latest));
+    await waitForUI(() => expect(host.querySelector("section")?.textContent).toContain(latest));
+    await waitForUI(() => expect(host.querySelector("aside")?.textContent).toContain(latest));
     latest = "Second return";
     document.dispatchEvent(new Event("visibilitychange"));
-    await vi.waitFor(() => expect(host.querySelector("section")?.textContent).toContain(latest));
+    await waitForUI(() => expect(host.querySelector("section")?.textContent).toContain(latest));
     expect(host.textContent).toContain("Older message");
     expect(host.textContent).toContain("Between pages");
     expect(host.textContent).toContain("Sending now");
@@ -157,7 +158,7 @@ it("refreshes on return without dropping history, a draft or a pending reply", a
     expect(receipts).toEqual([]);
     history.scrollTop = 1000;
     history.dispatchEvent(new Event("scroll"));
-    await vi.waitFor(() => expect(receipts).toEqual(["alice"]));
+    await waitForUI(() => expect(receipts).toEqual(["alice"]));
   } finally {
     root.unmount();
     client.clear();
@@ -193,8 +194,8 @@ async function phoneInbox(run: (host: HTMLElement, scroll: ReturnType<typeof vi.
     root.render(createElement(QueryClientProvider, { client }, createElement(MessagesInbox, {
       initialUsername: null, initialThreads: { threads: threads(), unread_count: 0 },
     })));
-    await vi.waitFor(() => expect(host.querySelector("aside button")).toBeTruthy());
-    await vi.waitFor(() => expect(client.isFetching()).toBe(0));
+    await waitForUI(() => expect(host.querySelector("aside button")).toBeTruthy());
+    await waitForUI(() => expect(client.isFetching()).toBe(0));
     await run(host, scroll, () => {
       latest = "Updated";
       window.dispatchEvent(new Event("focus"));
@@ -209,20 +210,20 @@ async function phoneInbox(run: (host: HTMLElement, scroll: ReturnType<typeof vi.
 
 it("opens prefetched history at the refreshed preview", () => phoneInbox(async (host, _, refresh) => {
   refresh();
-  await vi.waitFor(() => expect(host.querySelector("aside")?.textContent).toContain("Updated"));
+  await waitForUI(() => expect(host.querySelector("aside")?.textContent).toContain("Updated"));
   host.querySelector<HTMLButtonElement>("aside button")!.click();
-  await vi.waitFor(() => expect(host.querySelector("section")?.textContent).toContain("Updated"));
+  await waitForUI(() => expect(host.querySelector("section")?.textContent).toContain("Updated"));
 }));
 
 it("scrolls to the latest message when reopening the same thread on a phone", () => phoneInbox(async (host, scroll) => {
   host.querySelector<HTMLButtonElement>("aside button")!.click();
-  await vi.waitFor(() => expect(scroll).toHaveBeenCalled());
+  await waitForUI(() => expect(scroll).toHaveBeenCalled());
   const history = host.querySelector<HTMLElement>("section .overflow-y-auto")!;
   Object.defineProperty(history, "scrollHeight", { value: 1000 });
   history.dispatchEvent(new Event("scroll"));
   host.querySelector<HTMLButtonElement>('[data-testid="messages-back-button"]')!.click();
-  await vi.waitFor(() => expect(host.querySelector("textarea")).toBeNull());
+  await waitForUI(() => expect(host.querySelector("textarea")).toBeNull());
   scroll.mockClear();
   host.querySelector<HTMLButtonElement>("aside button")!.click();
-  await vi.waitFor(() => expect(scroll).toHaveBeenCalled());
+  await waitForUI(() => expect(scroll).toHaveBeenCalled());
 }));
