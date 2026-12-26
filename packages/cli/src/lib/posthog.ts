@@ -1,6 +1,5 @@
 import { homedir } from "node:os";
-import { PostHog } from "posthog-node";
-import type { EventMessage } from "posthog-node";
+import type { EventMessage, PostHog } from "posthog-node";
 import { CLI_VERSION } from "../config.js";
 
 // Public PostHog project key (write-only, designed for client-side embedding).
@@ -71,16 +70,81 @@ function truthyEnv(value: string | undefined): boolean {
   return v === "1" || v === "true" || v === "yes";
 }
 
-// For short-lived CLI processes: flush immediately after every event
+export function createLazyPostHog(
+  key: string,
+  hostUrl: string,
+  loadClient: () => Promise<PostHog> = () =>
+    import("posthog-node").then(
+      ({ PostHog: PostHogClient }) =>
+        new PostHogClient(key, {
+          host: hostUrl,
+          flushAt: 1,
+          flushInterval: 0,
+          // Raw exception messages and stacks can contain paths, hostnames, or
+          // collector stderr. telemetry.ts sends allowlisted diagnostics and a
+          // fresh sanitized Error for Error Tracking, plus a one-way fingerprint.
+          enableExceptionAutocapture: false,
+          before_send: beforeSend,
+        }),
+    ),
+): PostHog {
+  let clientPromise: Promise<PostHog | null> | null = null;
+  let pending: Promise<void> = Promise.resolve();
+
+  const getClient = (): Promise<PostHog | null> => {
+    if (!clientPromise) {
+      clientPromise = (async () => {
+        try {
+          return await loadClient();
+        } catch {
+          return null;
+        }
+      })();
+    }
+    return clientPromise;
+  };
+
+  const enqueue = <K extends "capture" | "captureException" | "alias" | "identify">(
+    method: K,
+    args: Parameters<PostHog[K]>,
+  ): void => {
+    const clientReady = getClient();
+    pending = pending
+      .then(() => clientReady)
+      .then((client) => {
+        if (!client) return;
+        (client[method] as (...params: Parameters<PostHog[K]>) => unknown)(...args);
+      })
+      .catch(() => {
+        // Telemetry must never surface an unhandled rejection.
+      });
+  };
+
+  const flushAndShutdown = async (
+    method: "_shutdown" | "shutdown",
+    shutdownTimeoutMs?: number,
+  ): Promise<void> => {
+    if (!clientPromise) return;
+    await pending;
+    const client = await clientPromise;
+    if (!client) return;
+    await client[method](shutdownTimeoutMs);
+  };
+
+  return {
+    capture: (...args: Parameters<PostHog["capture"]>) => enqueue("capture", args),
+    captureException: (...args: Parameters<PostHog["captureException"]>) =>
+      enqueue("captureException", args),
+    alias: (...args: Parameters<PostHog["alias"]>) => enqueue("alias", args),
+    identify: (...args: Parameters<PostHog["identify"]>) => enqueue("identify", args),
+    _shutdown: (shutdownTimeoutMs?: number) => flushAndShutdown("_shutdown", shutdownTimeoutMs),
+    shutdown: (shutdownTimeoutMs?: number) => flushAndShutdown("shutdown", shutdownTimeoutMs),
+  } as unknown as PostHog;
+}
+
+// For short-lived CLI processes: load the SDK lazily on first event and flush
+// immediately after every event so non-telemetry runs (e.g. --version, --help,
+// opted-out runs) never pay the posthog-node import cost.
 export const posthog: PostHog = apiKey
-  ? new PostHog(apiKey, {
-      host,
-      flushAt: 1,
-      flushInterval: 0,
-      // Raw exception messages and stacks can contain paths, hostnames, or
-      // collector stderr. telemetry.ts sends allowlisted diagnostics and a
-      // fresh sanitized Error for Error Tracking, plus a one-way fingerprint.
-      enableExceptionAutocapture: false,
-      before_send: beforeSend,
-    })
+  ? createLazyPostHog(apiKey, host)
   : noop;
