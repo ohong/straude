@@ -70,25 +70,36 @@ function truthyEnv(value: string | undefined): boolean {
   return v === "1" || v === "true" || v === "yes";
 }
 
-function createLazyPostHog(key: string, hostUrl: string): PostHog {
-  let clientPromise: Promise<PostHog> | null = null;
+export function createLazyPostHog(
+  key: string,
+  hostUrl: string,
+  loadClient: () => Promise<PostHog> = () =>
+    import("posthog-node").then(
+      ({ PostHog: PostHogClient }) =>
+        new PostHogClient(key, {
+          host: hostUrl,
+          flushAt: 1,
+          flushInterval: 0,
+          // Raw exception messages and stacks can contain paths, hostnames, or
+          // collector stderr. telemetry.ts sends allowlisted diagnostics and a
+          // fresh sanitized Error for Error Tracking, plus a one-way fingerprint.
+          enableExceptionAutocapture: false,
+          before_send: beforeSend,
+        }),
+    ),
+): PostHog {
+  let clientPromise: Promise<PostHog | null> | null = null;
   let pending: Promise<void> = Promise.resolve();
 
-  const getClient = (): Promise<PostHog> => {
+  const getClient = (): Promise<PostHog | null> => {
     if (!clientPromise) {
-      clientPromise = import("posthog-node").then(
-        ({ PostHog: PostHogClient }) =>
-          new PostHogClient(key, {
-            host: hostUrl,
-            flushAt: 1,
-            flushInterval: 0,
-            // Raw exception messages and stacks can contain paths, hostnames, or
-            // collector stderr. telemetry.ts sends allowlisted diagnostics and a
-            // fresh sanitized Error for Error Tracking, plus a one-way fingerprint.
-            enableExceptionAutocapture: false,
-            before_send: beforeSend,
-          }),
-      );
+      clientPromise = (async () => {
+        try {
+          return await loadClient();
+        } catch {
+          return null;
+        }
+      })();
     }
     return clientPromise;
   };
@@ -97,9 +108,11 @@ function createLazyPostHog(key: string, hostUrl: string): PostHog {
     method: K,
     args: Parameters<PostHog[K]>,
   ): void => {
+    const clientReady = getClient();
     pending = pending
-      .then(() => getClient())
+      .then(() => clientReady)
       .then((client) => {
+        if (!client) return;
         (client[method] as (...params: Parameters<PostHog[K]>) => unknown)(...args);
       })
       .catch(() => {
@@ -114,6 +127,7 @@ function createLazyPostHog(key: string, hostUrl: string): PostHog {
     if (!clientPromise) return;
     await pending;
     const client = await clientPromise;
+    if (!client) return;
     await client[method](shutdownTimeoutMs);
   };
 
