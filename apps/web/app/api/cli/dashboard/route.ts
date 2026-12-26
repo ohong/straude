@@ -140,21 +140,16 @@ export async function GET(request: Request) {
     const userCost = Number(userEntry.total_cost);
 
     const [
-      { count },
       { count: totalCount },
-      { data: aboveRows },
+      { data: aboveRows, count },
       { data: belowRows },
     ] = await Promise.all([
-      db
-        .from("leaderboard_weekly")
-        .select("*", { count: "exact", head: true })
-        .or(aheadOf(userId, userCost)),
       db
         .from("leaderboard_weekly")
         .select("*", { count: "exact", head: true }),
       db
         .from("leaderboard_weekly")
-        .select("username, total_cost")
+        .select("username, total_cost", { count: "exact" })
         .or(aheadOf(userId, userCost))
         .order("total_cost", { ascending: true })
         .order("user_id", { ascending: false })

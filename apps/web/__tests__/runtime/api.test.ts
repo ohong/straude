@@ -301,9 +301,21 @@ it.each([
 it("includes the local New Year in both CLI windows and compares the preceding week", async () => {
   vi.setSystemTime(new Date("2026-12-31T16:00:00Z"));
   vi.stubEnv("CLI_JWT_SECRET", "test");
-  database((table, params) => {
+  let leaderboardReads = 0;
+  database((table, params, init) => {
     if (table === viewer) return Response.json({ id: viewer });
-    if (table === "leaderboard_weekly" && params.get("user_id")) return Response.json([{ total_cost: "1" }]);
+    if (table === "leaderboard_weekly") {
+      leaderboardReads++;
+      if (params.get("user_id")) return Response.json([{ total_cost: "1" }]);
+      if (!params.has("or")) return countResponse(10);
+      if (params.get("order") === "total_cost.asc,user_id.desc" && params.get("limit") === "2") {
+        const exact = new Headers(init?.headers).get("prefer")?.includes("count=exact");
+        return Response.json([{ username: "tie", total_cost: "1" }, { username: "higher", total_cost: "2" }], {
+          headers: { "content-range": exact ? "0-1/6" : "0-1/*" },
+        });
+      }
+      return Response.json([]);
+    }
     if (table === "users") return Response.json({ username: "sam", timezone: "Asia/Tokyo" });
     if (table === "get_user_usage_totals") return Response.json({ total_output_tokens: 12 });
     if (table !== "daily_usage") return Response.json([]);
@@ -317,6 +329,11 @@ it("includes the local New Year in both CLI windows and compares the preceding w
   }));
   const data = await response.json();
   expect(data).toMatchObject({ window_end: "2027-01-01", week_cost: 2, prev_week_cost: 1, leaderboard: { cost: 1 }, model_breakdown: [{ cost_usd: 2 }] });
+  expect(data.leaderboard).toMatchObject({
+    rank: 7, total_users: 10,
+    above: [{ username: "higher", rank: 5 }, { username: "tie", rank: 6 }],
+  });
+  expect(leaderboardReads).toBe(4);
   expect(data.daily.map((day: { date: string }) => day.date)).toEqual([
     "2026-12-05", "2026-12-19", "2026-12-26", "2027-01-01",
   ]);
