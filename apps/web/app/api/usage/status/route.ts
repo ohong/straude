@@ -60,13 +60,15 @@ export async function GET(request: Request) {
     supabase
       .rpc("get_user_usage_totals", { p_user_id: user.id })
       .single(),
-    supabase
-      .from("daily_usage")
-      .select("created_at")
-      .eq("user_id", user.id)
-      .order("created_at", { ascending: true })
-      .limit(1)
-      .maybeSingle(),
+    hasServerAnalyticsConsent(request)
+      ? supabase
+          .from("daily_usage")
+          .select("created_at")
+          .eq("user_id", user.id)
+          .order("created_at", { ascending: true })
+          .limit(1)
+          .maybeSingle()
+      : null,
   ]);
 
   if (latestUsageResult.error) {
@@ -95,10 +97,9 @@ export async function GET(request: Request) {
     .eq("daily_usage_id", latestUsage.id)
     .maybeSingle();
 
-  const earliestUsage = earliestUsageResult.data as EarliestUsageRow | null;
+  const earliestUsage = earliestUsageResult?.data as EarliestUsageRow | null;
   if (
-    hasServerAnalyticsConsent(request)
-    && !earliestUsageResult.error
+    earliestUsageResult && !earliestUsageResult.error
     && isWithinFirstSyncConfirmationWindow(earliestUsage?.created_at)
   ) {
     after(() => captureServerActivationEvent({

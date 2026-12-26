@@ -1,3 +1,4 @@
+import { GET as usageStatus } from "@/app/api/usage/status/route";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -275,6 +276,26 @@ it("labels and bounds referral spending by the referrer's local New Year", async
   expect(await loadReferralSpend(viewer, "Asia/Tokyo")).toEqual({
     monthName: "January", weeklySpend: 6, monthlySpend: 4, totalSpend: 15,
   });
+});
+
+it.each([
+  ["", 0],
+  ["straude_cookie_consent=v1-essential", 0],
+  ["straude_cookie_consent=v1-all", 1],
+] as const)("only reads first sync time with analytics consent (%s)", async (cookie, expected) => {
+  let firstSyncReads = 0;
+  database((table, params) => {
+    if (table === "daily_usage") {
+      if (params.get("order") === "created_at.asc") firstSyncReads++;
+      return Response.json([{ id: "usage", created_at: new Date().toISOString() }]);
+    }
+    if (table === "get_user_usage_totals") return Response.json({ total_tokens: 23 });
+    return Response.json([{ id: "post" }]);
+  });
+  const response = await usageStatus(new Request("https://example.test", { headers: { cookie } }));
+  expect(await response.json()).toMatchObject({ total_tokens: 23, latest_post_url: "/post/post" });
+  expect(firstSyncReads).toBe(expected);
+  expect(after).toHaveBeenCalledTimes(expected);
 });
 
 it("includes the local New Year in both CLI windows and compares the preceding week", async () => {
