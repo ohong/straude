@@ -1,32 +1,33 @@
 import {
   closeSync,
-  existsSync,
+  fstatSync,
   openSync,
   readSync,
-  statSync,
 } from "node:fs";
 import { AUTO_PUSH_LOG_FILE } from "../config.js";
 
 const MAX_TAIL_READ_BYTES = 256 * 1024;
 
 export function readLog(lines: number = 50): string[] {
-  if (!existsSync(AUTO_PUSH_LOG_FILE)) return [];
   if (!Number.isInteger(lines) || lines <= 0) return [];
 
   let fd: number | undefined;
   try {
-    const size = statSync(AUTO_PUSH_LOG_FILE).size;
-    const bytesToRead = Math.min(size, MAX_TAIL_READ_BYTES);
-    const buffer = Buffer.alloc(bytesToRead);
     fd = openSync(AUTO_PUSH_LOG_FILE, "r");
-    const bytesRead = readSync(fd, buffer, 0, bytesToRead, size - bytesToRead);
-    let content = buffer.subarray(0, bytesRead).toString("utf-8");
-    if (size > bytesToRead) {
-      const firstNewline = content.indexOf("\n");
-      content = firstNewline === -1 ? "" : content.slice(firstNewline + 1);
+    const size = fstatSync(fd).size;
+    const limit = Math.min(size, MAX_TAIL_READ_BYTES);
+    // Most 50-line tails fit in one page. Retry at the original cap for long or blank lines.
+    for (let bytes = Math.min(limit, 4096); ; bytes = limit) {
+      const buffer = Buffer.allocUnsafe(bytes);
+      const read = readSync(fd, buffer, 0, bytes, size - bytes);
+      let content = buffer.toString("utf8", 0, read);
+      if (size > bytes) {
+        const firstNewline = content.indexOf("\n");
+        content = firstNewline === -1 ? "" : content.slice(firstNewline + 1);
+      }
+      const tail = content.split("\n").filter(Boolean);
+      if (bytes === limit || tail.length >= lines) return tail.slice(-lines);
     }
-    const allLines = content.split("\n").filter((l) => l.length > 0);
-    return allLines.slice(-lines);
   } catch {
     return [];
   } finally {

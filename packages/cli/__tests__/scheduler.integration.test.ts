@@ -124,6 +124,22 @@ describe.skipIf(process.platform === "win32")("scheduler transactions with POSIX
     rmSync(home, { recursive: true, force: true });
   });
 
+  test("auto logs returns complete nonempty lines across read boundaries", async () => {
+    const { readLog } = await import("../src/lib/auto-push-logger.js");
+    const { AUTO_PUSH_LOG_FILE } = await import("../src/config.js");
+    expect(readLog()).toEqual([]);
+    mkdirSync(dirname(AUTO_PUSH_LOG_FILE), { recursive: true });
+    const lines = Array.from({ length: 60 }, (_, i) => `Synced day ${i} ✓`);
+    writeFileSync(AUTO_PUSH_LOG_FILE, "x".repeat(300_000) + "\n" + lines.join("\n\n"));
+    expect(readLog()).toEqual(lines.slice(-50));
+
+    const longLine = "✓".repeat(2000);
+    writeFileSync(AUTO_PUSH_LOG_FILE, `first\n${longLine}\n\nlast\n`);
+    expect(readLog(2)).toEqual([longLine, "last"]);
+    writeFileSync(AUTO_PUSH_LOG_FILE, "x".repeat(300_000) + "\nlast");
+    expect(readLog()).toEqual(["last"]);
+  });
+
   test("pauses the spinner until login fails on a missing token", async () => {
     const { loginCommand } = await import("../src/commands/login.js");
     const { Spinner } = await import("../src/lib/spinner.js");
