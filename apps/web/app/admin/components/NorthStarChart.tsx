@@ -11,6 +11,7 @@ import {
   ResponsiveContainer,
 } from "recharts";
 import { useAdminTheme } from "./AdminShell";
+import { ChartPills } from "./ChartPills";
 import { formatDateMonDay as formatDate } from "@/lib/utils/dates";
 
 interface SpendRow {
@@ -54,28 +55,7 @@ export function NorthStarChart({ data }: { data: SpendRow[] }) {
         >
           Cumulative Spend
         </h2>
-        <div className="flex gap-0.5">
-          {RANGES.map((r) => (
-            <button
-              key={r.key}
-              type="button"
-              onClick={() => setRange(r.key)}
-              className="rounded-md px-2.5 py-1 text-xs font-medium transition-colors duration-100"
-              style={{
-                backgroundColor:
-                  range === r.key
-                    ? "var(--admin-pill-active-bg)"
-                    : "var(--admin-pill-bg)",
-                color:
-                  range === r.key
-                    ? "var(--admin-pill-active-fg)"
-                    : "var(--admin-fg-secondary)",
-              }}
-            >
-              {r.label}
-            </button>
-          ))}
-        </div>
+        <ChartPills options={RANGES} value={range} onChange={setRange} />
       </div>
       <div className="h-[300px] px-2 pb-4">
         <ResponsiveContainer width="100%" height="100%">
