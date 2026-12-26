@@ -2,6 +2,7 @@
 import { createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
+import { waitForUI } from "./wait-for-ui";
 import ImportPage from "@/app/(app)/settings/import/page";
 
 vi.mock("posthog-js/react", () => ({ usePostHog: () => ({ capture: vi.fn() }) }));
@@ -17,15 +18,15 @@ it("keeps committed posts visible and names only failed days for retry", async (
   const root = createRoot(host);
   try {
     root.render(createElement(ImportPage));
-    await vi.waitFor(() => expect(host.querySelector("textarea")).toBeTruthy());
+    await waitForUI(() => expect(host.querySelector("textarea")).toBeTruthy());
     const input = host.querySelector("textarea")!;
     const setValue = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!;
     setValue.call(input, JSON.stringify({ daily: dates.map((date) => ({ date })) }));
     input.dispatchEvent(new Event("input", { bubbles: true }));
     const submit = host.querySelector<HTMLButtonElement>('button[type="submit"]')!;
-    await vi.waitFor(() => expect(submit.disabled).toBe(false));
+    await waitForUI(() => expect(submit.disabled).toBe(false));
     submit.click();
-    await vi.waitFor(() => expect(host.querySelectorAll("a")).toHaveLength(2));
+    await waitForUI(() => expect(host.querySelectorAll("a")).toHaveLength(2));
     expect([...host.querySelectorAll("a")].map((a) => a.pathname)).toEqual(results.map((r) => r.post_url));
     const failure = host.querySelector('[role="alert"]')!.textContent;
     expect(failure).toContain(dates[2]);

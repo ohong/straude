@@ -3,6 +3,7 @@ import { createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { expect, it, vi } from "vitest";
+import { waitForUI } from "./wait-for-ui";
 import { queryKeys } from "@/lib/query/keys";
 import { NotificationsList } from "@/components/app/notifications/NotificationsList";
 
@@ -25,9 +26,9 @@ it.each(["Approve", "Decline"])("refreshes counts and suggestions after choosing
   });
   try {
     root.render(createElement(QueryClientProvider, { client }, createElement(NotificationsList)));
-    await vi.waitFor(() => expect(host.textContent).toContain(choice));
+    await waitForUI(() => expect(host.textContent).toContain(choice));
     [...host.querySelectorAll("button")].find(button => button.textContent === choice)!.click();
-    await vi.waitFor(() => expect(host.textContent).toContain("No notifications yet"));
+    await waitForUI(() => expect(host.textContent).toContain("No notifications yet"));
     expect(decision).toBe(choice === "Approve");
     expect(client.getQueryState(queryKeys.appCounts())?.isInvalidated).toBe(true);
     expect(client.getQueryState(queryKeys.rightSidebar())?.isInvalidated).toBe(true);
@@ -76,19 +77,19 @@ it("retries the same offset and updates a closed dropdown only after a successfu
     [...host.querySelectorAll("button")].find((node) => node.textContent === label)!;
   try {
     root.render(createElement(QueryClientProvider, { client }, createElement(NotificationsList)));
-    await vi.waitFor(() => expect(host.querySelectorAll("a")).toHaveLength(20));
+    await waitForUI(() => expect(host.querySelectorAll("a")).toHaveLength(20));
     intersect();
-    await vi.waitFor(() => expect(button("Retry")).toBeDefined());
+    await waitForUI(() => expect(button("Retry")).toBeDefined());
     expect(host.querySelectorAll("a")).toHaveLength(20);
     button("Retry").click();
-    await vi.waitFor(() => expect(host.querySelectorAll("a")).toHaveLength(21));
+    await waitForUI(() => expect(host.querySelectorAll("a")).toHaveLength(21));
     expect(offsets).toEqual([0, 20, 20]);
     button("Mark all read").click();
-    await vi.waitFor(() => expect(host.textContent).toContain("Could not mark"));
+    await waitForUI(() => expect(host.textContent).toContain("Could not mark"));
     expect(client.getQueryData(queryKeys.notifications())).toEqual(page(0));
     failWrite = false;
     button("Mark all read").click();
-    await vi.waitFor(() => expect(button("Mark all read")).toBeUndefined());
+    await waitForUI(() => expect(button("Mark all read")).toBeUndefined());
     expect(client.getQueryData(queryKeys.notifications({ type: null, limit: 20 }))).toEqual({
       pages: [page(0), page(20)], pageParams: [0, 20],
     });
