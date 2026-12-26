@@ -41,6 +41,43 @@ export async function updateSession(request: NextRequest) {
     throw new Error(formatSupabaseEnvHelp(missing));
   }
 
+  const pathname = request.nextUrl.pathname;
+
+  // API routes perform their own server-confirmed auth checks and cookie
+  // refresh via createClient(); running getUser() in middleware doubles auth
+  // latency on every API call (kudos, comments, follow, feed, sidebar, etc.).
+  if (pathname.startsWith("/api/")) {
+    return NextResponse.next({ request });
+  }
+
+  const protectedPaths = ["/settings", "/post/new", "/search", "/messages", "/notifications", "/admin", "/usage"];
+  const isProtected = pathname === "/recap" || protectedPaths.some((p) =>
+    pathname.startsWith(p)
+  );
+
+  // Fast-path unauthenticated requests with no Supabase auth cookies: avoids
+  // instantiating the SSR client and eliminates unnecessary middleware work on
+  // the landing page and public routes while preserving server-confirmed auth
+  // whenever a session cookie is present.
+  const hasSupabaseCookie = request.cookies
+    .getAll()
+    .some((cookie) => cookie.name.startsWith("sb-"));
+
+  if (!hasSupabaseCookie) {
+    if (isProtected) {
+      const url = request.nextUrl.clone();
+      url.pathname = "/login";
+      url.search = "";
+      url.searchParams.set("next", pathname + request.nextUrl.search);
+      const redirectResponse = NextResponse.redirect(url);
+      redirectResponse.headers.set("Server-Timing", "mw-auth;dur=0");
+      return redirectResponse;
+    }
+    const response = NextResponse.next({ request });
+    response.headers.set("Server-Timing", "mw-auth;dur=0");
+    return response;
+  }
+
   let supabaseResponse = NextResponse.next({ request });
   type CookieOptions = Parameters<typeof supabaseResponse.cookies.set>[2];
 
@@ -75,12 +112,12 @@ export async function updateSession(request: NextRequest) {
   );
 
   // Redirect authenticated users from landing to feed
-  const redirectWithSession = (pathname: string) => {
+  const redirectWithSession = (targetPathname: string) => {
     const url = request.nextUrl.clone();
-    url.pathname = pathname;
-    if (pathname === "/login") {
+    url.pathname = targetPathname;
+    if (targetPathname === "/login") {
       url.search = "";
-      url.searchParams.set("next", request.nextUrl.pathname + request.nextUrl.search);
+      url.searchParams.set("next", pathname + request.nextUrl.search);
     }
     const redirectResponse = NextResponse.redirect(url);
     supabaseResponse.cookies.getAll().forEach((cookie) =>
@@ -93,15 +130,9 @@ export async function updateSession(request: NextRequest) {
     return redirectResponse;
   };
 
-  if (userId && request.nextUrl.pathname === "/") {
+  if (userId && pathname === "/") {
     return redirectWithSession("/feed");
   }
-
-  // Protect app routes
-  const protectedPaths = ["/settings", "/post/new", "/search", "/messages", "/notifications", "/admin", "/usage"];
-  const isProtected = request.nextUrl.pathname === "/recap" || protectedPaths.some((p) =>
-    request.nextUrl.pathname.startsWith(p)
-  );
 
   if (!userId && isProtected) {
     return redirectWithSession("/login");

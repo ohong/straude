@@ -1,4 +1,5 @@
 import { cache } from "react";
+import { cookies } from "next/headers";
 import { getServiceClient } from "./service";
 import { createClient } from "./server";
 
@@ -15,6 +16,7 @@ export type ShellProfile = {
   team_favicon_url: string | null;
   onboarding_completed: boolean | null;
   streak_freezes: number | null;
+  is_public: boolean | null;
 };
 
 export type AuthContext = {
@@ -23,6 +25,15 @@ export type AuthContext = {
 };
 
 export const getAuthIdentity = cache(async (): Promise<AuthIdentity | null> => {
+  try {
+    const cookieStore = await cookies();
+    if (!cookieStore.getAll().some((cookie) => cookie.name.startsWith("sb-"))) {
+      return null;
+    }
+  } catch {
+    // Outside a Next.js request scope (e.g. direct server-component tests that
+    // mock createClient); fall through to createClient().
+  }
   const supabase = await createClient();
   // Keep the Auth server check before service-role reads of private user data.
   const { data, error } = await supabase.auth.getUser();
@@ -44,7 +55,7 @@ export const getAuthContext = cache(async (): Promise<AuthContext> => {
   const { data } = await db
     .from("users")
     .select(
-      "username, avatar_url, display_name, team_url, team_favicon_url, onboarding_completed, streak_freezes"
+      "username, avatar_url, display_name, team_url, team_favicon_url, onboarding_completed, streak_freezes, is_public"
     )
     .eq("id", identity.id)
     .single();

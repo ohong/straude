@@ -80,7 +80,14 @@ export function HalftoneCanvas() {
   useEffect(() => {
     const cvs = canvasRef.current;
     if (!cvs) return;
-    const ctx = cvs.getContext("webgl");
+    const ctx = cvs.getContext("webgl", {
+      alpha: false,
+      antialias: false,
+      depth: false,
+      stencil: false,
+      powerPreference: "low-power",
+      preserveDrawingBuffer: false,
+    });
     if (!ctx) return;
 
     // Rebind to non-null consts so the render closure doesn't need assertions
@@ -109,48 +116,78 @@ export function HalftoneCanvas() {
       gl.STATIC_DRAW
     );
 
-    // Track dimensions via ResizeObserver instead of reading window size every frame
-    let dw = canvas.clientWidth;
-    let dh = canvas.clientHeight;
+    // Bind static program + vertex attribute once instead of every frame.
+    gl.useProgram(program);
+    gl.vertexAttribPointer(vertexPos, 2, gl.FLOAT, false, 0, 0);
+    gl.enableVertexAttribArray(vertexPos);
+
+    // Render at half resolution (75% fewer fragment shader pixels) — visually
+    // indistinguishable for a subtle 40%-opacity background halftone pattern.
+    const RENDER_SCALE = 0.5;
+    const FRAME_INTERVAL_MS = 1000 / 30;
+    let dw = Math.max(1, Math.round(canvas.clientWidth * RENDER_SCALE));
+    let dh = Math.max(1, Math.round(canvas.clientHeight * RENDER_SCALE));
     const ro = new ResizeObserver(([entry]) => {
-      dw = entry.contentRect.width;
-      dh = entry.contentRect.height;
+      dw = Math.max(1, Math.round(entry.contentRect.width * RENDER_SCALE));
+      dh = Math.max(1, Math.round(entry.contentRect.height * RENDER_SCALE));
     });
     ro.observe(canvas);
 
     // Respect prefers-reduced-motion: render a single static frame instead of animating
     const motionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
     let reducedMotion = motionQuery.matches;
+    let raf = 0;
+    let lastRender = 0;
+
+    function scheduleNext() {
+      if (!reducedMotion && !document.hidden) {
+        raf = requestAnimationFrame(render);
+      } else {
+        raf = 0;
+      }
+    }
+
     function onMotionChange(e: MediaQueryListEvent) {
       reducedMotion = e.matches;
-      if (!reducedMotion) raf = requestAnimationFrame(render);
+      if (!reducedMotion && !raf) scheduleNext();
     }
     motionQuery.addEventListener("change", onMotionChange);
 
-    let raf: number;
+    function onVisibilityChange() {
+      if (document.hidden) {
+        if (raf) {
+          cancelAnimationFrame(raf);
+          raf = 0;
+        }
+      } else if (!reducedMotion && !raf) {
+        lastRender = 0;
+        raf = requestAnimationFrame(render);
+      }
+    }
+    document.addEventListener("visibilitychange", onVisibilityChange);
 
     function render(now: number) {
+      if (lastRender !== 0 && now - lastRender < FRAME_INTERVAL_MS) {
+        scheduleNext();
+        return;
+      }
+      lastRender = now;
       const t = now * 0.001;
       if (canvas.width !== dw || canvas.height !== dh) {
         canvas.width = dw;
         canvas.height = dh;
         gl.viewport(0, 0, dw, dh);
       }
-      gl.clearColor(0, 0, 0, 1);
-      gl.clear(gl.COLOR_BUFFER_BIT);
-      gl.useProgram(program);
-      gl.bindBuffer(gl.ARRAY_BUFFER, buf);
-      gl.vertexAttribPointer(vertexPos, 2, gl.FLOAT, false, 0, 0);
-      gl.enableVertexAttribArray(vertexPos);
       gl.uniform2f(uResolution, canvas.width, canvas.height);
       gl.uniform1f(uTime, t);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-      if (!reducedMotion) raf = requestAnimationFrame(render);
+      scheduleNext();
     }
 
     raf = requestAnimationFrame(render);
     return () => {
-      cancelAnimationFrame(raf);
+      if (raf) cancelAnimationFrame(raf);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
       motionQuery.removeEventListener("change", onMotionChange);
       ro.disconnect();
       gl.deleteBuffer(buf);

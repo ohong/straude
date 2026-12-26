@@ -13,16 +13,10 @@ import { ShareMenu } from "./ShareMenu";
 import { prettifyModel } from "@straude/shared/models";
 import { cn } from "@/lib/utils/cn";
 import { formatCurrency, formatTokens } from "@/lib/utils/format";
-import { mentionsToMarkdownLinks } from "@/lib/utils/mentions";
+import { MarkdownText } from "@/components/app/shared/MarkdownText";
 import { modelColor } from "@/lib/constants/model-colors";
 import type { Post, ModelBreakdownEntry } from "@/types";
-import dynamic from "next/dynamic";
-import { useState } from "react";
-import remarkBreaks from "remark-breaks";
-
-const ReactMarkdown = dynamic(() => import("react-markdown"), {
-  loading: () => null,
-});
+import { useRef, useState } from "react";
 
 function timeAgo(dateStr: string, usageDate?: string | null) {
   const now = Date.now();
@@ -220,7 +214,7 @@ function CompletenessRing({ post }: { post: Post }) {
 
 export function ActivityCard({ post, userId, hideShareMenu }: { post: Post; userId: string | null; hideShareMenu?: boolean }) {
   const router = useRouter();
-  const [kudosPending, setKudosPending] = useState(false);
+  const kudosPendingRef = useRef(false);
   const [kudosError, setKudosError] = useState(false);
   const [kudosed, setKudosed] = useState(post.has_kudosed ?? false);
   const [kudosCount, setKudosCount] = useState(post.kudos_count ?? 0);
@@ -241,7 +235,8 @@ export function ActivityCard({ post, userId, hideShareMenu }: { post: Post; user
       router.push(authPathWithNext("/login", window.location.pathname + window.location.search));
       return;
     }
-    setKudosPending(true);
+    if (kudosPendingRef.current) return;
+    kudosPendingRef.current = true;
     setKudosError(false);
     const prevKudosed = kudosed;
     const prevCount = kudosCount;
@@ -260,7 +255,7 @@ export function ActivityCard({ post, userId, hideShareMenu }: { post: Post; user
       setKudosCount(prevCount);
       setKudosError(true);
     } finally {
-      setKudosPending(false);
+      kudosPendingRef.current = false;
     }
   }
 
@@ -345,6 +340,8 @@ export function ActivityCard({ post, userId, hideShareMenu }: { post: Post; user
         className="mt-4 cursor-pointer rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-background"
         role="link"
         tabIndex={0}
+        onMouseEnter={() => router.prefetch(`/post/${post.id}`)}
+        onFocus={() => router.prefetch(`/post/${post.id}`)}
         onClick={(e) => {
           if ((e.target as Element).closest("a, button, [role=button]")) return;
           router.push(`/post/${post.id}`);
@@ -362,16 +359,7 @@ export function ActivityCard({ post, userId, hideShareMenu }: { post: Post; user
         )}
         {post.description && (
           <div className="mt-2 text-[0.95rem] leading-relaxed [&_p+p]:mt-3 [&_a]:text-accent [&_a]:underline [&_code]:bg-subtle [&_code]:px-1 [&_code]:py-0.5 [&_code]:font-[family-name:var(--font-mono)] [&_code]:text-sm [&_pre]:mt-2 [&_pre]:overflow-x-auto [&_pre]:border-l-2 [&_pre]:border-l-accent [&_pre]:bg-subtle [&_pre]:p-3 [&_pre]:font-[family-name:var(--font-mono)] [&_pre]:text-sm [&_ul]:mt-1.5 [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:mt-1.5 [&_ol]:list-decimal [&_ol]:pl-5 [&_li]:mt-0.5 [&_blockquote]:mt-2 [&_blockquote]:border-l-2 [&_blockquote]:border-l-muted [&_blockquote]:pl-3 [&_blockquote]:text-muted [&_h1]:mt-4 [&_h1]:text-xl [&_h1]:font-semibold [&_h2]:mt-3.5 [&_h2]:text-lg [&_h2]:font-semibold [&_h3]:mt-3 [&_h3]:text-base [&_h3]:font-semibold [&_h4]:mt-2 [&_h4]:text-sm [&_h4]:font-semibold [&_h4]:uppercase [&_h4]:tracking-wider [&_h4]:text-muted [&_h5]:mt-2 [&_h5]:text-sm [&_h5]:font-semibold [&_h6]:mt-2 [&_h6]:text-xs [&_h6]:font-semibold [&_h6]:text-muted [&_hr]:my-3 [&_hr]:border-border [&_del]:text-muted [&_del]:line-through">
-            <ReactMarkdown
-              remarkPlugins={[remarkBreaks]}
-              allowedElements={[
-                "p", "strong", "em", "del", "code", "pre", "a", "br",
-                "ul", "ol", "li", "blockquote", "h1", "h2", "h3", "h4", "h5", "h6", "hr",
-              ]}
-              unwrapDisallowed
-            >
-              {mentionsToMarkdownLinks(post.description)}
-            </ReactMarkdown>
+            <MarkdownText text={post.description} variant="post" />
           </div>
         )}
 
@@ -434,7 +422,6 @@ export function ActivityCard({ post, userId, hideShareMenu }: { post: Post; user
         <button
           type="button"
           onClick={toggleKudos}
-          disabled={kudosPending}
           aria-pressed={kudosed}
           className={cn(
             "flex items-center gap-2 text-sm font-semibold hover:text-accent",
@@ -507,16 +494,7 @@ export function ActivityCard({ post, userId, hideShareMenu }: { post: Post; user
                   </span>
                 </div>
                 <div className="mt-0.5 text-foreground/80 [&_p+p]:mt-2 [&_a]:text-accent [&_a]:underline [&_code]:bg-subtle [&_code]:px-1 [&_code]:py-0.5 [&_code]:font-[family-name:var(--font-mono)] [&_code]:text-xs [&_pre]:mt-1 [&_pre]:overflow-x-auto [&_pre]:border-l-2 [&_pre]:border-l-accent [&_pre]:bg-subtle [&_pre]:p-2 [&_pre]:font-[family-name:var(--font-mono)] [&_pre]:text-xs [&_ul]:mt-1 [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:mt-1 [&_ol]:list-decimal [&_ol]:pl-5 [&_li]:mt-0.5 [&_blockquote]:mt-1 [&_blockquote]:border-l-2 [&_blockquote]:border-l-muted [&_blockquote]:pl-3 [&_blockquote]:text-muted [&_strong]:font-semibold [&_em]:italic [&_del]:text-muted [&_del]:line-through">
-                  <ReactMarkdown
-                    remarkPlugins={[remarkBreaks]}
-                    allowedElements={[
-                      "p", "strong", "em", "del", "code", "pre", "a", "br",
-                      "ul", "ol", "li", "blockquote",
-                    ]}
-                    unwrapDisallowed
-                  >
-                    {mentionsToMarkdownLinks(c.content)}
-                  </ReactMarkdown>
+                  <MarkdownText text={c.content} variant="comment" />
                 </div>
               </div>
             </div>

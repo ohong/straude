@@ -1,19 +1,34 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useCallback, useState } from "react";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { cn } from "@/lib/utils/cn";
 import { formatCurrency, formatTokens } from "@/lib/utils/format";
 import { Avatar } from "@/components/ui/Avatar";
 import { Badge } from "@/components/ui/Badge";
 import { LevelBadge } from "@/components/app/shared/LevelBadge";
 import { TeamBadge } from "@/components/app/shared/TeamBadge";
+import { queryKeys } from "@/lib/query/keys";
 import type { LeaderboardEntry } from "@/types";
 
 type RankedUser = Omit<LeaderboardEntry, "username"> & {
   username: string | null;
   display_name: string | null;
 };
+
+async function fetchLeaderboard(
+  period: string,
+  region: string,
+  signal?: AbortSignal,
+): Promise<RankedUser[]> {
+  const params = new URLSearchParams({ period, limit: "50" });
+  if (region) params.set("region", region);
+  const res = await fetch(`/api/leaderboard?${params.toString()}`, { signal });
+  if (!res.ok) throw new Error("Failed to load leaderboard");
+  const data = (await res.json()) as { entries?: RankedUser[] };
+  return data.entries ?? [];
+}
 
 function userLabel(entry: RankedUser) {
   return entry.username || entry.display_name?.trim() || "Straude user";
@@ -57,10 +72,10 @@ function rankVariant(rank: number): "rank-1" | "rank-2" | "rank-3" | "rank-top10
 }
 
 export function LeaderboardTable({
-  entries,
+  entries: initialEntries,
   currentUserId,
-  currentPeriod,
-  currentRegion,
+  currentPeriod: initialPeriod,
+  currentRegion: initialRegion,
 }: {
   entries: RankedUser[];
   currentUserId: string | null;
@@ -68,13 +83,44 @@ export function LeaderboardTable({
   currentRegion: string | null;
   userCountry?: string | null;
 }) {
-  const router = useRouter();
+  const queryClient = useQueryClient();
+  const normalizedInitialRegion = initialRegion ?? "";
+  const [period, setPeriod] = useState(initialPeriod);
+  const [region, setRegion] = useState(normalizedInitialRegion);
 
-  function navigate(period: string, region: string) {
+  const isInitialSelection =
+    period === initialPeriod && region === normalizedInitialRegion;
+
+  const leaderboardQuery = useQuery({
+    queryKey: queryKeys.leaderboard({ period, region }),
+    queryFn: ({ signal }) => fetchLeaderboard(period, region, signal),
+    initialData: isInitialSelection ? initialEntries : undefined,
+    placeholderData: keepPreviousData,
+    staleTime: 20_000,
+  });
+
+  const entries = leaderboardQuery.data ?? initialEntries;
+
+  const prefetchTab = useCallback(
+    (nextPeriod: string, nextRegion: string) => {
+      if (nextPeriod === period && nextRegion === region) return;
+      void queryClient.prefetchQuery({
+        queryKey: queryKeys.leaderboard({ period: nextPeriod, region: nextRegion }),
+        queryFn: ({ signal }) => fetchLeaderboard(nextPeriod, nextRegion, signal),
+        staleTime: 20_000,
+      });
+    },
+    [period, queryClient, region],
+  );
+
+  function navigate(nextPeriod: string, nextRegion: string) {
+    if (nextPeriod === period && nextRegion === region) return;
+    setPeriod(nextPeriod);
+    setRegion(nextRegion);
     const params = new URLSearchParams();
-    params.set("period", period);
-    if (region) params.set("region", region);
-    router.push(`/leaderboard?${params.toString()}`);
+    params.set("period", nextPeriod);
+    if (nextRegion) params.set("region", nextRegion);
+    window.history.replaceState(null, "", `/leaderboard?${params.toString()}`);
   }
 
   return (
@@ -84,11 +130,14 @@ export function LeaderboardTable({
         {PERIODS.map(({ value, label }) => (
           <button
             key={value}
-            aria-pressed={currentPeriod === value}
-            onClick={() => navigate(value, currentRegion ?? "")}
+            type="button"
+            aria-pressed={period === value}
+            onClick={() => navigate(value, region)}
+            onMouseEnter={() => prefetchTab(value, region)}
+            onFocus={() => prefetchTab(value, region)}
             className={cn(
-              "shrink-0 border-b-2 border-transparent px-4 py-3 text-sm font-semibold text-muted sm:px-5",
-              currentPeriod === value && "border-b-accent text-accent",
+              "shrink-0 border-b-2 border-transparent px-4 py-3 text-sm font-semibold text-muted transition-colors sm:px-5",
+              period === value && "border-b-accent text-accent",
             )}
           >
             {label}
@@ -101,10 +150,13 @@ export function LeaderboardTable({
         {REGIONS.map(({ value, label }) => (
           <button
             key={value}
-            onClick={() => navigate(currentPeriod, value)}
+            type="button"
+            onClick={() => navigate(period, value)}
+            onMouseEnter={() => prefetchTab(period, value)}
+            onFocus={() => prefetchTab(period, value)}
             className={cn(
-              "shrink-0 rounded-[4px] px-3 py-1 text-xs font-semibold",
-              (currentRegion ?? "") === value
+              "shrink-0 rounded-[4px] px-3 py-1 text-xs font-semibold transition-colors",
+              region === value
                 ? "bg-foreground text-background"
                 : "text-muted hover:text-foreground",
             )}
@@ -114,8 +166,21 @@ export function LeaderboardTable({
         ))}
       </div>
 
+      {leaderboardQuery.isError && (
+        <p role="alert" className="border-b border-border px-6 py-3 text-sm text-error">
+          Couldn’t load leaderboard.{" "}
+          <button
+            type="button"
+            className="underline"
+            onClick={() => void leaderboardQuery.refetch()}
+          >
+            Retry
+          </button>
+        </p>
+      )}
+
       {/* Desktop table */}
-      <div className="hidden overflow-x-auto sm:block">
+      <div className={cn("hidden overflow-x-auto transition-opacity duration-150 sm:block", leaderboardQuery.isPlaceholderData && "opacity-70")}>
         <table className="w-full text-left text-sm">
           <thead>
             <tr className="border-b border-border text-xs uppercase tracking-widest text-muted">

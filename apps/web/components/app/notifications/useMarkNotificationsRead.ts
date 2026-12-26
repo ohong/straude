@@ -16,23 +16,54 @@ export function useMarkNotificationsRead() {
       });
       if (!response.ok) throw new Error("Could not mark notifications read.");
     },
-    onSuccess: (_, id) => {
-      const remaining = (count: number) => id ? Math.max(0, count - 1) : 0;
+    onMutate: async (id) => {
+      await Promise.all([
+        client.cancelQueries({ queryKey: queryKeys.notifications() }),
+        client.cancelQueries({ queryKey: queryKeys.appCounts() }),
+      ]);
+      const previousNotifications = client.getQueriesData<
+        NotificationsResponse | InfiniteData<NotificationsResponse>
+      >({ queryKey: queryKeys.notifications() });
+      const previousAppCounts = client.getQueryData<AppCountsResponse>(
+        queryKeys.appCounts(),
+      );
+
+      const remaining = (count: number) => (id ? Math.max(0, count - 1) : 0);
       const markPage = (page: NotificationsResponse) => ({
         ...page,
-        notifications: page.notifications.map((n) => !id || n.id === id ? { ...n, read: true } : n),
+        notifications: page.notifications.map((n) =>
+          !id || n.id === id ? { ...n, read: true } : n,
+        ),
         unread_count: remaining(page.unread_count),
       });
-      client.setQueriesData<NotificationsResponse | InfiniteData<NotificationsResponse>>(
-        { queryKey: queryKeys.notifications() },
-        (data) => data && ("pages" in data
+
+      client.setQueriesData<
+        NotificationsResponse | InfiniteData<NotificationsResponse>
+      >({ queryKey: queryKeys.notifications() }, (data) =>
+        data && ("pages" in data
           ? { ...data, pages: data.pages.map(markPage) }
           : markPage(data)),
       );
-      client.setQueryData<AppCountsResponse>(queryKeys.appCounts(), (data) => data && ({
-        ...data,
-        notification_unread_count: remaining(data.notification_unread_count),
-      }));
+      client.setQueryData<AppCountsResponse>(
+        queryKeys.appCounts(),
+        (data) =>
+          data && {
+            ...data,
+            notification_unread_count: remaining(data.notification_unread_count),
+          },
+      );
+
+      return { previousNotifications, previousAppCounts };
+    },
+    onError: (_err, _id, context) => {
+      if (context?.previousNotifications) {
+        for (const [key, data] of context.previousNotifications) {
+          client.setQueryData(key, data);
+        }
+      }
+      if (context?.previousAppCounts !== undefined) {
+        client.setQueryData(queryKeys.appCounts(), context.previousAppCounts);
+      }
     },
     onSettled: () => {
       void client.invalidateQueries({ queryKey: queryKeys.notifications() });

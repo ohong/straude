@@ -81,6 +81,15 @@ export function FeedList({
   const feedTypeRef = useRef(feedType);
   const [sentinel, setSentinel] = useState<HTMLDivElement | null>(null);
   const activeRequestRef = useRef<AbortController | null>(null);
+  const tabCacheRef = useRef<
+    Partial<Record<FeedType, { posts: Post[]; cursor: string | null; pending: Post[] }>>
+  >({
+    [initialFeedType]: {
+      posts: initialPosts ?? [],
+      cursor: initialNextCursor ?? null,
+      pending: pendingPosts,
+    },
+  });
 
   useLayoutEffect(() => {
     cursorRef.current = cursor;
@@ -126,7 +135,15 @@ export function FeedList({
       if (controller.signal.aborted) return;
 
       if (data.posts?.length) {
-        setPosts((prev) => [...prev, ...data.posts]);
+        setPosts((prev) => {
+          const nextPosts = [...prev, ...data.posts];
+          tabCacheRef.current[feedTypeRef.current] = {
+            posts: nextPosts,
+            cursor: data.next_cursor ?? null,
+            pending: tabCacheRef.current[feedTypeRef.current]?.pending ?? [],
+          };
+          return nextPosts;
+        });
         setCursor(data.next_cursor ?? null);
       } else {
         setCursor(null);
@@ -187,11 +204,23 @@ export function FeedList({
       activeRequestRef.current?.abort();
       activeRequestRef.current = controller;
       loadingRef.current = false;
+
+      // Save current tab state in memory so switching back is instant (<16ms)
+      tabCacheRef.current[feedType] = { posts, cursor, pending };
+
+      const cached = !retry ? tabCacheRef.current[newType] : undefined;
       setFeedType(newType);
-      setSwitching(true);
-      setPosts([]);
-      setCursor(null);
       setError(null);
+      if (cached) {
+        setPosts(cached.posts);
+        setCursor(cached.cursor);
+        setPending(cached.pending);
+        setSwitching(false);
+      } else {
+        setSwitching(true);
+        setPosts([]);
+        setCursor(null);
+      }
 
       // Update URL without full page reload
       const url = newType === "global" ? "/feed" : `/feed?tab=${newType}`;
@@ -206,12 +235,20 @@ export function FeedList({
 
         if (controller.signal.aborted) return;
 
-        setPosts(data.posts ?? []);
-        setCursor(data.next_cursor ?? null);
-        setPending(data.pending_posts ?? []);
+        const nextPosts: Post[] = data.posts ?? [];
+        const nextCursor: string | null = data.next_cursor ?? null;
+        const nextPending: Post[] = data.pending_posts ?? [];
+        tabCacheRef.current[newType] = {
+          posts: nextPosts,
+          cursor: nextCursor,
+          pending: nextPending,
+        };
+        setPosts(nextPosts);
+        setCursor(nextCursor);
+        setPending(nextPending);
       } catch (err) {
         if (err instanceof DOMException && err.name === "AbortError") return;
-        setError(FEED_LOAD_ERROR);
+        if (!cached) setError(FEED_LOAD_ERROR);
       } finally {
         if (activeRequestRef.current === controller) {
           activeRequestRef.current = null;
@@ -219,7 +256,7 @@ export function FeedList({
         }
       }
     },
-    [feedType]
+    [cursor, feedType, pending, posts]
   );
 
   return (
