@@ -13,3 +13,7 @@
 
 - 18:59–19:03 · Read aggregate data only. The [single-statement query](scripts/metrics/usage.sql) matched a simultaneous direct spend sum and distinct committed-day count. Empty inputs gave unknown readings, and a synthetic 3/4 discrepancy probe found exactly three. The live amount moved between observations without any change to the app.
 - 19:02–19:04 · Compared retained receipts with independently linked posts for 49 profiles across two windows. Ran three collector measurements, the shared contract file, static migration check and focused CLI and web checks serially. Kept [the readings and limitations](.agents/skills/project-goals/references/baselines.md) and recorded [gate two](.agents/skills/OPEN_QUESTIONS.md#phase-2). No hosted writes, new tests, vendor purchases or runtime edits.
+
+## Source refresh
+
+- 19:05–19:06 · [ostack cd7e3902](https://github.com/ohong/ostack/commit/cd7e3902ca1119784551ab0018ec7843287ad2b4) added worked examples and stronger source checks. Reconciled both earlier phases before prediction. Expanded the admin rename and deleted prompt citations and linked each tradeoff to the current code. Checked all five sets of paths and the old route at the parent. No proposed principle or goal changed.
