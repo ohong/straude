@@ -200,6 +200,19 @@ describe("durable sync state", () => {
   });
 });
 
+// These stand-ins still run out of process and receive the collector's real arguments.
+function fixtureCollector(script: string, data: string) {
+  return { cmd: "bun", args: ["--no-env-file", "-e", script, "--", data] };
+}
+
+function staticCollector(value: unknown) {
+  return fixtureCollector("console.log(process.argv[1])", JSON.stringify(value));
+}
+
+function fileCollector(path: string) {
+  return fixtureCollector("process.stdout.write(require('fs').readFileSync(process.argv[1]))", path);
+}
+
 async function isolatedSync() {
   const home = temporaryDirectory();
   vi.stubEnv("HOME", home);
@@ -211,7 +224,7 @@ async function isolatedSync() {
   const configFile = join(directory, "config.json");
   writeFileSync(configFile, JSON.stringify(config));
   const { _setCcusageCommandForTests } = await import("../src/lib/ccusage.js");
-  _setCcusageCommandForTests({ cmd: process.execPath, args: ["-e", 'console.log("[]")', "--"] });
+  _setCcusageCommandForTests(staticCollector([]));
   const { pushCommand } = await import("../src/commands/push.js");
   return { config, configFile, directory, account_key: syncAccountKey(config), pushCommand };
 }
@@ -360,8 +373,7 @@ it("keeps distinct, stable installation IDs for two machines syncing the same ac
     vi.stubEnv("USERPROFILE", home);
     vi.resetModules();
     const { _setCcusageCommandForTests } = await import("../src/lib/ccusage.js");
-    _setCcusageCommandForTests({ cmd: process.execPath, args: ["-e", "console.log(process.argv[1])",
-      JSON.stringify({ daily: [day(date, 1, "codex", tokens)] }), "--"] });
+    _setCcusageCommandForTests(staticCollector({ daily: [day(date, 1, "codex", tokens)] }));
     const { pushCommand } = await import("../src/commands/push.js");
     expect(await pushCommand({ date, nonInteractive: true })).toBe(0);
   }
@@ -423,7 +435,7 @@ it("keeps queued explicit retries strict through coalescing and outbox replay", 
   expect(await pushCommand(options)).toBe(0);
   owner!.release();
   const daily = [day(automatic, 1), day(explicit, 1)];
-  _setCcusageCommandForTests({ cmd: process.execPath, args: ["-e", "console.log(process.argv[1])", JSON.stringify({ daily }), "--"] });
+  _setCcusageCommandForTests(staticCollector({ daily }));
   let offline = true;
   const warn = vi.spyOn(console, "warn");
   vi.stubGlobal("fetch", async (_url: string, options: RequestInit) => {
@@ -459,7 +471,7 @@ it.each(["rate limit", "collector upgrade"])("recovers split queued usage after 
   owner!.release();
   const fixture = join(directory, "daily.json");
   writeFileSync(fixture, JSON.stringify(dates.map(date => day(date, 900))));
-  _setCcusageCommandForTests({ cmd: process.execPath, args: ["-e",
+  _setCcusageCommandForTests(fixtureCollector(
     `const rows = JSON.parse(require('fs').readFileSync(process.argv[1]));
      const since = process.argv[process.argv.indexOf('--since') + 1];
      const until = process.argv[process.argv.indexOf('--until') + 1];
@@ -468,7 +480,7 @@ it.each(["rate limit", "collector upgrade"])("recovers split queued usage after 
        return date >= since && date <= until;
      });
      console.log(JSON.stringify({ daily }));`,
-    fixture, "--"] });
+    fixture));
   const sent: string[] = [];
   const upgrade = scenario === "collector upgrade";
   vi.stubGlobal("fetch", async (url: string, options: RequestInit) => {
@@ -506,8 +518,7 @@ it("settles skipped split parts and counts only accepted usage across the sync",
   const second = addCalendarDays(today, -1);
   const paths = syncStatePathsForDirectory(directory);
   const fixture = join(directory, "daily.json");
-  _setCcusageCommandForTests({ cmd: process.execPath, args: ["-e",
-    "process.stdout.write(require('fs').readFileSync(process.argv[1]))", fixture, "--"] });
+  _setCcusageCommandForTests(fileCollector(fixture));
   const log = vi.spyOn(console, "log");
   const warn = vi.spyOn(console, "warn");
   const sent: string[][] = [];
@@ -570,8 +581,7 @@ it("keeps oversized snapshots without extending migration authority to later dat
   writeFileSync(configFile, JSON.stringify({ ...config, last_push_date: yesterday }));
   const paths = syncStatePathsForDirectory(directory);
   const fixture = join(directory, "daily.json");
-  _setCcusageCommandForTests({ cmd: process.execPath, args: ["-e",
-    "process.stdout.write(require('fs').readFileSync(process.argv[1]))", fixture, "--"] });
+  _setCcusageCommandForTests(fileCollector(fixture));
   const accepted: string[] = [];
   const corrections: string[] = [];
   let reject = false;
@@ -672,8 +682,7 @@ it("does not complete a saved migration after its predecessor was permanently re
   const { _setCcusageCommandForTests } = await import("../src/lib/ccusage.js");
   const next = "2026-07-24";
   vi.setSystemTime(new Date(next + "T12:00:00"));
-  _setCcusageCommandForTests({ cmd: process.execPath, args: ["-e", "console.log(process.argv[1])",
-    JSON.stringify({ daily: [day(next, 1)] }), "--"] });
+  _setCcusageCommandForTests(staticCollector({ daily: [day(next, 1)] }));
   expect(await pushCommand({ nonInteractive: true })).toBe(0);
   expect(sent.at(-1)?.date).toBe(next);
   expect(sent.at(-1)?.authoritative_correction).toBeUndefined();
@@ -710,8 +719,7 @@ it.each(["interactive", "unchanged", "changed first day", "changed retry day"])(
   const yesterday = addCalendarDays(today, -1);
   const fixture = join(directory, "daily.json");
   writeFileSync(fixture, JSON.stringify({ daily: [day(yesterday, 900), day(today, 900)] }));
-  _setCcusageCommandForTests({ cmd: process.execPath, args: ["-e",
-    "process.stdout.write(require('fs').readFileSync(process.argv[1]))", fixture, "--"] });
+  _setCcusageCommandForTests(fileCollector(fixture));
   const sent: string[] = [];
   const dates: string[] = [];
   const timer = setTimeout;
@@ -752,16 +760,15 @@ it("preserves a larger obsolete day while syncing today's usage", async () => {
   const paths = syncStatePathsForDirectory(directory);
   const fixture = join(directory, "daily.json");
   writeFileSync(fixture, JSON.stringify({ daily: [day(yesterday, 1800)] }));
-  _setCcusageCommandForTests({ cmd: process.execPath, args: ["-e",
-    "process.stdout.write(require('fs').readFileSync(process.argv[1]))", fixture, "--"] });
+  _setCcusageCommandForTests(fileCollector(fixture));
   expect(await pushCommand({ date: yesterday, nonInteractive: true })).toBe(1);
   const saved = loadPendingBatches(paths)[0]!;
   saved.request.collector.version = "20.0.25";
   upsertPendingBatch(saved, paths);
   const daily = [day(yesterday, 1), day(today, 1)];
-  _setCcusageCommandForTests({ cmd: process.execPath, args: ["-e",
+  _setCcusageCommandForTests(fixtureCollector(
     "console.log(JSON.stringify({daily: JSON.parse(process.argv[1]).filter(d => process.argv.includes(d.date.replaceAll('-', '')))}))",
-    JSON.stringify(daily), "--"] });
+    JSON.stringify(daily)));
   const sent: string[] = [];
   const error = vi.spyOn(console, "error");
   vi.stubGlobal("fetch", async (url: string, options: RequestInit) => {
