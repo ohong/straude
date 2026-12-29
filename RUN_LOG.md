@@ -65,4 +65,11 @@ No pick needed correction. For the measurement gap I inserted only the [exact D2
 ## Repeat measurements
 
 - 19:13–19:14 · Repeated the [same methods](.agents/skills/project-goals/references/baselines.md) on the same host and runtime tree. The single statement returned the same G1, G2 and G5 readings as at 19:01:58. The 7 shared, 49 web and 50 CLI cases all passed again. The static migration check passed. The web checks repeated the Node deprecation warning. No hosted writes or live integration runs.
-- G3 increased from 59.0 to 82.8 ms. The fixture and code were unchanged. Both sets passed the proposed local budget, and neither measures full sync. Kept every timing in the measurement record. Only the new G3 reading was added to the entrypoints after grading. No proposal changed a rule or threshold.
+- G3 increased from 59.0 to 82.8 ms. The fixture and code were unchanged. Both sets passed the proposed local budget, and neither measures full sync. Kept all six reported p95s per window in the measurement record. Only the new G3 reading was added to the entrypoints after grading. No proposal changed a rule or threshold.
+
+## Handoff
+
+- 19:17 · [Posted and read back four suggestions on ostack #6](https://github.com/ohong/ostack/pull/6#issuecomment-8196976083). The [local copy](.agents/skills/OPEN_QUESTIONS.md#proposed-fixes-to-ostack-meta-skills) has the same wording. No production figures were shared there. The comment covers merge diffs, retained evidence, missing goal coverage and which edits reached the predictor.
+- 19:17–19:18 · Rechecked both Vercel files and live Git deployment settings. Still enabled without a branch exclusion or ignore command. The HTTPS remote check found no branch. Kept all Straude changes local. No draft PR, launch, settings change or merge.
+- 19:19–19:21 · Replayed the SQL from the example and recovered every count. Cross-checked both prediction sheets, picks, evidence IDs and grades with the frozen records. Validated YAML, links, cited commits and paths. Ten added files under the authorized paths, no app, dependency, CI, deployment or database changes.
+- 19:21 · Final shallow fetch confirmed [ostack a0a3698b](https://github.com/ohong/ostack/commit/a0a3698bad07f731deab836723da985ffd0cdd15). The round-two protocol and final source agree. Both owner gates and D1–D3 remain [pending](.agents/skills/OPEN_QUESTIONS.md).

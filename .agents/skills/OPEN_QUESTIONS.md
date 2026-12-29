@@ -43,3 +43,27 @@ The [two blind rounds](../../RUN_LOG.md#phase-4) matched all ten documented deci
 | [D2](empirical-research/references/decision-log.md#d2) | Require direct evidence for tasks after sync, such as a usable screenshot or visible dashboard? | Keep those claims separate from G2. Only a disposable measurement note was changed. |
 | [D3](empirical-research/references/decision-log.md#d3) | Require the name of a failing invariant before crediting G4? | The shared checks give no evidence on streak or award behavior. No canonical edit. |
 | Delegation | Are recommendations on label accuracy and where to keep state useful to delegate? | Keep all approvals with Oscar. These rounds compared recorded decisions, with no sample of direct instructions and no live product experiments on the ten proposals. |
+
+## Proposed fixes to ostack meta skills
+
+[Sent to the ostack draft PR on 2026-12-29](https://github.com/ohong/ostack/pull/6#issuecomment-8196976083). Upstream proposals only. No changes to ostack or the pending Straude rules.
+
+I ran the three templates on Straude and checked these suggestions against `a0a3698b`. Two fresh predictors each matched 5/5 decisions documented in Oscar-authored commits. No direct owner instructions were scored. The picks were stronger than the goal mappings.
+
+1. **`design-principles/references/principles.md` — merge patches.** The example command showed 38 merges in Straude’s latest 100 commits but printed no merge patches. Comparing first parents exposed 34 nonempty diffs. I’d replace the command and its instructions.
+
+   > Run `git log -100 --format=fuller -p --diff-merges=first-parent HEAD`. Repeat with `--author='<owner>'` for mixed history. This shows what a merge introduced without changing the traversal. Check another parent when relevant and count the underlying decision once.
+
+2. **`project-goals/references/baselines.md` — retention.** A mature window and a deletion policy still left two plausible definitions of completion. In Straude a daily total can survive removal of its post and receipt. I’d add this check.
+
+   > State whether the measure counts an event that ever occurred or evidence still retained at read time. When substituting a proxy, compare membership inside the data store. Report aggregate extra and missed cases separately, including the effect of deletions and backfills.
+
+3. **`empirical-research/references/eval.md` — predictor instruction.** Requiring a goal encouraged citing protocol checks for streaks and badges. Those checks cover neither. I’d change the predictor instruction.
+
+   > For each ID give A or B, the deciding principle, a goal that could detect failure, the strongest case for the other option and confidence. If no goal covers the choice, write “no direct goal” and name the missing observation.
+
+   For the grader, add “Score the pick separately from whether the suggested measure can detect the failure.”
+
+4. **`empirical-research/references/eval.md` — reference-only fixes.** Our first clarification belonged in a measurement note, outside the three bodies. I’d add this to the unattended step.
+
+   > Record which proposed edits reached the prediction packet. Keep reference-only edits in a disposable copy and label them untested by the replay. If the bodies are unchanged, record that explicitly.
