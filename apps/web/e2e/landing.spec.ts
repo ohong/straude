@@ -15,9 +15,12 @@ test.describe("Landing page", () => {
       }
     });
 
+    page.on("pageerror", (error) => hydrationErrors.push(error.message));
     await page.goto("/");
-    // Wait for client-side hydration to complete
-    await page.waitForTimeout(2000);
+    // The consent dialog mounts only after hydration. Exercise its React handler.
+    const consent = page.getByRole("dialog", { name: "Cookie consent" });
+    await consent.getByRole("button", { name: "Accept essential" }).click();
+    await expect(consent).toBeHidden();
 
     expect(hydrationErrors).toEqual([]);
   });
