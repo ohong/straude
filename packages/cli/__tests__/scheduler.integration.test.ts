@@ -5,7 +5,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 import type { StraudeConfig } from "../src/lib/auth.js";
 
 const fault = vi.hoisted(() => ({ renamePath: "", error: new Error("injected rename failure") }));
@@ -36,17 +36,17 @@ case "$1" in
       after-removal)
         if [ ! -f "$FAKE_CRONTAB" ]; then echo "verification refused" >&2; exit 1; fi ;;
     esac
-    if [ -f "$FAKE_CRONTAB" ]; then cat "$FAKE_CRONTAB"; exit 0; fi
+    if [ -f "$FAKE_CRONTAB" ]; then exec cat "$FAKE_CRONTAB"; fi
     if [ "$FAKE_BUSYBOX" = 1 ]; then
       echo "crontab: can't open 'test': No such file or directory" >&2
     else
       echo "no crontab for test" >&2
     fi
     exit 1 ;;
-  -r) rm -f "$FAKE_CRONTAB" ;;
+  -r) exec rm -f "$FAKE_CRONTAB" ;;
   -)
     cat > "$FAKE_CRONTAB.input"
-    if grep -q "^0 12 " "$FAKE_CRONTAB.input" && [ "$FAKE_INSTALL_FAILURE" = 1 ]; then
+    if [ "$FAKE_INSTALL_FAILURE" = 1 ] && grep -q "^0 12 " "$FAKE_CRONTAB.input"; then
       echo "install refused" >&2
       exit 1
     fi
@@ -70,10 +70,10 @@ case "$1" in
     if [ -f "$FAKE_LOADED" ]; then exit 0; fi
     echo "Could not find service" >&2
     exit 113 ;;
-  bootstrap) touch "$FAKE_LOADED" ;;
+  bootstrap) exec touch "$FAKE_LOADED" ;;
   bootout)
     if [ "$FAKE_BOOTOUT_FAILURE" = 1 ]; then echo "bootout refused" >&2; exit 1; fi
-    rm -f "$FAKE_LOADED" ;;
+    exec rm -f "$FAKE_LOADED" ;;
 esac
 `;
 
@@ -91,15 +91,20 @@ function autoConfig(): StraudeConfig {
 }
 
 describe.skipIf(process.platform === "win32")("scheduler transactions with POSIX command fixtures", () => {
+  // Only the executables are shared. Every invocation gets its state paths from the test's environment.
+  let bin: string;
+  beforeAll(() => {
+    bin = mkdtempSync(join(tmpdir(), 'straude-bin-&"\'-'));
+    writeFileSync(join(bin, "crontab"), fakeCron, { mode: 0o755 });
+    writeFileSync(join(bin, "launchctl"), fakeLaunchd, { mode: 0o755 });
+  });
+  afterAll(() => rmSync(bin, { recursive: true, force: true }));
+
   beforeEach(() => {
     home = mkdtempSync(join(tmpdir(), 'straude-&"\'-'));
     crontab = join(home, "crontab");
     loaded = join(home, "loaded");
     calls = join(home, "calls");
-    const bin = join(home, "bin");
-    mkdirSync(bin);
-    writeFileSync(join(bin, "crontab"), fakeCron, { mode: 0o755 });
-    writeFileSync(join(bin, "launchctl"), fakeLaunchd, { mode: 0o755 });
     vi.stubEnv("HOME", home);
     vi.stubEnv("USERPROFILE", home);
     vi.stubEnv("PATH", `${bin}:${process.env.PATH}`);
