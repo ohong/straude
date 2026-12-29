@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it as base } from "vitest";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { existsSync, mkdtempSync, readFileSync, statSync } from "node:fs";
@@ -29,22 +29,25 @@ import { spawnCli, rmDir } from "./spawn.js";
 
 const PKG_DIR = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 
-let home: string;
-beforeEach(() => {
-  home = mkdtempSync(join(tmpdir(), "straude-e2e-"));
-});
-afterEach(() => {
-  rmDir(home);
+const it = base.extend<{ home: string }>({
+  home: async ({}, use) => {
+    const home = mkdtempSync(join(tmpdir(), "straude-e2e-"));
+    try {
+      await use(home);
+    } finally {
+      rmDir(home);
+    }
+  },
 });
 
-describe("straude binary — smoke", () => {
-  it.each([
+describe("straude binary — smoke", { concurrent: !process.env.CI }, () => {
+  it.for([
     "--auto hooks status",
     "--time 10:30",
     "--auto hooks --time 10:30",
     "--dry-run --auto",
     "push --dry-run --auto",
-  ])("rejects %s before login", async flags => {
+  ])("rejects %s before login", async (flags, { home, expect }) => {
     const result = await spawnCli({ args: flags.split(" "), home });
     expect(result.exitCode).toBe(1);
     expect(result.stderr).toContain("ARG_INVALID");
@@ -52,11 +55,11 @@ describe("straude binary — smoke", () => {
     expect(existsSync(join(home, ".straude"))).toBe(false);
   });
 
-  it("returns the authentication exit code for signed-out status", async () => {
+  it("returns the authentication exit code for signed-out status", async ({ home, expect }) => {
     expect((await spawnCli({ args: ["status", "--non-interactive"], home })).exitCode).toBe(2);
   });
 
-  it("--help prints usage and exits 0", async () => {
+  it("--help prints usage and exits 0", async ({ home, expect }) => {
     const r = await spawnCli({ args: ["--help"], home });
     expect(r.exitCode).toBe(0);
     expect(r.stderr).toBe("");
@@ -64,13 +67,13 @@ describe("straude binary — smoke", () => {
     expect(r.stdout).toMatch(/straude\s*<command>/);
   });
 
-  it("-h is an alias for --help", async () => {
+  it("-h is an alias for --help", async ({ home, expect }) => {
     const r = await spawnCli({ args: ["-h"], home });
     expect(r.exitCode).toBe(0);
     expect(r.stdout).toMatch(/Usage:/);
   });
 
-  it("--version prints the package version and exits 0", async () => {
+  it("--version prints the package version and exits 0", async ({ home, expect }) => {
     // Read the pinned version straight from package.json — no source-of-truth
     // drift between this assertion and what the build embeds.
     const pkg = await import(join(PKG_DIR, "package.json"), { with: { type: "json" } });
@@ -81,19 +84,19 @@ describe("straude binary — smoke", () => {
     expect(r.stdout.trim()).toBe(`straude v${version}`);
   });
 
-  it("-v is an alias for --version", async () => {
+  it("-v is an alias for --version", async ({ home, expect }) => {
     const r = await spawnCli({ args: ["-v"], home });
     expect(r.exitCode).toBe(0);
     expect(r.stdout).toMatch(/^straude v/);
   });
 
-  it("unknown command prints the help and exits non-zero", async () => {
+  it("unknown command prints the help and exits non-zero", async ({ home, expect }) => {
     const r = await spawnCli({ args: ["nonsense"], home });
     expect(r.exitCode).not.toBe(0);
     expect(r.stderr).toMatch(/Unknown command/);
   });
 
-  it("login --non-interactive exits with guidance before device initialization", async () => {
+  it("login --non-interactive exits with guidance before device initialization", async ({ home, expect }) => {
     let requests = 0;
     const server = createServer((_request, response) => {
       requests += 1;
@@ -119,7 +122,7 @@ describe("straude binary — smoke", () => {
     }
   });
 
-  it("--version does not create an authenticated config", async () => {
+  it("--version does not create an authenticated config", async ({ home, expect }) => {
     // First-run telemetry may create ~/.straude metadata, but version reads
     // must never create an auth config or require a logged-in account.
     const r = await spawnCli({ args: ["--version"], home });
@@ -134,7 +137,7 @@ describe("straude binary — smoke", () => {
     }
   });
 
-  it("defers ink, react, and posthog-node out of dist/index.js top-level imports", () => {
+  it("defers ink, react, and posthog-node out of dist/index.js top-level imports", ({ expect }) => {
     const entry = readFileSync(join(PKG_DIR, "dist", "index.js"), "utf8");
     const staticImports = entry.match(/^import\s.+$/gm) ?? [];
     expect(staticImports.some((line) => /["'](?:ink|react(?:\/[^"']+)?|posthog-node)["']/.test(line))).toBe(false);
