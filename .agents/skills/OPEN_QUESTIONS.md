@@ -29,3 +29,7 @@ Review these [goals and current readings](project-goals/SKILL.md) independently.
 | [G5](project-goals/references/baselines.md#m5) | Require zero mismatched committed days in the last complete week. Check weekly and after aggregation changes? | Treat a discrepancy as an investigation. The query cannot certify omitted receipts, source identity or membership isolation. |
 
 **Resolution** · G1–G5 pending as a decision procedure. No automatic releases or new telemetry. Keep live cohort aggregates local pending review of what belongs in a public repository.
+
+## Phase 3
+
+**D1 · 2026-12-29 · Pending.** Should a claim about seeing the first post require a separate observed view? [Proposed wording and tradeoff](empirical-research/references/decision-log.md#d1). For now use the [receipt comparison](empirical-research/references/example.md) for stored outcomes only. A browser success claim remains unknown. No additional event collection is authorized.

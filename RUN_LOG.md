@@ -17,3 +17,8 @@
 ## Source refresh
 
 - 19:05–19:06 · [ostack cd7e3902](https://github.com/ohong/ostack/commit/cd7e3902ca1119784551ab0018ec7843287ad2b4) added worked examples and stronger source checks. Reconciled both earlier phases before prediction. Expanded the admin rename and deleted prompt citations and linked each tradeoff to the current code. Checked all five sets of paths and the old route at the parent. No proposed principle or goal changed.
+
+## Phase 3
+
+- 19:05–19:07 · Tested the [day-only shortcut](.agents/skills/empirical-research/references/example.md) against receipts, with a third disjoint cohort as a challenge. It counted 38 instead of 36 among 75 signups. Active-only numerators and linked records agreed with the receipt classifications across all three windows. Rejected the unfiltered shortcut. Kept [D1](.agents/skills/empirical-research/references/decision-log.md#d1) as a proposal only.
+- Verified the three entrypoints’ YAML, relative links, source IDs and path changes. Compared the reproduced SQL byte-for-byte with the statement that returned the three cohorts. References, outcomes and the proposal queue stay outside the prediction packets.
