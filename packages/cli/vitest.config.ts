@@ -8,6 +8,6 @@ export default defineConfig({
     // Cap local fork workers so concurrent agent/dev runs do not starve worker startup.
     maxWorkers: process.env.CI ? undefined : "50%",
     // Bound simultaneous Node children in the local binary smoke tests.
-    maxConcurrency: 2,
+    maxConcurrency: process.env.CI ? undefined : 2,
   },
 });
