@@ -103,7 +103,13 @@ export default async function ProfilePage({
         <div className="flex flex-col items-center gap-2 px-4 py-16 text-center">
           <Lock size={32} className="text-muted" />
           <p className="text-sm font-medium">This profile is private</p>
-          <p className="text-sm text-muted">Ask @{username} to approve your follow request.</p>
+          <p className="text-sm text-muted">
+            {!authUserId
+              ? `Sign in to request to follow @${username}.`
+              : pending && pending.data
+                ? `Follow request pending. Once @${username} approves it, you’ll see their activity.`
+                : `Request to follow @${username} to see their activity.`}
+          </p>
         </div>
       </>
     );

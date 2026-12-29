@@ -54,7 +54,11 @@ function VerifyContent() {
   if (!code || !verifySecret) {
     return (
       <div className="flex min-h-screen items-center justify-center">
-        <p className="text-muted">No authorization code provided.</p>
+        <p className="text-muted">
+          Missing authorization code. Run{" "}
+          <code className="font-mono">npx straude@latest login</code> in your
+          terminal to get a new link.
+        </p>
       </div>
     );
   }
@@ -77,14 +81,17 @@ function VerifyContent() {
 
       if (!verifyRes.ok) {
         const data = await verifyRes.json().catch(() => ({}));
-        setErrorMsg(data.error ?? "Failed to authorize. The code may have expired.");
+        setErrorMsg(
+          data.error ??
+            "Could not authorize the CLI. The code may have expired — run `npx straude@latest login` to get a new one.",
+        );
         setState("error");
         return;
       }
 
       setState("success");
     } catch {
-      setErrorMsg("Something went wrong. Please try again.");
+      setErrorMsg("Could not reach Straude to authorize the CLI. Check your connection and try again.");
       setState("error");
     }
   }
@@ -111,7 +118,6 @@ function VerifyContent() {
           </div>
         ) : state === "unauthenticated" ? (
           <div className="space-y-3">
-            <p className="text-sm text-muted">Sign in to authorize the CLI.</p>
             <Button onClick={handleSignIn} className="w-full">
               Sign in to authorize
             </Button>
@@ -133,7 +139,7 @@ function VerifyContent() {
               {state === "loading" ? "Authorizing..." : "Authorize CLI"}
             </Button>
             <p className="text-xs text-muted">
-              This will grant your CLI access to push usage data on your behalf.
+              Grants this CLI access to push usage data to your account.
             </p>
           </div>
         )}

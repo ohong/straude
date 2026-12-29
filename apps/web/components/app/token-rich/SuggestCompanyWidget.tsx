@@ -53,7 +53,7 @@ export function SuggestCompanyWidget({ isLoggedIn, children }: SuggestCompanyWid
       });
       const body = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setError(body.error ?? "Failed to submit suggestion");
+        setError(body.error ?? "Could not submit suggestion. Try again.");
         return;
       }
       setCompanyName("");
@@ -61,9 +61,9 @@ export function SuggestCompanyWidget({ isLoggedIn, children }: SuggestCompanyWid
       setPolicyDescription("");
       setSourceUrl("");
       setOpen(false);
-      setFlash("Thanks for suggesting. We'll verify and update the list accordingly.");
+      setFlash("Suggestion submitted. We’ll review it before updating the list.");
     } catch {
-      setError("Submission failed. Check your connection and try again.");
+      setError("Could not submit suggestion. Check your connection and try again.");
     } finally {
       setSubmitting(false);
     }
@@ -94,10 +94,10 @@ export function SuggestCompanyWidget({ isLoggedIn, children }: SuggestCompanyWid
             <div className="flex items-start justify-between border-b border-border px-5 py-4 sm:px-6 sm:py-5">
               <div>
                 <Dialog.Title className="text-xl font-semibold">
-                  Add a company
+                  Suggest a company
                 </Dialog.Title>
                 <p className="mt-1 text-sm text-muted">
-                  Does your company empower employees with high token budgets? Add it.
+                  Submissions are reviewed before being added to the list.
                 </p>
               </div>
               <button
@@ -116,7 +116,7 @@ export function SuggestCompanyWidget({ isLoggedIn, children }: SuggestCompanyWid
                   <Link href="/login" className="font-medium text-accent hover:underline">
                     Sign in
                   </Link>{" "}
-                  to add a company.
+                  to suggest a company.
                 </p>
               </div>
             ) : (
@@ -208,7 +208,7 @@ export function SuggestCompanyWidget({ isLoggedIn, children }: SuggestCompanyWid
 
                 <div className="flex justify-end border-t border-border pt-4">
                   <Button type="submit" disabled={submitting}>
-                    {submitting ? "Submitting..." : "Submit \u2318\u21B5"}
+                    {submitting ? "Submitting..." : "Submit suggestion \u2318\u21B5"}
                   </Button>
                 </div>
               </form>

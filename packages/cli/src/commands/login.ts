@@ -174,7 +174,7 @@ async function runLoginFlow(apiUrl: string, options: LoginOptions): Promise<void
     if (pollRes.status === "completed") {
       if (!pollRes.token) {
         process.stdout.write(" failed\n\n");
-        throw new LoginCommandError("Login completed without an authentication token. Please try again.");
+        throw new LoginCommandError("Login completed without an authentication token. Run `straude login` to try again.");
       }
       process.stdout.write(" done\n\n");
 
@@ -214,7 +214,7 @@ async function runLoginFlow(apiUrl: string, options: LoginOptions): Promise<void
 
     if (pollRes.status === "expired") {
       process.stdout.write(" expired\n\n");
-      throw new LoginCommandError("Login code expired. Please try again.");
+      throw new LoginCommandError("Login code expired. Run `straude login` to get a new one.");
     }
 
     // Still pending, continue polling
@@ -222,5 +222,5 @@ async function runLoginFlow(apiUrl: string, options: LoginOptions): Promise<void
   }
 
   process.stdout.write(" timed out\n\n");
-  throw new LoginCommandError("Login timed out. Please try again.");
+  throw new LoginCommandError("Login timed out waiting for browser confirmation. Run `straude login` to try again.");
 }

@@ -66,7 +66,7 @@ it("recovers from a rejected save and clears the draft on confirmed discard", as
   localStorage.setItem("straude_draft_post", JSON.stringify({ description: "Draft" }));
   await act(async () => button("Save changes").click());
   expect(button("Save changes").disabled).toBe(false);
-  expect(container.querySelector('[role="alert"]')?.textContent).toContain("Failed to save");
+  expect(container.querySelector('[role="alert"]')?.textContent).toContain("Could not save changes");
   act(() => button("Cancel").click());
   act(() => button("Edit post").click());
   expect(container.querySelector("textarea")!.value).toBe("");

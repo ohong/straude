@@ -31,7 +31,7 @@ it("locks profile, notification and privacy edits until the save finishes", asyn
   expect(fields.every(field => field.matches(":disabled"))).toBe(true);
   await act(async () => finish(Response.json(profile)));
   expect(fields.every(field => !field.matches(":disabled"))).toBe(true);
-  expect(container.textContent).toContain("Saved successfully.");
+  expect(container.textContent).toContain("Settings saved.");
 });
 
 it("refreshes both the preview and download after another sync on the same day", async () => {

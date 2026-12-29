@@ -75,7 +75,7 @@ function matchesConversation(user: ConversationUser | null | undefined, key: str
 async function fetchThreads(): Promise<ThreadsResponse> {
   const res = await fetch("/api/messages/threads", { cache: "no-store" });
   if (!res.ok) {
-    throw new Error("Failed to load messages");
+    throw new Error("Could not load messages.");
   }
   const data = await res.json();
   return {
@@ -96,8 +96,8 @@ async function fetchConversation(
   );
 
   if (!res.ok) {
-    const data = await res.json().catch(() => ({ error: "Failed to load conversation" }));
-    throw new Error(data.error ?? "Failed to load conversation");
+    const data = await res.json().catch(() => ({ error: "Could not load conversation." }));
+    throw new Error(data.error ?? "Could not load conversation.");
   }
 
   const data = await res.json();
@@ -424,7 +424,7 @@ export function MessagesInbox({
         },
       );
     } catch (err) {
-      setError((err as Error).message || "Failed to load earlier messages");
+      setError((err as Error).message || "Could not load earlier messages.");
     } finally {
       setLoadingEarlier(false);
     }
@@ -494,7 +494,7 @@ export function MessagesInbox({
       });
       if (!res.ok) {
         const body = await res.json().catch(() => ({}));
-        throw new Error(body.error ?? "Upload failed");
+        throw new Error(body.error ?? "Could not upload attachment. Try again.");
       }
       const data = await res.json();
       return {
@@ -505,7 +505,7 @@ export function MessagesInbox({
         size: data.size ?? pending.file.size,
       };
     } catch (err) {
-      setError((err as Error).message || "Upload failed");
+      setError((err as Error).message || "Could not upload attachment. Try again.");
       return null;
     }
   }
@@ -521,7 +521,7 @@ export function MessagesInbox({
           (r): r is MessageAttachmentInput => r !== null
         );
         if (attachments.length !== variables.pending.length) {
-          throw new Error("Upload failed");
+          throw new Error("Could not upload attachment. Try again.");
         }
       }
 
@@ -535,16 +535,16 @@ export function MessagesInbox({
         }),
       });
 
-      const data = await res.json().catch(() => ({ error: "Failed to send message" }));
+      const data = await res.json().catch(() => ({ error: "Could not send message. Try again." }));
 
       if (!res.ok) {
-        throw new Error(data.error ?? "Failed to send message");
+        throw new Error(data.error ?? "Could not send message. Try again.");
       }
 
       return data as DirectMessage;
     },
     onError: (err, variables) => {
-      setError((err as Error).message || "Failed to send message");
+      setError((err as Error).message || "Could not send message. Try again.");
       setDrafts(prev => ({ ...prev, [variables.recipientId]: prev[variables.recipientId] || variables.content }));
       setAttachmentsByUser(prev => ({
         ...prev,
@@ -689,14 +689,11 @@ export function MessagesInbox({
       >
         <div className="border-b border-border px-[var(--app-page-padding-x)] py-4">
           <p className="text-[0.7rem] font-semibold uppercase tracking-widest text-muted">
-            {isPhone ? "Messages" : "Inbox"}
+            Messages
           </p>
           <h2 className="mt-1 text-base font-semibold text-balance">
             {isPhone ? "Direct messages" : "Inbox"}
           </h2>
-          <p className="mt-1 text-sm text-muted text-pretty">
-            Direct messages with people you follow, discover, or build with.
-          </p>
         </div>
 
         <div aria-busy={threadsQuery.isFetching} className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
@@ -848,9 +845,6 @@ export function MessagesInbox({
           ) : (
             <div>
               <p className="text-sm font-semibold text-balance">Direct messages</p>
-              <p className="text-xs text-muted text-pretty">
-                Keep the feed public, move the specifics into DMs.
-              </p>
             </div>
           )}
         </div>
@@ -885,10 +879,10 @@ export function MessagesInbox({
                 <MessageSquare size={20} aria-hidden="true" />
               </div>
               <p className="mt-4 text-sm font-semibold text-balance">
-                Pick a conversation or start one from a profile.
+                Select a conversation
               </p>
               <p className="mt-2 text-sm text-muted text-pretty">
-                Straude DMs are built for quick questions, collabs, and follow-up after someone posts a strong session.
+                Or open a public profile to start a new one.
               </p>
             </div>
           ) : (

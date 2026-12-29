@@ -807,7 +807,7 @@ export async function pushCommand(
 
   const accountKey = syncAccountKey(config);
   if (options.syncAccount && (!config.auto_push?.enabled || options.syncAccount !== accountKey)) {
-    console.error("This automatic sync is no longer authorized. Run straude --auto to reinstall.");
+    console.error("This automatic sync is no longer authorized for the active account. Run `straude --auto` to reinstall.");
     return CLI_EXIT.PERMANENT;
   }
   if (loadWorkspaceSource()) return workspacePush(config, options);
@@ -1101,7 +1101,7 @@ export async function pushCommand(
         recordPushedCcusageVersion(emptyBatch.account_key, collected.version);
       }
       lease.acknowledgeQueuedDates(queuedDatesToConsume);
-      console.log(hadUsage ? "Usage is up to date." : "No usage data found for the specified period.");
+      console.log(hadUsage ? "Usage is up to date." : "No usage data found for this period.");
       return CLI_EXIT.OK;
     }
 
