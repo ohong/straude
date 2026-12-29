@@ -10,6 +10,7 @@
     "setup:cli": "bun install --frozen-lockfile --filter straude --filter @straude/shared && bun run --cwd packages/cli build",
     "dev:local": "bun run local:env && bun --cwd apps/web dev",
     "build": "turbo build",
+    "build:cli": "turbo run build --filter=@straude/shared --cache=local:rw && cd packages/cli && bunx --no-install tsup",
     "perf": "bun run --cwd apps/web perf",
     "perf:check": "bun run --cwd apps/web perf:check",
     "lint": "turbo lint",
