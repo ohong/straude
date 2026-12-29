@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { getServiceClient } from "@/lib/supabase/service";
 import { rateLimit } from "@/lib/rate-limit";
+import { extractIdempotencyKey } from "@/lib/api/idempotency";
 
 const MAX_SUBMISSIONS_PER_24H = 5;
 
@@ -40,12 +41,14 @@ export async function POST(request: NextRequest) {
     company_url?: unknown;
     policy_description?: unknown;
     source_url?: unknown;
+    idempotency_key?: unknown;
   };
   try {
     body = await request.json();
   } catch {
     return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
   }
+  const idempotencyKey = extractIdempotencyKey(request, body as Record<string, unknown>);
 
   const companyName = validateText(body.company_name, 2, 200);
   if (!companyName) {
@@ -103,7 +106,8 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const { data, error } = await getServiceClient()
+  const serviceDb = getServiceClient();
+  const { data, error } = await serviceDb
     .from("company_suggestions")
     .insert({
       user_id: user.id,
@@ -112,13 +116,31 @@ export async function POST(request: NextRequest) {
       policy_description: policyDescription,
       source_url: sourceUrl,
       status: "new",
+      ...(idempotencyKey ? { idempotency_key: idempotencyKey } : {}),
     })
     .select("id,status,created_at")
     .single();
 
-  if (error || !data) {
+  if (error) {
+    if (error.code === "23505" && idempotencyKey) {
+      const { data: existing } = await serviceDb
+        .from("company_suggestions")
+        .select("id,status,created_at")
+        .eq("user_id", user.id)
+        .eq("idempotency_key", idempotencyKey)
+        .maybeSingle();
+      if (existing) {
+        return NextResponse.json(existing, { status: 200 });
+      }
+    }
     return NextResponse.json(
-      { error: error?.message ?? "Failed to submit suggestion" },
+      { error: error.message ?? "Failed to submit suggestion" },
+      { status: 500 },
+    );
+  }
+  if (!data) {
+    return NextResponse.json(
+      { error: "Failed to submit suggestion" },
       { status: 500 },
     );
   }

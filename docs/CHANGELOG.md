@@ -41,6 +41,7 @@ Published CLI 0.3.0 includes private workspace sync and requires ccusage 20.0.26
 
 ### Fixed
 
+- **Concurrent request idempotency across write paths.** Added atomic DB claims, partial unique idempotency-key indexes, advisory-locked post-mention deduplication, and idempotent retry handling across inactive-nudge cron, post enrichment (streak freezes and `@mentions`), comments, direct messages, company suggestions, build notes, CLI verify, recap highlights, device resolution, and private workspace create/invite/join flows, backed by a real-Supabase concurrent integration harness (`apps/web/__tests__/integration/idempotency.test.ts`).
 - Retrying a split CLI sync skips unchanged days that already synced and sends any newer usage.
 - CLI sync shows permanently rejected dates and reasons even when another date fails to retry.
 - The CLI chart uses the same seven days as the weekly total in your profile time zone.

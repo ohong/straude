@@ -30,22 +30,40 @@ export async function POST(request: Request) {
   }
 
   const db = getServiceClient();
+  const verifySecretHash = hashCliDeviceSecret(verifySecret);
+  const nowIso = new Date().toISOString();
   const { data, error } = await db
     .from("cli_auth_codes")
     .update({ user_id: user.id, status: "completed" })
     .eq("code", code)
-    .eq("verify_secret_hash", hashCliDeviceSecret(verifySecret))
+    .eq("verify_secret_hash", verifySecretHash)
     .eq("status", "pending")
-    .gt("expires_at", new Date().toISOString())
+    .gt("expires_at", nowIso)
     .select("id")
-    .single();
+    .maybeSingle();
 
-  if (error || !data) {
-    return NextResponse.json(
-      { error: "Authorization code is invalid or expired" },
-      { status: 400 }
-    );
+  if (!error && data) {
+    return NextResponse.json({ ok: true });
   }
 
-  return NextResponse.json({ ok: true });
+  if (!error) {
+    // Allow idempotent retries by the same user for the same unexpired code.
+    const { data: existing } = await db
+      .from("cli_auth_codes")
+      .select("id")
+      .eq("code", code)
+      .eq("verify_secret_hash", verifySecretHash)
+      .eq("user_id", user.id)
+      .in("status", ["completed", "used"])
+      .gt("expires_at", nowIso)
+      .maybeSingle();
+    if (existing) {
+      return NextResponse.json({ ok: true });
+    }
+  }
+
+  return NextResponse.json(
+    { error: "Authorization code is invalid or expired" },
+    { status: 400 }
+  );
 }

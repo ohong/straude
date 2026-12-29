@@ -43,12 +43,14 @@ export async function GET(request: NextRequest) {
   // Find users who:
   // 1. Signed up between 23-25 hours ago
   // 2. Have email_notifications enabled
-  // 3. Have NO rows in daily_usage
+  // 3. Have not already been nudged (inactive_nudge_sent_at IS NULL)
+  // 4. Have NO rows in daily_usage
   const { data: candidates, error: queryError } = await loadAllPages((start, end) =>
     db.from("users")
       .select("id, username, daily_usage(id)")
       .limit(1, { referencedTable: "daily_usage" })
       .eq("email_notifications", true)
+      .is("inactive_nudge_sent_at", null)
       .gte("created_at", windowStart.toISOString())
       .lte("created_at", windowEnd.toISOString())
       .order("id")
@@ -85,10 +87,29 @@ export async function GET(request: NextRequest) {
   let nextIndex = 0;
 
   async function processUser(user: (typeof eligibleUsers)[number]) {
+    // Atomically claim this user so concurrent or overlapping hourly cron runs
+    // cannot send duplicate nudge emails.
+    const { data: claimed, error: claimError } = await db
+      .from("users")
+      .update({ inactive_nudge_sent_at: new Date().toISOString() })
+      .eq("id", user.id)
+      .is("inactive_nudge_sent_at", null)
+      .select("id")
+      .maybeSingle();
+
+    if (claimError) {
+      errors.push(`${user.id}: claim failed: ${claimError.message}`);
+      return;
+    }
+    if (!claimed) {
+      return;
+    }
+
     // Fetch email from Supabase Auth admin API
     const { data: authData } = await db.auth.admin.getUserById(user.id);
     const email = authData?.user?.email;
     if (!email) {
+      await db.from("users").update({ inactive_nudge_sent_at: null }).eq("id", user.id);
       errors.push(`${user.id}: no email found`);
       return;
     }
@@ -120,6 +141,8 @@ export async function GET(request: NextRequest) {
       if (deliveryError) throw new Error(deliveryError.message);
       sent++;
     } catch (err) {
+      // Release the claim so a subsequent run can retry delivery.
+      await db.from("users").update({ inactive_nudge_sent_at: null }).eq("id", user.id);
       errors.push(
         `${user.id}: ${err instanceof Error ? err.message : String(err)}`,
       );

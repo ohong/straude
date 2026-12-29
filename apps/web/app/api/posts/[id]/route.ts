@@ -78,14 +78,6 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
 
   const body = await request.json();
 
-  // Fetch current post state before applying updates (for enrichment detection)
-  const { data: currentPost } = await supabase
-    .from("posts")
-    .select("title, description")
-    .eq("id", id)
-    .eq("user_id", user.id)
-    .single();
-
   const updates: Record<string, unknown> = {};
 
   if (body.title !== undefined) {
@@ -134,13 +126,18 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     return NextResponse.json({ error: "No fields to update" }, { status: 400 });
   }
 
-  const { data: post, error } = await getServiceClient()
-    .from("posts")
-    .update(updates)
-    .eq("id", id)
-    .eq("user_id", user.id)
-    .select()
-    .single();
+  const serviceDb = getServiceClient();
+  const save = () =>
+    serviceDb.from("posts").update(updates).eq("id", id).eq("user_id", user.id);
+  const isEnrichingRequest = Boolean(body.title || body.description);
+  // Only the request that atomically transitions a bare post (title IS NULL AND
+  // description IS NULL) can award the enrichment streak freeze.
+  const firstEnrichment = isEnrichingRequest
+    ? await save().is("title", null).is("description", null).select().maybeSingle()
+    : null;
+  const { data: post, error } = firstEnrichment?.data || firstEnrichment?.error
+    ? firstEnrichment
+    : await save().select().single();
 
   if (error || !post) {
     return NextResponse.json(
@@ -159,10 +156,8 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
 
   // Defer non-blocking work after the response is sent
   after(async () => {
-    // Award streak freeze when enriching a bare post (first time adding title or description)
-    const wasBare = currentPost && currentPost.title === null && currentPost.description === null;
-    const isEnriching = wasBare && (body.title || body.description);
-    if (isEnriching) {
+    // Award streak freeze only for the winning bare -> enriched transition
+    if (firstEnrichment?.data) {
       const db = getServiceClient();
       const { error } = await db.rpc("increment_streak_freezes", { p_user_id: user.id, p_max: 7 });
       if (error) console.error("[posts] streak freeze failed", error);
@@ -176,41 +171,27 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
         const candidates = await mentionRecipients(user.id, user.id, mentionedUsernames);
 
         if (candidates.length > 0) {
-          // Comment mentions are independent of description edits.
-          // Must use service client — RLS restricts notification reads to the owner,
-          // so the post author can't see other users' notifications for dedup.
-          const { data: existingNotifs, error: dedupError } = await db
-            .from("notifications")
-            .select("user_id")
-            .eq("type", "mention")
-            .is("comment_id", null)
-            .eq("post_id", id)
-            .in("user_id", candidates.map((u) => u.id));
+          // Atomically claim and insert post-mention notifications under an
+          // advisory lock so concurrent PATCHes cannot create duplicate rows or
+          // fire duplicate mention emails.
+          const { data: claimedIds, error: claimError } = await db.rpc(
+            "claim_post_mention_notifications",
+            {
+              p_post_id: id,
+              p_actor_id: user.id,
+              p_recipient_ids: candidates.map((u) => u.id),
+            },
+          );
 
-          if (dedupError) {
-            console.error("[notifications] dedup query failed, skipping:", dedupError.message);
+          if (claimError) {
+            console.error("[notifications] claim failed:", claimError.message);
             return;
           }
 
-          const alreadyNotified = new Set(
-            (existingNotifs ?? []).map((n) => n.user_id),
+          const claimedSet = new Set<string>(
+            Array.isArray(claimedIds) ? (claimedIds as string[]) : [],
           );
-          const toNotify = candidates.filter((u) => !alreadyNotified.has(u.id));
-
-          const mentionNotifs = toNotify.map((u) => ({
-            user_id: u.id,
-            actor_id: user.id,
-            type: "mention" as const,
-            post_id: id,
-          }));
-
-          if (mentionNotifs.length > 0) {
-            const { error: insertError } = await db.from("notifications").insert(mentionNotifs);
-            if (insertError) {
-              console.error("[notifications] insert failed:", insertError.message);
-              return;
-            }
-          }
+          const toNotify = candidates.filter((u) => claimedSet.has(u.id));
 
           // Fire mention emails
           if (toNotify.length > 0) {

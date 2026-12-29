@@ -12,6 +12,7 @@ import {
 } from "@/lib/storage";
 import { sendDirectMessageEmail } from "@/lib/email/send-direct-message-email";
 import { rateLimit } from "@/lib/rate-limit";
+import { extractIdempotencyKey } from "@/lib/api/idempotency";
 import type { MessageAttachmentInput } from "@/types";
 import { buildPairFilter, resolveConversationUser, USERNAME_RE, USER_ID_RE, type ConversationUser } from "@/lib/message-conversation";
 
@@ -160,7 +161,9 @@ export async function POST(request: NextRequest) {
   const limited = await rateLimit("social", user.id, { limit: 30 });
   if (limited) return limited;
 
-  const { recipientUsername, content, attachments: rawAttachments } = await request.json();
+  const body = await request.json();
+  const idempotencyKey = extractIdempotencyKey(request, body);
+  const { recipientUsername, content, attachments: rawAttachments } = body;
   const normalizedUsername =
     typeof recipientUsername === "string" ? recipientUsername.trim() : "";
   const normalizedContent =
@@ -220,6 +223,7 @@ export async function POST(request: NextRequest) {
   }
 
   const db = getServiceClient();
+  const messageColumns = "id, sender_id, recipient_id, content, attachments, read_at, created_at";
   const [senderRes, messageRes] = await Promise.all([
     supabase
       .from("users")
@@ -233,16 +237,42 @@ export async function POST(request: NextRequest) {
         recipient_id: counterpart.id,
         content: normalizedContent || null,
         attachments,
+        ...(idempotencyKey ? { idempotency_key: idempotencyKey } : {}),
       })
-      .select("id, sender_id, recipient_id, content, attachments, read_at, created_at")
+      .select(messageColumns)
       .single(),
   ]);
 
-  if (senderRes.error || messageRes.error) {
-    return NextResponse.json(
-      { error: senderRes.error?.message ?? messageRes.error?.message },
-      { status: 500 }
-    );
+  if (senderRes.error) {
+    return NextResponse.json({ error: senderRes.error.message }, { status: 500 });
+  }
+
+  if (messageRes.error) {
+    if (messageRes.error.code === "23505" && idempotencyKey) {
+      const { data: existing } = await db
+        .from("direct_messages")
+        .select(messageColumns)
+        .eq("sender_id", user.id)
+        .eq("idempotency_key", idempotencyKey)
+        .maybeSingle();
+      if (existing) {
+        const sender = senderRes.data as ConversationUser;
+        const signedAttachments = await buildSignedMessageAttachments(
+          existing.attachments,
+          user.id,
+        );
+        return NextResponse.json(
+          {
+            ...existing,
+            attachments: signedAttachments,
+            sender,
+            recipient: counterpart,
+          },
+          { status: 200 },
+        );
+      }
+    }
+    return NextResponse.json({ error: messageRes.error.message }, { status: 500 });
   }
 
   const sender = senderRes.data as ConversationUser;

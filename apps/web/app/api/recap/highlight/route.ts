@@ -16,6 +16,20 @@ export async function PUT(request: Request) {
   const { error } = body.post_id === null
     ? await table.delete().eq("user_id", user.id).eq("week_start", week)
     : await table.upsert({ user_id: user.id, week_start: week, post_id: body.post_id }, { onConflict: "user_id,week_start" });
-  if (error) return NextResponse.json({ error: "Could not save this highlight. Refresh and try again." }, { status: 422 });
+  if (error) {
+    // Two concurrent identical upserts can collide on the secondary UNIQUE(post_id)
+    // index before ON CONFLICT(user_id, week_start) resolves. If the exact row is
+    // already persisted, treat the retry as idempotent success.
+    if (error.code === "23505" && body.post_id !== null) {
+      const { data: existing } = await table
+        .select("post_id")
+        .eq("user_id", user.id)
+        .eq("week_start", week)
+        .eq("post_id", body.post_id)
+        .maybeSingle();
+      if (existing) return NextResponse.json({ saved: true });
+    }
+    return NextResponse.json({ error: "Could not save this highlight. Refresh and try again." }, { status: 422 });
+  }
   return NextResponse.json({ saved: true });
 }

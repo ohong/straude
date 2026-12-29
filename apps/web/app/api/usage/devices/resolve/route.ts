@@ -138,6 +138,42 @@ export async function POST(request: Request): Promise<NextResponse> {
       } }, { status: 409, headers });
     }
     const notFound = error.code === "P0002";
+    if (notFound) {
+      // If a concurrent or retried request already resolved this candidate with the
+      // exact same decision, return the resolved candidate idempotently.
+      const expectedStatus = parsed.value.decision === "merge" ? "merged" : "kept_separate";
+      const { data: existing } = await getServiceClient()
+        .from("usage_device_reconciliation_candidates")
+        .select("id, status, device_id_a, device_id_b")
+        .eq("id", parsed.value.candidate_id)
+        .eq("user_id", auth.userId)
+        .eq("status", expectedStatus)
+        .maybeSingle();
+      if (existing) {
+        let canonicalDeviceId: string | undefined;
+        if (parsed.value.decision === "merge") {
+          const { data: alias } = await getServiceClient()
+            .from("usage_installation_aliases")
+            .select("canonical_device_id")
+            .eq("user_id", auth.userId)
+            .in("device_id", [existing.device_id_a, existing.device_id_b])
+            .limit(1)
+            .maybeSingle();
+          canonicalDeviceId = alias?.canonical_device_id ?? existing.device_id_a;
+        }
+        return NextResponse.json(
+          {
+            candidate: {
+              id: existing.id,
+              status: existing.status,
+              decision: parsed.value.decision,
+              ...(canonicalDeviceId ? { canonical_device_id: canonicalDeviceId } : {}),
+            },
+          },
+          { headers },
+        );
+      }
+    }
     return NextResponse.json(
       {
         error: {

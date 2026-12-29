@@ -8,6 +8,7 @@ import { sendNotificationEmail } from "@/lib/email/send-comment-email";
 import { checkAndAwardAchievements } from "@/lib/achievements";
 import { loadPostComments } from "@/lib/comments";
 import { rateLimit } from "@/lib/rate-limit";
+import { extractIdempotencyKey } from "@/lib/api/idempotency";
 
 type RouteContext = { params: Promise<{ id: string }> };
 
@@ -89,6 +90,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
   if (limited) return limited;
 
   const body = await request.json();
+  const idempotencyKey = extractIdempotencyKey(request, body);
   const content = typeof body.content === "string" ? body.content.trim() : "";
   const parentCommentId =
     typeof body.parent_comment_id === "string" ? body.parent_comment_id : null;
@@ -130,6 +132,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
   }
 
   const db = getServiceClient();
+  const commentSelect = "*, user:users!comments_user_id_fkey(id, username, display_name, bio, avatar_url, is_public)";
   const { data: comment, error } = await db
     .from("comments")
     .insert({
@@ -137,11 +140,32 @@ export async function POST(request: NextRequest, context: RouteContext) {
       post_id: id,
       content,
       parent_comment_id: parentCommentId,
+      ...(idempotencyKey ? { idempotency_key: idempotencyKey } : {}),
     })
-    .select("*, user:users!comments_user_id_fkey(id, username, display_name, bio, avatar_url, is_public)")
+    .select(commentSelect)
     .single();
 
   if (error) {
+    if (error.code === "23505" && idempotencyKey) {
+      const { data: existing } = await db
+        .from("comments")
+        .select(commentSelect)
+        .eq("user_id", user.id)
+        .eq("idempotency_key", idempotencyKey)
+        .maybeSingle();
+      if (existing) {
+        return NextResponse.json(
+          {
+            ...existing,
+            parent_comment_id: existing.parent_comment_id ?? null,
+            reaction_count: 0,
+            has_reacted: false,
+            reply_count: 0,
+          },
+          { status: 200 },
+        );
+      }
+    }
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
 
