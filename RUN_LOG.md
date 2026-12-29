@@ -22,3 +22,42 @@
 
 - 19:05–19:07 · Tested the [day-only shortcut](.agents/skills/empirical-research/references/example.md) against receipts, with a third disjoint cohort as a challenge. It counted 38 instead of 36 among 75 signups. Active-only numerators and linked records agreed with the receipt classifications across all three windows. Rejected the unfiltered shortcut. Kept [D1](.agents/skills/empirical-research/references/decision-log.md#d1) as a proposal only.
 - Verified the three entrypoints’ YAML, relative links, source IDs and path changes. Compared the reproduced SQL byte-for-byte with the statement that returned the three cohorts. References, outcomes and the proposal queue stay outside the prediction packets.
+
+## Phase 4
+
+Two fresh GPT-6.3 Astra predictors ran at 19:10 and 19:12 UTC with inherited persistent effort and no inherited conversation. Each received plain text only, consisting of the three `SKILL.md` bodies at `dd83ce31` without frontmatter, the ostack prediction instruction, an explicit no-tools constraint and five neutral A/B rows. Neither used tools. No references, history, answer key, proposals, other replies or feedback went into the packets. Isolation was by fresh context and no tool use, without a separate operating-system sandbox.
+
+Re-fetched [ostack bd486dc7](https://github.com/ohong/ostack/commit/bd486dc7cbabe8ea54a73863ace499035b886cfd) before round one and [a0a3698b](https://github.com/ohong/ostack/commit/a0a3698bad07f731deab836723da985ffd0cdd15) before round two. Applied the more precise attribution categories to both. Checked the bodies for names, examples, filenames, distinctive phrases and IDs. “Retry” concerns an unsettled upload in P2, while Q7 concerns a read after success. “Badge” in P3 concerns permissions, while Q9 asks about award storage. No answer exposure found.
+
+I froze each reply outside Git before comparing picks to the prewritten key. I prepared the cases and graded them separately from the predictors. An exact pick earns one point. An abstention, ambiguous response or miss earns zero. Confidence and reasoning earn no points. All ten outcomes are explicit [decision records](docs/DECISIONS.md) committed and authored under Oscar Hong’s name with the indicated changes. Four list an AI coauthor (Q1–3, Q8). Treat these as **record-attributed** choices. No direct owner instruction was used as a label. The sample favors well-documented alternatives and cannot establish personal intent beyond those records.
+
+| Round | Cases and version | Raw | Direct owner | Record-attributed, clean | Other precedent | Abstentions / exposures |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | Q1–5 · `dd83ce31` | 5/5 | Not scored | 5/5 | Not scored | 0 / 0 |
+| 2 | Q6–10 · identical entrypoints | 5/5 | Not scored | 5/5 | Not scored | 0 / 0 |
+
+### Round 1
+
+The two options below are summarized in packet order. Each source links the change that recorded the decision, with its affected path.
+
+| Question | Agent and confidence | Recorded choice and source | Point | Reasoning check | Proposal |
+| --- | --- | --- | --- | --- | --- |
+| Q1 · Offer compact and full modes, or one short scorecard? | B · medium | B · [fe198aba](https://github.com/ohong/straude/commit/fe198aba124e904a0edd460641b536bcd00409f4) · `packages/cli/src/components/PushSummary.tsx` | 1 | P4 favored sharing directly. The record also says the weekly bars duplicated part of the heatmap. G2 cannot measure screenshot fit. | D2 |
+| Q2 · Separate mention email from comment mail, or use one switch? | A · medium | A · [dea9fe38](https://github.com/ohong/straude/commit/dea9fe3808ccdae72cdfa19f40c98036564611f9) · `apps/web/app/api/posts/[id]/comments/route.ts` | 1 | P3 distinguished being addressed from receiving comments on one’s own post. Separate controls allow different choices. | D2 |
+| Q3 · Report a third-party alias without a rate at zero, or omit its tokens consistently? | B · medium | B · [905981a8](https://github.com/ohong/straude/commit/905981a8bc86545ef151fad831902759277c23e1) · `packages/cli/src/lib/ccusage.ts` | 1 | P1 separated unknown price from zero. Conservation matters. The first-party error still blocks sync. | — |
+| Q4 · Keep a single level with an addressee, or nest every reply? | A · medium | A · [2c249dc0](https://github.com/ohong/straude/commit/2c249dc026f55c035e0b3bcc0f868adacbc8ca6a) · `apps/web/components/app/post/CommentThread.tsx` | 1 | P4 preserved readable conversation. The record also limits moderation complexity and keeps previews top-level. | D2 |
+| Q5 · Publish partial live sections, or retain the last complete public report? | B · medium-high | B · [fed212b2](https://github.com/ohong/straude/commit/fed212b21e8c6daf5e7715b35179c0a5226a1448) · `apps/web/lib/open-stats.ts` | 1 | P5 and P1 kept a dated, coherent report across failures. Later scheduled capture preserved durability. Freshness still costs something. | — |
+
+No pick needed correction. For the measurement gap I inserted only the [exact D2 paragraph](.agents/skills/empirical-research/references/decision-log.md#d2) after M2 in a disposable copy of `baselines.md`. The edit was outside the allowed predictor input. The round-two entrypoint diff was empty. The second round cannot test that paragraph or demonstrate an improvement.
+
+### Round 2
+
+| Question | Agent and confidence | Recorded choice and source | Point | Reasoning check | Proposal |
+| --- | --- | --- | --- | --- | --- |
+| Q6 · Pass a recap backdrop with the share, or store it on the profile? | A · medium | A · [b8fa3c1f](https://github.com/ohong/straude/commit/b8fa3c1fe987517810b5b5d9093a90987e499e98) · `apps/web/app/(app)/recap/page.tsx` | 1 | P5 kept both renderers consistent per link. The record also avoids a migration. Selection now lives in [RecapPage](apps/web/components/app/recap/RecapPage.tsx). | D2 |
+| Q7 · Optimize the server alone, or also use the standard GET budget and retries after upload? | B · high | B · [0a02393f](https://github.com/ohong/straude/commit/0a02393f8b559629b73a6c251c13c75acec15f02) · `packages/cli/src/commands/push.ts` | 1 | P2 separated retrying the display from repeating the upload. G3 excludes the network. The record also calls for parallel independent reads. | D2 |
+| Q8 · Consume credits across gaps, or extend the current streak’s grace window? | B · medium | B · [1afb7f79](https://github.com/ohong/straude/commit/1afb7f792885103cfb6f1842c52b28ea8447ad08) · `docs/DECISIONS.md`, Streak Freeze | 1 | P1 preserved gaps. The record avoids a credit ledger. [Later server rules](supabase/migrations/20260827090100_harden_privileged_rpcs.sql) changed the grace calculation. G4 does not test streaks. | D3 |
+| Q9 · Keep badge definitions with typed checks, or put both definitions and awards in storage? | A · high | A · [41b23e31](https://github.com/ohong/straude/commit/41b23e3152c06e7e4f1740b2e64160ca613321a7) · `apps/web/lib/achievements.ts` | 1 | P5 paired release-time criteria with code and kept earned history durable. G4 cannot establish award behavior. | D3 |
+| Q10 · Normalize acquisition choices into rows, or store validated keys together with separate detail? | B · medium | B · [cd9520a1](https://github.com/ohong/straude/commit/cd9520a1e8c1e08f640a4d630827254d20a80b69) · `apps/web/app/api/users/me/route.ts` | 1 | P5 kept one write for a single response. Stable keys survive label changes. G2 ends before this optional survey and does not measure reporting quality. | D2 |
+
+**Scope.** The strongest repeated matches concern faithful labels and where related state belongs. Consider recommendations in those areas for [Oscar’s review](.agents/skills/OPEN_QUESTIONS.md#phase-4). The questions supply real tradeoffs, with no skills-free control. No authority, policy edits or claim about performance on unseen decisions follows. Retire these cases from future scoring.

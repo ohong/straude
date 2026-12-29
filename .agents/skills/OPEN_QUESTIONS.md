@@ -33,3 +33,13 @@ Review these [goals and current readings](project-goals/SKILL.md) independently.
 ## Phase 3
 
 **D1 · 2026-12-29 · Pending.** Should a claim about seeing the first post require a separate observed view? [Proposed wording and tradeoff](empirical-research/references/decision-log.md#d1). For now use the [receipt comparison](empirical-research/references/example.md) for stored outcomes only. A browser success claim remains unknown. No additional event collection is authorized.
+
+## Phase 4
+
+The [two blind rounds](../../RUN_LOG.md#phase-4) matched all ten documented decisions. No incorrect pick required a rule change. The reasoning exposed two measurement gaps.
+
+| ID | Pending decision | Assumption until Oscar responds |
+| --- | --- | --- |
+| [D2](empirical-research/references/decision-log.md#d2) | Require direct evidence for tasks after sync, such as a usable screenshot or visible dashboard? | Keep those claims separate from G2. Only a disposable measurement note was changed. |
+| [D3](empirical-research/references/decision-log.md#d3) | Require the name of a failing invariant before crediting G4? | The shared checks give no evidence on streak or award behavior. No canonical edit. |
+| Delegation | Are recommendations on label accuracy and where to keep state useful to delegate? | Keep all approvals with Oscar. These rounds compared recorded decisions, with no sample of direct instructions and no live product experiments on the ten proposals. |
