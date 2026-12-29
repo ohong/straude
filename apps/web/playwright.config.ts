@@ -1,4 +1,5 @@
 import { defineConfig, devices } from "@playwright/test";
+import { join } from "node:path";
 import { loadWebEnv } from "./e2e/perf/env";
 
 const parsedPort = Number(process.env.PLAYWRIGHT_PORT);
@@ -12,6 +13,10 @@ const globalStateSpecs = ["**/public-stats-freshness.spec.ts", "**/analytics-con
 const useDevServer = process.env.PLAYWRIGHT_USE_DEV_SERVER === "1";
 const skipBuild = process.env.PLAYWRIGHT_SKIP_BUILD === "1";
 const buildLocally = !process.env.CI && !useDevServer && !skipBuild;
+const useLocalOrigin = buildLocally &&
+  ![".env.production.local", ".env.local", ".env.production", ".env"].some(
+    (file) => loadWebEnv({ envFilePath: join(__dirname, file) }).NEXT_PUBLIC_APP_URL,
+  );
 
 export default defineConfig({
   testDir: "./e2e",
@@ -32,9 +37,7 @@ export default defineConfig({
       ? `bun run build && bun run start -p ${port}`
       : `bun run start -p ${port}`,
     // Next needs the local origin at build time or WebKit upgrades assets to HTTPS.
-    env: buildLocally && !loadWebEnv().NEXT_PUBLIC_APP_URL
-      ? { NEXT_PUBLIC_APP_URL: baseURL }
-      : undefined,
+    env: useLocalOrigin ? { NEXT_PUBLIC_APP_URL: baseURL } : undefined,
     url: baseURL,
     reuseExistingServer: useDevServer && !process.env.CI,
     timeout: useDevServer || skipBuild ? 60_000 : 240_000,
