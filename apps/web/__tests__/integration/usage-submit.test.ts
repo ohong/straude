@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, afterAll, beforeEach } from "vitest";
+import { describe, it, expect, beforeAll, afterAll, beforeEach, onTestFinished, vi } from "vitest";
 import { Pool, type Client } from "pg";
 import { openTestDb, cleanDb, insertUser } from "./db";
 
@@ -24,6 +24,17 @@ import { openTestDb, cleanDb, insertUser } from "./db";
  *     break this; the mock test would happily pass).
  */
 
+// Start jobs like the real fallback, but join them before clearing fixtures.
+vi.mock("@/lib/utils/after", () => ({
+  after(task: () => unknown) {
+    const settlement = Promise.allSettled([Promise.resolve().then(task)]);
+    onTestFinished(async () => {
+      const [result] = await settlement;
+      if (result.status === "rejected") throw result.reason;
+    });
+  },
+}));
+
 let db: Client;
 
 beforeAll(async () => {
@@ -31,7 +42,11 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  await db.end();
+  try {
+    await cleanDb(db);
+  } finally {
+    await db.end();
+  }
 });
 
 beforeEach(async () => {
