@@ -12,11 +12,16 @@ The proposed shortcut uses the first personal `daily_usage.created_at` within 24
 | Nov 2–29 | 27 | 16 | 17 | 1 / 0 | 0 | 0 |
 | Oct 5–Nov 1, additional check | 26 | 13 | 13 | 0 / 0 | 0 | 0 |
 
-The largest change was 31.8% → 36.4% for the newest cohort. That is an extra account in the numerator. Both readings miss the proposed 50% threshold.
+| Criterion | Finding for the day-only shortcut |
+| --- | --- |
+| P1 and G2 · same retained completions | **Violates.** 36/75 → 38/75, two extras and no misses. The newest cohort moves from 31.8% to 36.4%. Both readings miss the proposed 50%. |
+| P3 · keep identities out of the result | **Supports.** The comparison returns counts by cohort only. |
+| G1 and G5 · underlying totals and reconciliation | **Unchanged** in the repeated baseline readings at 19:01 and 19:13 UTC. The candidate is read-only. |
+| Browser completion and query speed | **Unknown.** No observed view or timing comparison. |
 
 ## Challenge
 
-The two recent windows suggested a lifecycle difference. [95db233b](https://github.com/ohong/straude/commit/95db233b5d4323b7e9bc8bbc7e772d2538ffbadb) · `supabase/migrations/20261117000000_atomic_account_deletion.sql` removes receipts and posts but retains daily totals. Requiring a currently undeleted profile **only in the numerator** removed both differences. The earlier, disjoint cohort agreed under all three alternatives. Independently checking for a linked post and day also agreed per profile across all 75. No query failures or retries.
+The two recent windows suggested a lifecycle difference. [95db233b](https://github.com/ohong/straude/commit/95db233b5d4323b7e9bc8bbc7e772d2538ffbadb) · `supabase/migrations/20261117000000_atomic_account_deletion.sql` removes receipts and posts but retains daily totals. Requiring a currently undeleted profile **only in the numerator** removed both differences. The earlier, disjoint cohort agreed under all three alternatives. Independently checking for a linked post and day also agreed per profile across all 75. At 19:19 UTC, a separate run of the SQL below reproduced every count. No query failures or retries.
 
 **High confidence** in rejecting equivalence for the unfiltered shortcut. **Limited confidence** that the adjusted shortcut would generalize. It tests present account state and a day, with no proof of a post at commit. [194a4cdd](https://github.com/ohong/straude/commit/194a4cddfd1445f2629391bf7aedc7d84142b120) · `supabase/migrations/20261221090300_submit_active_account.sql` writes both IDs into the receipt. Reconsider if Oscar wants first stored usage alone, or a versioned contract and independent cohorts establish the same post guarantee. None of these counts verifies a browser visit. See [D1](decision-log.md#d1).
 
