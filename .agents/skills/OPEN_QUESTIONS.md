@@ -15,3 +15,17 @@ Approve, narrow or reject each [proposed principle](design-principles/SKILL.md) 
 | [P5](design-principles/references/evidence.md#p5) | Share what must agree and isolate what can fail separately. When may callers share a loader as well as a view? | Keep loaders separate when authorization, freshness or availability differs. Combine only with evidence those contracts match. |
 
 **Resolution** · P1–P5 pending. Existing documented behavior stays in force.
+
+## Phase 2
+
+Review these [goals and current readings](project-goals/SKILL.md) independently. Cadences and numerical growth, activation and local speed targets are proposals. The documented release and privacy requirements remain binding.
+
+| ID | Proposal for Oscar | Basis and assumption pending review |
+| --- | --- | --- |
+| [G1](project-goals/references/baselines.md#m1) | Keep cumulative logged API value. Use positive seven-day net growth as a weekly signal? | The project names the total. A prior comparable total is missing. Treat declines as a prompt to reconcile corrections, never a reason to inflate usage. |
+| [G2](project-goals/references/baselines.md#m2) | Aim for at least half of each mature 28-day signup cohort to have a retained personal sync and post receipt within 24 hours. Check weekly and after onboarding changes? | The current cohort falls short. Retention changes with deletion. Use this as a storage outcome. If the goal is a confirmed view, measure that separately with consent and a denominator that includes dropouts. |
+| [G3](project-goals/references/baselines.md#m3) | Use ≤100 ms as a local three-day collector budget on a matched host whenever collector or runtime changes? | This screens for regressions on a small fixed input. Full warm sync and submit latency, partials and deadlines still require release telemetry. |
+| [G4](project-goals/references/baselines.md#m4) | Keep zero failed invariants. Rerun the shared contract file on changes to the protocol, models or their callers? | Preserve all selected cases. An incomplete run cannot certify the contract. |
+| [G5](project-goals/references/baselines.md#m5) | Require zero mismatched committed days in the last complete week. Check weekly and after aggregation changes? | Treat a discrepancy as an investigation. The query cannot certify omitted receipts, source identity or membership isolation. |
+
+**Resolution** · G1–G5 pending as a decision procedure. No automatic releases or new telemetry. Keep live cohort aggregates local pending review of what belongs in a public repository.
