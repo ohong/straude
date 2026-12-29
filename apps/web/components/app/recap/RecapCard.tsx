@@ -1,5 +1,4 @@
-"use client";
-
+import { clsx } from "clsx";
 import Link from "next/link";
 
 import { formatCurrency, formatTokens, getCellColor } from "@/lib/utils/format";
@@ -13,9 +12,11 @@ import {
 export function RecapCard({
   data,
   backgroundId,
+  publicPage = false,
 }: {
   data: RecapData;
   backgroundId?: string;
+  publicPage?: boolean;
 }) {
   const allDays = fillContributionDays(
     data.contribution_data,
@@ -27,9 +28,11 @@ export function RecapCard({
 
   return (
     <div
-      role="region"
-      aria-label="Recap card"
-      className="relative overflow-hidden"
+      role={publicPage ? undefined : "region"}
+      aria-label={publicPage ? undefined : "Recap card"}
+      className={publicPage
+        ? "relative w-full max-w-[600px] overflow-hidden border border-border"
+        : "relative overflow-hidden"}
       style={{ borderRadius: 8 }}
     >
       {/* Background gradient */}
@@ -61,7 +64,10 @@ export function RecapCard({
         {/* Hero stat */}
         <div className="mt-8">
           <p
-            className="font-[family-name:var(--font-mono)] text-5xl font-bold tabular-nums text-accent sm:text-6xl"
+            className={clsx(
+              "font-[family-name:var(--font-mono)] text-5xl font-bold tabular-nums text-accent",
+              !publicPage && "sm:text-6xl",
+            )}
             style={{ letterSpacing: "-0.03em" }}
           >
             ${formatCurrency(data.total_cost)}
@@ -70,7 +76,7 @@ export function RecapCard({
             className="mt-1 text-xs font-medium uppercase tracking-widest"
             style={{ color: palette.textSubtle }}
           >
-            estimated value at API prices
+            {publicPage ? "total spend" : "estimated value at API prices"}
           </p>
         </div>
 

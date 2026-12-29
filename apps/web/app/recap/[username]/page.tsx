@@ -1,11 +1,10 @@
 import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getServiceClient } from "@/lib/supabase/service";
-import { fillContributionDays, getRecapData } from "@/lib/utils/recap";
-import { formatCurrency, formatTokens, getCellColor } from "@/lib/utils/format";
+import { getRecapData } from "@/lib/utils/recap";
+import { RecapCard } from "@/components/app/recap/RecapCard";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { getPalette } from "@/lib/recap-backgrounds";
 import { recapOptions } from "./options";
 
 type Props = {
@@ -34,7 +33,6 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
 export default async function PublicRecapPage({ params, searchParams }: Props) {
   const { username } = await params;
   const { period, bg } = recapOptions(await searchParams);
-  const palette = getPalette(bg);
 
   const supabase = await createClient();
   // Use the service client to read streak_freezes — the column-level grants
@@ -61,148 +59,9 @@ export default async function PublicRecapPage({ params, searchParams }: Props) {
     profile.streak_freezes ?? 0
   );
 
-  const allDays = fillContributionDays(
-    data.contribution_data,
-    data.total_days,
-    data.period,
-  );
-
   return (
     <main id="main-content" className="flex min-h-screen flex-col items-center justify-center bg-background p-4">
-      {/* Card preview */}
-      <div
-        className="relative w-full max-w-[600px] overflow-hidden border border-border"
-        style={{ borderRadius: 8 }}
-      >
-        {/* Background gradient */}
-        <div
-          className="absolute inset-0"
-          style={{ background: bg.css }}
-        />
-        {/* Overlay */}
-        <div
-          className="absolute inset-0"
-          style={{ backgroundColor: palette.overlay }}
-        />
-
-        <div className="relative p-8">
-          {/* Header */}
-          <div className="flex items-start justify-between">
-            <svg width="24" height="24" viewBox="0 0 32 32">
-              <polygon points="6.4,0 25.6,0 32,32 0,32" fill="#DF561F" />
-            </svg>
-            <p
-              className="text-xs font-medium"
-              style={{ color: palette.textMuted }}
-            >
-              {data.period_label}
-            </p>
-          </div>
-
-          {data.highlight && <p className="mt-6 break-words text-xl font-semibold" style={{ color: palette.text }}>
-          <Link href={`/post/${data.highlight.id}`}>{data.highlight.title}</Link>
-        </p>}
-        {/* Hero stat */}
-          <div className="mt-8">
-            <p
-              className="font-[family-name:var(--font-mono)] text-5xl font-bold tabular-nums text-accent"
-              style={{ letterSpacing: "-0.03em" }}
-            >
-              ${formatCurrency(data.total_cost)}
-            </p>
-            <p
-              className="mt-1 text-xs font-medium uppercase tracking-widest"
-              style={{ color: palette.textSubtle }}
-            >
-              total spend
-            </p>
-          </div>
-
-          {/* Stats grid */}
-          <div className="mt-8 grid grid-cols-3 gap-2 sm:gap-4">
-            <div>
-              <p
-                className="text-[0.65rem] font-medium uppercase tracking-widest"
-                style={{ color: palette.textSubtle }}
-              >
-                Output
-              </p>
-              <p
-                className="font-[family-name:var(--font-mono)] text-xl font-bold tabular-nums"
-                style={{ color: palette.text }}
-              >
-                {formatTokens(data.output_tokens)}
-              </p>
-            </div>
-            <div>
-              <p
-                className="text-[0.65rem] font-medium uppercase tracking-widest"
-                style={{ color: palette.textSubtle }}
-              >
-                Active
-              </p>
-              <p
-                className="font-[family-name:var(--font-mono)] text-xl font-bold tabular-nums"
-                style={{ color: palette.text }}
-              >
-                {data.active_days}/{data.total_days}{" "}
-                <span
-                  className="text-sm font-medium"
-                  style={{ color: palette.textSubtle }}
-                >
-                  days
-                </span>
-              </p>
-            </div>
-            <div>
-              <p
-                className="text-[0.65rem] font-medium uppercase tracking-widest"
-                style={{ color: palette.textSubtle }}
-              >
-                Streak
-              </p>
-              <p className="font-[family-name:var(--font-mono)] text-xl font-bold tabular-nums text-accent">
-                🔥 {data.streak}{" "}
-                <span
-                  className="text-sm font-medium"
-                  style={{ color: palette.textSubtle }}
-                >
-                  days
-                </span>
-              </p>
-            </div>
-          </div>
-
-          {/* Model */}
-          <p
-            className="mt-6 text-xs font-medium"
-            style={{ color: palette.textSubtle }}
-          >
-            {data.primary_model && `Powered by ${data.primary_model}`}
-          </p>
-
-          {/* Contribution strip */}
-          <div className="mt-6 flex gap-[3px]">
-            {allDays.map((day) => (
-              <div
-                key={day.date}
-                className="flex-1"
-                style={{
-                  height: 12,
-                  backgroundColor: getCellColor(day.cost_usd),
-                  borderRadius: 2,
-                }}
-              />
-            ))}
-          </div>
-
-          {/* Footer */}
-          <div className="mt-6 flex items-center justify-between text-xs font-medium">
-            <span style={{ color: palette.textMuted }}>@{data.username}</span>
-            <span style={{ color: palette.textSubtle }}>straude.com</span>
-          </div>
-        </div>
-      </div>
+      <RecapCard data={data} backgroundId={bg.id} publicPage />
 
       {/* CTA */}
       <div className="mt-8 text-center">
