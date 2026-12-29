@@ -14,6 +14,7 @@
     "lint": "turbo lint",
     "typecheck": "turbo typecheck",
     "typecheck:web:watch": "turbo run build --filter=@straude/shared --cache=local:rw && bun run --cwd apps/web typecheck --watch --preserveWatchOutput",
+    "check": "bun run knip && bun scripts/check-usage-migrations.mjs && bun run --cwd apps/web lint --max-warnings 0 && turbo run typecheck --cache=local:rw && turbo run test --cache=local:rw --concurrency=2",
     "knip": "knip",
     "ci": "bun run knip && bun scripts/check-usage-migrations.mjs && bun run --cwd apps/web lint --max-warnings 0 && turbo run typecheck test --concurrency=1",
     "local:up": "bunx supabase start",
