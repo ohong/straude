@@ -37,14 +37,18 @@ one at a time.
 
 - For production bundling, use `TURBO_CACHE=local:rw bun run build --force`
   with the appropriate build environment.
-- For browser work, run `bun run --cwd apps/web test:e2e e2e/landing.spec.ts`
-  with the relevant spec paths. Omit the paths for the full suite.
-  If only browser tests changed, `bun run test:e2e:built e2e/landing.spec.ts`
-  reruns them against the last local production build. It cannot detect
-  stale output. Use the regular command after app, shared, dependency,
-  config or environment changes.
-  Install the matching browsers once in `apps/web` with
-  `bunx playwright install chromium webkit`.
+- For browser work, install the matching browsers once in `apps/web` with
+  `bunx playwright install chromium webkit`. From the root, run
+  `bun run --cwd apps/web test:e2e e2e/landing.spec.ts` with the relevant
+  spec paths. If only browser tests changed, use
+  `bun run test:e2e:built e2e/landing.spec.ts` against the last local
+  production build. It cannot detect stale output. Use the regular command
+  after app, shared, dependency, config or environment changes.
+- Omit the paths for the full suite. Before it or `private-workspaces.spec.ts`,
+  run `bun run build:cli` if the CLI is missing or stale. Playwright builds
+  only Next. The native workspace case also invokes Docker and requires
+  explicit authorization. Report it as blocked when those prerequisites
+  are unavailable.
 - Database integration (`bun run --cwd apps/web test:integration`) and
   fixture-backed browser journeys require an authorized disposable stack.
   Never point them at production or a shared project. Report blocked,
