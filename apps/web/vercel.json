@@ -1,4 +1,9 @@
 {
+  "git": {
+    "deploymentEnabled": {
+      "codex/ci-speed-2026-12-29*": false
+    }
+  },
   "crons": [
     {
       "path": "/api/cron/refresh-open-stats",
