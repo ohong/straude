@@ -1,0 +1,48 @@
+name: Compare stats checker startup
+
+on:
+  push:
+    branches: [codex/ci-speed-2026-12-29-stats]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  before:
+    if: github.ref == 'refs/heads/codex/ci-speed-2026-12-29-stats'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v7
+      - name: Verify the Git blob and replay the recorded capture
+        run: |
+          test "$(git hash-object scripts/check-open-stats.py)" = 1897a4897628dd5e58bcb4ab5c24a46f6d1092e0
+          echo '<time data-open-stats-capture datetime="2026-12-29T05:00:35.441+00:00">Today</time>' > "$RUNNER_TEMP/open-capture.html"
+      - name: Check the recorded capture
+        run: |
+          curl --fail --silent --show-error --retry 2 --max-time 25 "file://$RUNNER_TEMP/open-capture.html" |
+            python3 scripts/check-open-stats.py
+        shell: bash
+  after:
+    if: github.ref == 'refs/heads/codex/ci-speed-2026-12-29-stats'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - name: Fetch the checker at this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api -H 'Accept: application/vnd.github.raw+json' \
+            "repos/$GITHUB_REPOSITORY/contents/scripts/check-open-stats.py?ref=$GITHUB_SHA" \
+            > "$RUNNER_TEMP/check-open-stats.py"
+          test -s "$RUNNER_TEMP/check-open-stats.py"
+      - name: Verify the Git blob and replay the recorded capture
+        run: |
+          test "$(git hash-object "$RUNNER_TEMP/check-open-stats.py")" = 1897a4897628dd5e58bcb4ab5c24a46f6d1092e0
+          echo '<time data-open-stats-capture datetime="2026-12-29T05:00:35.441+00:00">Today</time>' > "$RUNNER_TEMP/open-capture.html"
+      - name: Check the recorded capture
+        run: |
+          curl --fail --silent --show-error --retry 2 --max-time 25 "file://$RUNNER_TEMP/open-capture.html" |
+            python3 "$RUNNER_TEMP/check-open-stats.py"
+        shell: bash
