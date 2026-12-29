@@ -2,6 +2,8 @@
 
 These observations use the application at [6401193f](https://github.com/ohong/straude/commit/6401193fc853ab668195a1c236bd69382ca0e225) on 2026-12-29 UTC. Only skill documents, the run log and the measurement query changed. The repeat used the same application and lockfile at `dd83ce31` with a pending decision-log entry. Retain earlier rows when refreshing. Date new rows, record the revision, method version, failures and retries, and copy only the latest comparable result to the [summary](../SKILL.md).
 
+Accepted by Oscar on Dec 29, 2026 as diagnostics/planning goals, not release gates. Nothing should block a merge or deploy on these numbers.
+
 ## Reading the hosted snapshot
 
 For **M1, M2 and M5 v1**, execute [`scripts/metrics/usage.sql`](../../../../scripts/metrics/usage.sql) as one read-only statement through Supabase `execute_sql` or its SQL editor in the authorized Straude project. Confirm the environment and full aggregate read access first. Use a separate series for a branch database. The query returns one aggregate row with two cohorts ordered newest first. It requires no refresh, secret in a command, raw export or database write.
@@ -23,13 +25,13 @@ Synthetic `VALUES` controls substituted for the four tables in memory. Empty inp
 
 **Cumulative spend logged** is explicit in [CLAUDE.md](../../../../CLAUDE.md#north-star-metric). Read `logged_usd`, cross-check with `SELECT sum(cost_usd) FROM public.daily_usage;`. Count each stored personal user-date once, across all profiles and verification states. Never add the device, agent or private workspace rows again. The public report has its own seed exclusions and capture time. [e41e319a](https://github.com/ohong/straude/commit/e41e319a4e3d96b041e8cf6430503edcd61c07e9) · `apps/web/app/admin/components/UsageValueConcentration.tsx` documents why estimated API prices cannot establish revenue.
 
-Compare the same weekday and time seven days apart. Proposed growth signal **Δ > $0** keeps the focus on additional recorded work. First comparable follow-up is 2027-01-05 around 19:02 UTC. Trend **unknown** today. Reconcile declines and suspect jumps before attribution. Correcting a duplicate is a win even if the sum falls.
+Compare the same weekday and time seven days apart. Diagnostic growth signal **Δ > $0** keeps the focus on additional recorded work. First comparable follow-up is 2027-01-05 around 19:02 UTC. Trend **unknown** today. Reconcile declines and suspect jumps before attribution. Correcting a duplicate is a win even if the sum falls.
 
 ## M2
 
 **Signup to a stored personal post.** Use `cohorts[0].pct` and both counts. Start with all non-seed `public.users.created_at` in the 28 UTC days ending one day ago, including people who never sync. Count a user once if an outcome within their first 24 hours has status `committed` and both usage and post IDs. The timestamp is receipt time, independent of the day being backfilled. Both personal imports and CLI submissions qualify. Exclude only the seed prefix used by `apps/web/lib/open-stats.ts`. Workspace receipts are separate.
 
-On Nov 30–Dec 27 inclusive, 7/22 reached the outcome (31.8%). Nov 2–29 gave 16/27 (59.3%). Proposed **≥50%** asks that at least half reach a result, a level the earlier sample cleared. Current status **missed**. These small cohorts do not identify a cause. Weekly rolling checks overlap. Use disjoint mature cohorts for a before/after product claim.
+On Nov 30–Dec 27 inclusive, 7/22 reached the outcome (31.8%). Nov 2–29 gave 16/27 (59.3%). Diagnostic target **≥50%** asks that at least half reach a result, a level the earlier sample cleared. Current status **missed**. These small cohorts do not identify a cause. Weekly rolling checks overlap. Use disjoint mature cohorts for a before/after product claim.
 
 [9013c0eb](https://github.com/ohong/straude/commit/9013c0eb99a121f8cd2f70d6ba9a0790e9022a49) · `apps/web/lib/utils/personal-review.ts` uses committed receipts as confirmation. [95db233b](https://github.com/ohong/straude/commit/95db233b5d4323b7e9bc8bbc7e772d2538ffbadb) · `supabase/migrations/20261117000000_atomic_account_deletion.sql` removes posts and receipts while retaining daily rows. This measures retained evidence, so older readings can change. It does not prove that a person saw the post, completed the browser flow or consented to analytics. The 24-hour signup window is a proposal distinct from the web event’s clock.
 
@@ -51,7 +53,7 @@ Take the `days = 3` row (12 fixture sessions). Each run discards its initial tim
 | 2026-12-29 18:59–19:03 · baseline | 51.2 / 52.9 / 72.9 | 53.6 / 52.9 / 61.5 | 59.0 / 57.9 / 77.2 | 59.0 ms, 60 warm samples, no failures or retries |
 | 2026-12-29 19:13:28–19:13:46 · repeat | 77.6 / 57.6 / 68.4 | 73.5 / 69.6 / 64.4 | 83.0 / 82.8 / 69.4 | 82.8 ms, 60 warm samples, no failures or retries |
 
-Proposed **≤100 ms** reserves 2% of the five-second sync budget for this small fixture. **Met** in both sets. The three-day result rose 23.8 ms (+40.3%) on the same collector. The one-day result tied for the largest absolute increase. The runs were sequential and had no controlled difference in software. Treat the spread as a limit on attribution. Do not extrapolate to other hosts, real histories, online pricing or an upload.
+Diagnostic target **≤100 ms** reserves 2% of the five-second sync budget for this small fixture. **Met** in both sets. The three-day result rose 23.8 ms (+40.3%) on the same collector. The one-day result tied for the largest absolute increase. The runs were sequential and had no controlled difference in software. Treat the spread as a limit on attribution. Do not extrapolate to other hosts, real histories, online pricing or an upload.
 
 | Other windows | Baseline p95s in ms | Repeat p95s in ms | Change in middle p95 |
 | --- | --- | --- | --- |

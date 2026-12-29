@@ -1,6 +1,6 @@
 # Decisions for Oscar
 
-Unattended review opened 2026-12-29. Each row is pending. The assumptions let the analysis continue. They confer no permission to change product policy, publish, spend, migrate or delete data. Record Oscar’s answer, date and affected text against the relevant ID.
+Unattended review opened 2026-12-29. Phase 1 (P1–P5) and Phase 2 (G1–G5 targets) were accepted by Oscar on Dec 29, 2026; Phase 3–4 proposals (D1–D3, delegation) remain pending. Assumptions confer no permission to change product policy, publish, spend, migrate or delete data. Record Oscar’s answer, date and affected text against the relevant ID.
 
 ## Phase 1
 
@@ -14,7 +14,7 @@ Approve, narrow or reject each [proposed principle](design-principles/SKILL.md) 
 | [P4](design-principles/references/evidence.md#p4) | Let a synced build carry the conversation. Would a new team activity without a synced build justify a separate inbox? | Try the existing post path first. Require evidence of an unmet team need before proposing new moderation work. |
 | [P5](design-principles/references/evidence.md#p5) | Share what must agree and isolate what can fail separately. When may callers share a loader as well as a view? | Keep loaders separate when authorization, freshness or availability differs. Combine only with evidence those contracts match. |
 
-**Resolution** · P1–P5 pending. Existing documented behavior stays in force.
+**Resolution** · **Resolved (2026-12-29).** P1–P5 accepted by Oscar on Dec 29, 2026; recorded in [design-principles/SKILL.md](design-principles/SKILL.md). Narrow edge-case questions in the table remain open for future decisions.
 
 ## Phase 2
 
@@ -28,7 +28,7 @@ Review these [goals and current readings](project-goals/SKILL.md) independently.
 | [G4](project-goals/references/baselines.md#m4) | Keep zero failed invariants. Rerun the shared contract file on changes to the protocol, models or their callers? | Preserve all selected cases. An incomplete run cannot certify the contract. |
 | [G5](project-goals/references/baselines.md#m5) | Require zero mismatched committed days in the last complete week. Check weekly and after aggregation changes? | Treat a discrepancy as an investigation. The query cannot certify omitted receipts, source identity or membership isolation. |
 
-**Resolution** · G1–G5 pending as a decision procedure. No automatic releases or new telemetry. Keep live cohort aggregates local pending review of what belongs in a public repository.
+**Resolution** · **Resolved (2026-12-29).** G1–G5 targets accepted by Oscar on Dec 29, 2026 as diagnostics/planning goals, not release gates; nothing should block a merge or deploy on these numbers. Recorded in [project-goals/SKILL.md](project-goals/SKILL.md) and [baselines.md](project-goals/references/baselines.md). No automatic releases or new telemetry.
 
 ## Phase 3
 

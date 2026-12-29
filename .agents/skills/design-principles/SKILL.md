@@ -5,7 +5,7 @@ description: Choose between Straude designs when sync recovery, who can see a bu
 
 # Which design fits Straude?
 
-Start with one builder, one day and the person looking at it. Respect the request and documented contracts first. These five preferences are inferred pending review. Give a pick, cite the deciding P number, state the strongest cost and say what would flip it. For a numerical claim use [project-goals](../project-goals/SKILL.md).
+Start with one builder, one day and the person looking at it. Respect the request and documented contracts first. These five principles were accepted by Oscar on Dec 29, 2026. Give a pick, cite the deciding P number, state the strongest cost and say what would flip it. For a numerical claim use [project-goals](../project-goals/SKILL.md).
 
 ## P1
 
@@ -39,4 +39,4 @@ For a new Usage download, reuse the screen’s aggregation with the same filters
 
 ## Open questions
 
-Which new sharing surfaces deserve a place, and where should automatic recovery stop? See [Oscar’s review queue](../OPEN_QUESTIONS.md#phase-1).
+P1–P5 were accepted by Oscar on Dec 29, 2026. Narrower edge-case questions (which new sharing surfaces deserve a place, and where automatic recovery should stop) remain tracked in [Oscar’s review queue](../OPEN_QUESTIONS.md#phase-1).

@@ -2,6 +2,10 @@
 
 These proposals have no standing until Oscar approves the exact text. Keep the dated disposition, location, revision and verification beside each proposal, including amendments or refusals. Test the triggering case and its strongest exception before closing it. Use disposable copies for unattended replays.
 
+## Accepted baseline review
+
+**2026-12-29 · Resolved · [P1–P5](../../design-principles/SKILL.md) and [G1–G5](../../project-goals/SKILL.md).** Oscar reviewed and accepted the five design principles and the project-goal targets as diagnostics/planning goals only, not release gates. Nothing should block a merge or deploy on these numbers. Recorded in [design-principles/SKILL.md](../../design-principles/SKILL.md), [project-goals/SKILL.md](../../project-goals/SKILL.md), [baselines.md](../../project-goals/references/baselines.md) and [OPEN_QUESTIONS.md](../../OPEN_QUESTIONS.md). D1–D3 below remain pending.
+
 ## D1
 
 **2026-12-29 · Pending · [G2](../../project-goals/SKILL.md).** The [signup comparison](example.md) caught two discrepancies. The current goal measures a retained receipt. It cannot decide whether a change helped someone see their first post.
