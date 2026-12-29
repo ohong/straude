@@ -13,9 +13,16 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 3
     steps:
-      - uses: actions/checkout@v7
+      - name: Fetch the checker at this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api -H 'Accept: application/vnd.github.raw+json' \
+            "repos/$GITHUB_REPOSITORY/contents/scripts/check-open-stats.py?ref=$GITHUB_SHA" \
+            > "$RUNNER_TEMP/check-open-stats.py"
+          test -s "$RUNNER_TEMP/check-open-stats.py"
       - name: Check the capture shown on the public page
         run: |
           curl --fail --silent --show-error --retry 2 --max-time 25 https://straude.com/open |
-            python3 scripts/check-open-stats.py
+            python3 "$RUNNER_TEMP/check-open-stats.py"
         shell: bash
