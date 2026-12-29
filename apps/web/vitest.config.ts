@@ -1,5 +1,7 @@
 import { defineConfig } from "vitest/config";
 import path from "node:path";
+// Include shared export targets in Vite's config dependencies for cache invalidation.
+import "../../packages/shared/package.json" with { type: "json" };
 
 export default defineConfig({
   test: {
