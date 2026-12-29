@@ -61,3 +61,8 @@ No pick needed correction. For the measurement gap I inserted only the [exact D2
 | Q10 · Normalize acquisition choices into rows, or store validated keys together with separate detail? | B · medium | B · [cd9520a1](https://github.com/ohong/straude/commit/cd9520a1e8c1e08f640a4d630827254d20a80b69) · `apps/web/app/api/users/me/route.ts` | 1 | P5 kept one write for a single response. Stable keys survive label changes. G2 ends before this optional survey and does not measure reporting quality. | D2 |
 
 **Scope.** The strongest repeated matches concern faithful labels and where related state belongs. Consider recommendations in those areas for [Oscar’s review](.agents/skills/OPEN_QUESTIONS.md#phase-4). The questions supply real tradeoffs, with no skills-free control. No authority, policy edits or claim about performance on unseen decisions follows. Retire these cases from future scoring.
+
+## Repeat measurements
+
+- 19:13–19:14 · Repeated the [same methods](.agents/skills/project-goals/references/baselines.md) on the same host and runtime tree. The single statement returned the same G1, G2 and G5 readings as at 19:01:58. The 7 shared, 49 web and 50 CLI cases all passed again. The static migration check passed. The web checks repeated the Node deprecation warning. No hosted writes or live integration runs.
+- G3 increased from 59.0 to 82.8 ms. The fixture and code were unchanged. Both sets passed the proposed local budget, and neither measures full sync. Kept every timing in the measurement record. Only the new G3 reading was added to the entrypoints after grading. No proposal changed a rule or threshold.

@@ -1,6 +1,6 @@
 # Straude measurements
 
-These observations use the application at [6401193f](https://github.com/ohong/straude/commit/6401193fc853ab668195a1c236bd69382ca0e225) on 2026-12-29 UTC. Only skill documents and the measurement query changed. Retain earlier rows when refreshing. Date new rows, record the revision, method version, failures and retries, and copy only the latest comparable result to the [summary](../SKILL.md).
+These observations use the application at [6401193f](https://github.com/ohong/straude/commit/6401193fc853ab668195a1c236bd69382ca0e225) on 2026-12-29 UTC. Only skill documents, the run log and the measurement query changed. The repeat used the same application and lockfile at `dd83ce31` with a pending decision-log entry. Retain earlier rows when refreshing. Date new rows, record the revision, method version, failures and retries, and copy only the latest comparable result to the [summary](../SKILL.md).
 
 ## Reading the hosted snapshot
 
@@ -13,6 +13,7 @@ Use the returned time. Windows end at 00:00 UTC and exclude the upper endpoint. 
 | 18:59:11–18:59:43 · independent SELECTs | 8,839,191.7866 / 15,076 | 7/22, prior 16/27 | 0/785 | Three separate instants, no query failures |
 | 19:01:58 · single statement v1 | 8,839,283.7333 / 15,076 | 7/22, prior 16/27 | 0/785 | First combined reading, no retries |
 | 19:03:05 · same-snapshot cross-check | 8,839,283.7333 / count omitted | 7/22, prior 16/27 | 0/785 | Direct sum and distinct key count agreed |
+| 19:13:59 · repeat v1 | 8,839,283.7333 / 15,076 | 7/22, prior 16/27 | 0/785 | Unchanged from 19:01:58, no errors or retries |
 
 The $91.9467 movement between live reads does not measure a code change.
 
@@ -48,8 +49,15 @@ Take the `days = 3` row (12 fixture sessions). Each run discards its initial tim
 | Date UTC · local v1 | Initial ms | Warm medians, ms | Warm p95s, ms | Result |
 | --- | --- | --- | --- | --- |
 | 2026-12-29 18:59–19:03 · baseline | 51.2 / 52.9 / 72.9 | 53.6 / 52.9 / 61.5 | 59.0 / 57.9 / 77.2 | 59.0 ms, 60 warm samples, no failures or retries |
+| 2026-12-29 19:13:28–19:13:46 · repeat | 77.6 / 57.6 / 68.4 | 73.5 / 69.6 / 64.4 | 83.0 / 82.8 / 69.4 | 82.8 ms, 60 warm samples, no failures or retries |
 
-Proposed **≤100 ms** reserves 2% of the five-second sync budget for this small fixture. **Met** here. The script also ran 1, 7 and 30 days. The noisiest other run was seven days at 216 ms p95. Do not extrapolate to other hosts, real histories, online pricing or an upload.
+Proposed **≤100 ms** reserves 2% of the five-second sync budget for this small fixture. **Met** in both sets. The three-day result rose 23.8 ms (+40.3%) on the same collector. The one-day result tied for the largest absolute increase. The runs were sequential and had no controlled difference in software. Treat the spread as a limit on attribution. Do not extrapolate to other hosts, real histories, online pricing or an upload.
+
+| Other windows | Baseline p95s in ms | Repeat p95s in ms | Change in middle p95 |
+| --- | --- | --- | --- |
+| 1 day | 53.9 / 55.5 / 79.9 | 79.3 / 81.7 / 74.7 | +23.8 ms |
+| 7 days | 60.3 / 88.0 / 216.0 | 78.4 / 66.7 / 77.9 | −10.1 ms |
+| 30 days | 55.6 / 77.0 / 76.5 | 70.1 / 73.4 / 75.9 | −3.1 ms |
 
 ## M4
 
@@ -59,7 +67,7 @@ Proposed **≤100 ms** reserves 2% of the five-second sync budget for this small
 bun run --cwd packages/shared test __tests__/protocol-invariants.test.ts --maxWorkers=1 --retry=0 --reporter=verbose
 ```
 
-[2344f108](https://github.com/ohong/straude/commit/2344f1080a832a14d8bfe053924c3e3fbb561e2e) · `packages/shared/__tests__/protocol-invariants.test.ts` exercises conservation, invalid inputs, ordering, response parsing, private UTC rules, collector versions and model names. Count failed cases over the complete selected file. At 18:59:53 UTC on 2026-12-29, Vitest 4.1.8 ran 7/7 on the M3 host with **0 failures**, skips or retries. Zero failures **met**. Check the case list if the denominator changes. This is local contract evidence. It cannot establish Postgres or installed-client compatibility.
+[2344f108](https://github.com/ohong/straude/commit/2344f1080a832a14d8bfe053924c3e3fbb561e2e) · `packages/shared/__tests__/protocol-invariants.test.ts` exercises conservation, invalid inputs, ordering, response parsing, private UTC rules, collector versions and model names. Count failed cases over the complete selected file. At 18:59:53 UTC on 2026-12-29, Vitest 4.1.8 ran 7/7 on the M3 host with **0 failures**, skips or retries. The 19:13:50 UTC repeat returned the same 7/7. Zero failures **met**. Check the case list if the denominator changes. This is local contract evidence. It cannot establish Postgres or installed-client compatibility.
 
 ## M5
 
@@ -71,7 +79,7 @@ Dec 22–28 inclusive gave **0/785**, meeting the zero-discrepancy guard. This c
 
 [60fd5e2b](https://github.com/ohong/straude/commit/60fd5e2b0bfdb93e9551825ae3513cfba522007f) · [`docs/CLI_OPERATIONS.md`](../../../../docs/CLI_OPERATIONS.md#required-alerts-and-dashboards) requires warm three-day sync p95 <5 s excluding login, submit p95 <2 s, unresolved partials <0.1%, zero invariant failures and no missed deadlines. Full release evidence is **unmeasured**. It needs timed warm attempts including errors, per-date final outcomes and deadline logs. A success-only `usage_pushed` sample misses failures.
 
-For accounting or privacy changes, also use the relevant existing checks. From the root, after M3 setup, these all passed on 2026-12-29 at 19:02 UTC, with no skips or retries.
+For accounting or privacy changes, also use the relevant existing checks. From the root, after M3 setup, these all passed on 2026-12-29 at 19:02 and 19:13 UTC, with no skips or retries. Both web runs emitted the Node `DEP0205` deprecation warning for `module.register()`.
 
 ```sh
 bun scripts/check-usage-migrations.mjs
