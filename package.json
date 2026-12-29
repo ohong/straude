@@ -6,6 +6,7 @@
   "workspaces": ["apps/*", "packages/*"],
   "scripts": {
     "dev": "turbo dev",
+    "dev:web": "turbo dev --filter=@straude/web... --cache=local:rw",
     "dev:local": "bun run local:env && bun --cwd apps/web dev",
     "build": "turbo build",
     "perf": "bun run --cwd apps/web perf",
