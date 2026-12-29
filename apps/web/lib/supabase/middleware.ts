@@ -44,34 +44,40 @@ export async function updateSession(request: NextRequest) {
   let supabaseResponse = NextResponse.next({ request });
   type CookieOptions = Parameters<typeof supabaseResponse.cookies.set>[2];
 
-  const supabase = createServerClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!,
-    {
-      cookies: {
-        getAll() {
-          return request.cookies.getAll();
+  let userId: string | null = null;
+  let authMs = 0;
+  if (request.cookies.getAll().some(({ name }) => name.startsWith("sb-"))) {
+    const supabase = createServerClient(
+      process.env.NEXT_PUBLIC_SUPABASE_URL!,
+      process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!,
+      {
+        cookies: {
+          getAll() {
+            return request.cookies.getAll();
+          },
+          setAll(cookiesToSet: { name: string; value: string; options?: CookieOptions }[]) {
+            cookiesToSet.forEach(({ name, value }) =>
+              request.cookies.set(name, value)
+            );
+            supabaseResponse = NextResponse.next({ request });
+            cookiesToSet.forEach(({ name, value, options }) =>
+              supabaseResponse.cookies.set(name, value, options)
+            );
+          },
         },
-        setAll(cookiesToSet: { name: string; value: string; options?: CookieOptions }[]) {
-          cookiesToSet.forEach(({ name, value }) =>
-            request.cookies.set(name, value)
-          );
-          supabaseResponse = NextResponse.next({ request });
-          cookiesToSet.forEach(({ name, value, options }) =>
-            supabaseResponse.cookies.set(name, value, options)
-          );
-        },
-      },
-    }
-  );
+      }
+    );
 
-  const authStart = Date.now();
-  const { data, error } = await supabase.auth.getUser();
-  const userId = error ? null : data?.user?.id ?? null;
+    const authStart = Date.now();
+    const { data, error } = await supabase.auth.getUser();
+    userId = error ? null : data?.user?.id ?? null;
+    authMs = Date.now() - authStart;
+  }
+
   // Surfaced to the perf harness and RUM via the Server-Timing response header
   supabaseResponse.headers.set(
     "Server-Timing",
-    `mw-auth;dur=${Date.now() - authStart}`
+    `mw-auth;dur=${authMs}`
   );
 
   // Redirect authenticated users from landing to feed
