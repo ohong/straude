@@ -52,7 +52,7 @@ export function RecapPage({
           throw new Error(
             typeof payload.error === "string"
               ? payload.error
-              : "Failed to load recap data.",
+              : "Could not load recap.",
           );
         }
 
@@ -65,7 +65,7 @@ export function RecapPage({
           setError(
             loadError instanceof Error
               ? loadError.message
-              : "Failed to load recap data.",
+              : "Could not load recap.",
           );
         }
       } finally {
@@ -110,7 +110,7 @@ export function RecapPage({
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
     } catch {
-      setDownloadError("Failed to generate image. Please try again.");
+      setDownloadError("Could not generate the recap PNG.");
     } finally {
       setDownloading(false);
     }
@@ -203,11 +203,11 @@ export function RecapPage({
             >
               {copied ? (
                 <>
-                  <Check size={14} aria-hidden /> Copied!
+                  <Check size={14} aria-hidden /> Copied
                 </>
               ) : (
                 <>
-                  <Link2 size={14} aria-hidden /> Copy Link
+                  <Link2 size={14} aria-hidden /> Copy link
                 </>
               )}
             </button>
@@ -218,7 +218,7 @@ export function RecapPage({
               style={{ borderRadius: 4 }}
             >
               <Download size={14} aria-hidden />
-              {downloading ? "Generating..." : "Download Card"}
+              {downloading ? "Generating..." : "Download PNG"}
             </button>
           </div>
 
@@ -236,17 +236,16 @@ export function RecapPage({
 
           {!data.is_public && (
             <p className="mt-3 text-xs text-muted">
-              Your profile is private. The shareable link will not work for
-              others until you{" "}
+              Your profile is private.{" "}
               <a href="/settings" className="text-accent hover:underline">
-                make your profile public
-              </a>
-              .
+                Make your profile public
+              </a>{" "}
+              to share a link.
             </p>
           )}
         </>
       ) : (
-        <p className="text-sm text-muted">Failed to load recap data.</p>
+        <p className="text-sm text-muted">Could not load recap.</p>
       )}
     </div>
   );

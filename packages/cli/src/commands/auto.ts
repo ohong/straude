@@ -196,7 +196,7 @@ export function autoCommand(subcommand: string | null): void {
     if (mechanism === "hooks") {
       const installed = isClaudeCodeHookInstalled();
       console.log("  Mechanism: Claude Code SessionEnd hook");
-      console.log(`  Status:    ${installed ? "hook installed" : "hook not found — run straude --auto hooks to reinstall"}`);
+      console.log(`  Status:    ${installed ? "hook installed" : "hook not found — run \`straude --auto hooks\` to reinstall"}`);
     } else {
       const scheduler = config.auto_push.scheduler;
       const installed = isSchedulerInstalled(scheduler);
@@ -204,7 +204,7 @@ export function autoCommand(subcommand: string | null): void {
 
       console.log(`  Mechanism: ${schedulerDescription(scheduler)}`);
       console.log(`  Schedule:  daily at ${config.auto_push.time}`);
-      console.log(`  Status:    ${installed ? "scheduler installed" : "not found — run straude --auto to reinstall"}`);
+      console.log(`  Status:    ${installed ? "scheduler installed" : "scheduler not found — run \`straude --auto\` to reinstall"}`);
       console.log(`  Log file:  ${logPath}`);
     }
   } else {

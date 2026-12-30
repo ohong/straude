@@ -21,9 +21,8 @@ export default function NotFound() {
             This page could not be found.
           </h1>
           <p className="mt-5 max-w-xl text-pretty leading-relaxed text-foreground/80">
-            The route may have moved or never existed. Return to the starting
-            line, browse the public index, or contact Straude if a link brought
-            you here unexpectedly.
+            This page may have moved or doesn&apos;t exist. Return home or
+            contact us if a link brought you here.
           </p>
           <nav aria-label="Page recovery" className="mt-8">
             <ul className="flex flex-wrap gap-x-6 gap-y-3 font-mono text-sm">

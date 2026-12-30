@@ -88,7 +88,7 @@ export function ProfileSharePanel({
       setCopied("image");
       window.setTimeout(() => setCopied(null), 2000);
     } catch {
-      setFeedback("Could not copy the image. Try downloading instead.");
+      setFeedback("Could not copy the PNG. Try Download PNG instead.");
     } finally {
       setBusy(null);
     }
@@ -113,7 +113,7 @@ export function ProfileSharePanel({
       anchor.remove();
       window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
     } catch {
-      setFeedback("Could not generate the stats card.");
+      setFeedback("Could not generate the stats card PNG. Try again.");
     } finally {
       setBusy(null);
     }
@@ -129,7 +129,7 @@ export function ProfileSharePanel({
         </div>
         {!isPublic && isOwner && (
           <p className="text-xs text-muted">
-            Your profile is private, so only the PNG preview/download is enabled.
+            Your profile is private. Copy or download the PNG, or make your profile public to share a link.
           </p>
         )}
       </div>

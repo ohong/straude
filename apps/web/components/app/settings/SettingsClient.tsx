@@ -113,7 +113,7 @@ export default function SettingsClient({
 
       if (!uploadRes.ok) {
         const data = await uploadRes.json().catch(() => ({}));
-        throw new Error(data.error ?? "Upload failed");
+        throw new Error(data.error ?? "Could not upload profile picture. Try again.");
       }
 
       const { url } = await uploadRes.json();
@@ -126,7 +126,7 @@ export default function SettingsClient({
 
       if (!patchRes.ok) {
         const data = await patchRes.json().catch(() => ({}));
-        throw new Error(data.error ?? "Failed to save avatar");
+        throw new Error(data.error ?? "Could not save profile picture. Try again.");
       }
 
       const data = await patchRes.json();
@@ -167,7 +167,7 @@ export default function SettingsClient({
       });
       const data = await res.json().catch(() => null);
       if (!res.ok || !data) {
-        setError(data?.error ?? "Failed to save. Please try again.");
+        setError(data?.error ?? "Could not save settings. Try again.");
         return;
       }
 
@@ -204,7 +204,7 @@ export default function SettingsClient({
       });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
-        setError(data.error ?? "Failed to clear team");
+        setError(data.error ?? "Could not clear team. Try again.");
         return;
       }
       const data = await res.json();
@@ -298,7 +298,7 @@ export default function SettingsClient({
               maxLength={20}
               pattern="^[a-zA-Z0-9_]{3,20}$"
             />
-            <p className="mt-1 text-xs text-muted">3-20 chars, alphanumeric + underscore</p>
+            <p className="mt-1 text-xs text-muted">3–20 characters: letters, numbers, and underscores.</p>
           </div>
 
           <div>
@@ -347,7 +347,7 @@ export default function SettingsClient({
             />
             <div className="mt-1 flex items-center justify-between gap-3 text-xs text-muted">
               <p id="settings-heard-about-hint" className="text-pretty">
-                Optional. This helps us understand where people are finding Straude.
+                Optional.
               </p>
               <span>{heardAbout.length}/500</span>
             </div>
@@ -398,8 +398,8 @@ export default function SettingsClient({
               aria-describedby="settings-team-url-hint"
             />
             <p id="settings-team-url-hint" className="mt-1 text-xs text-muted">
-              The URL of an organization you&rsquo;re affiliated with. Its logo
-              will appear next to your username across Straude.
+              Organization URL. Its logo appears next to your username across
+              Straude.
             </p>
             {profile?.team_url && (
               <div className="mt-2 flex items-center gap-2 rounded border border-border bg-subtle px-3 py-2">
@@ -500,9 +500,7 @@ export default function SettingsClient({
               </label>
             </div>
             <p className="pl-7 text-xs text-muted">
-              {emailNotifications
-                ? "You\u2019ll receive an email when someone comments on your posts."
-                : "Email notifications for comments are turned off."}
+              When someone comments on your posts.
             </p>
           </div>
 
@@ -520,9 +518,7 @@ export default function SettingsClient({
               </label>
             </div>
             <p className="pl-7 text-xs text-muted">
-              {emailMentionNotifications
-                ? "You\u2019ll receive an email when someone @mentions you in a post or comment."
-                : "Email notifications for mentions are turned off."}
+              When someone @mentions you in a post or comment.
             </p>
           </div>
 
@@ -540,9 +536,7 @@ export default function SettingsClient({
               </label>
             </div>
             <p className="pl-7 text-xs text-muted">
-              {emailDmNotifications
-                ? "You\u2019ll receive an email when someone sends you a direct message."
-                : "Email notifications for direct messages are turned off."}
+              When someone sends you a direct message.
             </p>
           </div>
         </fieldset>
@@ -574,10 +568,10 @@ export default function SettingsClient({
 
         <div className="mt-8 space-y-4">
           {error && <p role="alert" className="text-sm text-error">{error}</p>}
-          {saved && <p role="status" className="text-sm text-accent">Saved successfully.</p>}
+          {saved && <p role="status" className="text-sm text-accent">Settings saved.</p>}
 
           <Button type="submit" disabled={saving} className="w-full py-3">
-            {saving ? "Saving\u2026" : "Save Changes"}
+            {saving ? "Saving\u2026" : "Save changes"}
           </Button>
 
           <div className="border-t border-border pt-6">
@@ -609,7 +603,7 @@ export default function SettingsClient({
             type="button"
             className="rounded-[4px] border border-error/30 px-5 py-2.5 text-sm font-semibold text-error transition-colors hover:bg-error/10"
           >
-            Delete your account
+            Delete account
           </AlertDialog.Trigger>
         </fieldset>
       </form>
@@ -635,7 +629,7 @@ export default function SettingsClient({
               });
               if (!res.ok) {
                 const data = await res.json().catch(() => ({}));
-                setDeleteError(data.error ?? "Failed to delete account");
+                setDeleteError(data.error ?? "Could not delete your account. Try again.");
                 return;
               }
               await createClient().auth.signOut();
@@ -683,7 +677,7 @@ function DeleteAccountDialog({
       >
         <div className="border-b border-border px-5 py-4">
           <AlertDialog.Title className="text-lg font-semibold text-error">
-            Are you sure you want to do this?
+            Delete your account?
           </AlertDialog.Title>
         </div>
 
@@ -694,7 +688,7 @@ function DeleteAccountDialog({
 
           <div>
             <label htmlFor="delete-confirm-input" className="mb-1.5 block text-sm">
-              To confirm, type the following statement below:
+              Type this sentence to confirm:
             </label>
             <p className="mb-2 select-all rounded border border-border bg-subtle px-3 py-2 font-[family-name:var(--font-mono)] text-xs text-foreground">
               {confirmSentence}
@@ -704,7 +698,6 @@ function DeleteAccountDialog({
               id="delete-confirm-input"
               value={confirmValue}
               onChange={(e) => onConfirmChange(e.target.value)}
-              placeholder="Type the sentence above to confirm"
               autoComplete="off"
               spellCheck={false}
               disabled={deleting}
@@ -729,7 +722,7 @@ function DeleteAccountDialog({
             disabled={!canDelete || deleting}
             className="rounded-[4px] bg-error px-4 py-2 text-sm font-semibold text-white transition-[filter,opacity] hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50"
           >
-            {deleting ? "Deleting\u2026" : "Delete this account"}
+            {deleting ? "Deleting\u2026" : "Delete account"}
           </button>
         </div>
       </AlertDialog.Popup>

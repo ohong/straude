@@ -103,7 +103,7 @@ function Editor({ post, autoEdit = false }: EditorProps) {
       localStorage.removeItem(`straude_draft_${post.id}`);
       router.push("/feed");
     } catch {
-      setError("Failed to delete. Please try again.");
+      setError("Could not delete post. Try again.");
     } finally {
       setDeleting(false);
     }
@@ -133,7 +133,7 @@ function Editor({ post, autoEdit = false }: EditorProps) {
       setEditing(false);
       router.refresh();
     } catch {
-      setError("Failed to save. Please try again.");
+      setError("Could not save changes. Your draft is kept locally — try again.");
     } finally {
       setSaving(false);
     }
@@ -167,7 +167,7 @@ function Editor({ post, autoEdit = false }: EditorProps) {
       setDescription((current) => current === description ? data.description : current);
       posthog.capture("caption_generated", { post_id: post.id, image_count: images.length });
     } catch {
-      setError("Failed to generate a caption. Please try again.");
+      setError("Could not generate a caption. Try again.");
     } finally {
       setGenerating(false);
     }
@@ -193,7 +193,7 @@ function Editor({ post, autoEdit = false }: EditorProps) {
             setImages((prev) => [...prev, url]);
             return;
           }
-          let message = "Image upload failed. Please try again.";
+          let message = "Could not upload image. Try again.";
           try {
             const body = await res.json();
             if (typeof body?.error === "string" && body.error.trim().length > 0) {
@@ -202,7 +202,7 @@ function Editor({ post, autoEdit = false }: EditorProps) {
           } catch {}
           setError(message);
         } catch (err) {
-          setError((err as Error).message || "Image upload failed. Please try again.");
+          setError((err as Error).message || "Could not upload image. Try again.");
         } finally {
           setUploadingCount((c) => c - 1);
         }
@@ -262,7 +262,8 @@ function Editor({ post, autoEdit = false }: EditorProps) {
                 Delete this post?
               </AlertDialog.Title>
               <AlertDialog.Description className="mt-2 text-sm text-pretty text-muted">
-                This action cannot be undone.
+                Permanently deletes this post, its comments, and its kudos. Your
+                synced usage stats stay on your profile. This cannot be undone.
               </AlertDialog.Description>
               {error && <p role="alert" className="text-sm text-error">{error}</p>}
               <div className="mt-4 flex justify-end gap-2">
@@ -275,7 +276,7 @@ function Editor({ post, autoEdit = false }: EditorProps) {
                   disabled={deleting}
                   className="rounded-sm bg-error px-3 py-2 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
                 >
-                  {deleting ? "Deleting..." : "Delete"}
+                  {deleting ? "Deleting..." : "Delete post"}
                 </button>
               </div>
             </AlertDialog.Popup>
@@ -307,7 +308,7 @@ function Editor({ post, autoEdit = false }: EditorProps) {
         <MentionInput
           value={description}
           onChange={setDescription}
-          placeholder="What did you build? Any breakthroughs, dead ends, or lessons learned? Drop screenshots above to show your work."
+          placeholder="What did you build? Any breakthroughs, dead ends, or lessons learned?"
           maxLength={5000}
           multiline
           className="w-full border border-border px-3 py-2 text-sm outline-none placeholder:text-muted focus:border-accent"
@@ -447,7 +448,7 @@ function Editor({ post, autoEdit = false }: EditorProps) {
           <Button variant="secondary" size="sm" disabled={busy} onClick={() => {
             const isDirty = title !== (post.title ?? "") || description !== (post.description ?? "") || JSON.stringify(images) !== JSON.stringify(post.images ?? []);
             if (error && isDirty) {
-              if (!window.confirm("You have unsaved changes. Discard them?")) return;
+              if (!window.confirm("Discard your unsaved changes?")) return;
               localStorage.removeItem(`straude_draft_${post.id}`);
               setTitle(post.title ?? "");
               setDescription(post.description ?? "");
