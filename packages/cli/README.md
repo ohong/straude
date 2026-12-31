@@ -17,11 +17,13 @@ Running with no arguments performs a smart sync: logs you in if needed, then pus
 - Node.js `^20.20.0 || >=22.22.0`
 - Local session data from any source supported by ccusage.
 
-Straude invokes its installed [`ccusage`](https://github.com/ccusage/ccusage) dependency directly. It accepts any stable release `>=20.0.26`, while the repository lockfile keeps CI reproducible. Fresh Straude installs can therefore resolve newer collector support, including a future major whose output still satisfies Straude's strict schema and accounting checks; an existing installation keeps its current `node_modules` until the package is reinstalled or upgraded. Live LiteLLM pricing is required, and Straude retries when a first-party model on Claude Code or Codex has tokens but no price. Unpriced third-party models are excluded along with their tokens. Straude uses ccusage's unified per-agent report, so future source and model IDs do not need a Straude allowlist update.
+Straude invokes its installed [`ccusage`](https://github.com/ccusage/ccusage) dependency directly. It accepts any stable release `>=20.0.26`, while the repository lockfile keeps CI reproducible. Fresh Straude installs can therefore resolve newer collector support, including a future major whose output still satisfies Straude's strict schema and accounting checks; an existing installation keeps its current `node_modules` until the package is reinstalled or upgraded. Live LiteLLM pricing is required, and Straude retries when a first-party model on Claude Code or Codex has tokens but no price. For sources handled only by ccusage, Straude omits unpriced third-party models and their tokens. Straude uses ccusage's unified per-agent report, so future source and model IDs do not need a Straude allowlist update.
 
 ## Supported coding agents
 
 The bundled ccusage 20.0.26 release detects all 18 sources by default: **Claude Code, Codex, OpenCode, Amp, Droid, Codebuff, Hermes Agent, pi-agent, Goose, OpenClaw, Kilo, Kimi, Qwen, GitHub Copilot CLI, Gemini CLI, Grok Build CLI, Antigravity, and Z Code**. You can sync any one source or combine several on the same day. Claude Code and Codex are optional.
+
+Straude also reads Antigravity, Gemini CLI, and OpenCode logs locally to supplement ccusage. These collectors use published API rates when available and keep tokens at $0 for unknown prices and free models. Recorded OpenCode costs take precedence, including zero.
 
 For example, Gemini CLI sessions under `~/.gemini/tmp`, Qwen chats under `~/.qwen/projects`, and Grok sessions under `~/.grok/sessions` are collected automatically. ccusage also respects `GEMINI_DATA_DIR`, `QWEN_DATA_DIR`, and `GROK_HOME` overrides. Run `npx straude@latest --dry-run` to inspect collected totals before submitting them.
 
@@ -90,7 +92,8 @@ divergent overlap; ambiguous candidates remain quarantined until resolved.
 
 Run `straude workspace connect <workspace-id>` to preview sharing. Repeat with
 `--work-only` on a dedicated work device or OS account to confirm. Starting
-the next UTC day, pushes go only to that workspace. Run `straude workspace status`
+the next UTC day, pushes go only to that workspace. Existing connections include
+Antigravity, Gemini CLI, and OpenCode automatically. Run `straude workspace status`
 to check the first and latest receipts.
 
 ### Automatic sync

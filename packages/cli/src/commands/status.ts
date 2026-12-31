@@ -3,6 +3,7 @@ import { loadWorkspaceSource } from "../lib/workspace-source.js";
 import { workspaceStatus } from "./workspace.js";
 import { requireAuth } from "../lib/auth.js";
 import { apiRequest } from "../lib/api.js";
+import { detectLocalSources, formatDetectedSources } from "../lib/local-collectors.js";
 import type { DashboardData } from "../components/PushSummary.js";
 
 export async function statusCommand(apiUrl?: string): Promise<void> {
@@ -10,6 +11,8 @@ export async function statusCommand(apiUrl?: string): Promise<void> {
   const config = requireAuth(apiUrl);
 
   const dashboard = await apiRequest<DashboardData>(config, "/api/cli/dashboard");
+  const sources = detectLocalSources();
+  const detectedSources = sources.filter((source) => source.detected).map((source) => source.label);
 
   try {
     const { render } = await import("ink");
@@ -17,7 +20,7 @@ export async function statusCommand(apiUrl?: string): Promise<void> {
     const { PushSummary } = await import("../components/PushSummary.js");
 
     const { waitUntilExit } = render(
-      createElement(PushSummary, { dashboard }),
+      createElement(PushSummary, { dashboard, detectedSources }),
     );
     await waitUntilExit();
   } catch {
@@ -32,5 +35,6 @@ export async function statusCommand(apiUrl?: string): Promise<void> {
     if (dashboard.leaderboard) {
       console.log(`  Global rank: #${dashboard.leaderboard.rank}`);
     }
+    console.log(`  Detected sources: ${formatDetectedSources(sources)}`);
   }
 }

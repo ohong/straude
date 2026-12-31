@@ -13,6 +13,7 @@ import { recordSyncHealth } from "../lib/sync-health.js";
 import { syncAccountKey } from "../lib/sync-account.js";
 import { acquireSyncLease } from "../lib/sync-state.js";
 import { exceedsUsageLimit, partitionUsage } from "../lib/usage-batches.js";
+import { detectLocalSources, formatDetectedSources } from "../lib/local-collectors.js";
 import { toWireAgent } from "../lib/usage-agent.js";
 import { assertWorkspaceAccount, loadWorkspaceSource, saveWorkspaceSource, type WorkspaceSource } from "../lib/workspace-source.js";
 import type { PushOptions } from "./push.js";
@@ -27,6 +28,10 @@ interface SourceResponse {
   revoked_at: string | null;
 }
 
+const COLLECTION_SCOPE = `Connected sources include Antigravity, Gemini CLI, and OpenCode. For these tools,
+tokens count at $0 when the price is unknown. Missing local logs can leave a
+received day incomplete.`;
+
 const PRIVACY_PREVIEW = `Private work-only sharing
 Workspace members and admins can see contributed daily tool/model totals, tokens,
 and estimated value at API prices, plus source setup and sync status. Admins can
@@ -36,8 +41,7 @@ recaps or leaderboards by this connection. Personal history is not imported.
 Daily aggregates cannot separate accounts on a mixed device. Use an exclusively
 work-only device or OS account. Sharing begins next UTC day, including all usage
 from that day onward. Keep personal activity on a different OS account/device.
-Reports cover available priced local logs. Missing logs and unpriced third-party
-models are not included; a successful receipt does not prove complete usage.`;
+${COLLECTION_SCOPE}`;
 
 function authenticatedConfig(apiUrl?: string): StraudeConfig {
   const config = loadConfig(apiUrl);
@@ -132,7 +136,7 @@ export async function workspacePush(config: StraudeConfig, options: PushOptions)
   try {
     console.log(`Private workspace ${routing.workspace_id}: collecting ${dates[0]} to ${dates.at(-1)} (UTC).`);
     const collected = await collectCcusageUsageAsync(compactCalendarDate(dates[0]!), compactCalendarDate(dates.at(-1)!), options.timeoutMs, { timezone: "UTC", pricingMode: "online" });
-    console.log(`Collector: ccusage ${collected.version} (online API pricing). Reports cover available priced local logs; missing logs and unpriced third-party models are excluded.`);
+    console.log(`Collector: ccusage ${collected.version} and local collectors.\n${COLLECTION_SCOPE}`);
     if (collected.data.some((day) => !dates.includes(day.date))) throw new Error("Collector returned dates outside the consented range. Nothing was shared.");
     const entries = dates.map((date) => ({ date, agents: collected.data.find((day) => day.date === date)?.agentBreakdown.map(toWireAgent) ?? [] }));
     if (options.dryRun) {
@@ -175,7 +179,7 @@ export async function workspacePush(config: StraudeConfig, options: PushOptions)
       return 1;
     }
     recordSyncHealth(config, "success");
-    console.log(`Workspace received ${received} daily snapshots at ${lastReceipt}. Empty dates confirm zero recorded priced usage; receipt does not prove complete activity. Today's snapshot is partial.`);
+    console.log(`Workspace received ${received} daily snapshots at ${lastReceipt}. An empty day means no usage was recorded. Local logs may be incomplete. Today's snapshot is partial.`);
     console.log(`${config.api_url}/workspaces/${routing.workspace_id}`);
     return 0;
   } catch (error) {
@@ -204,5 +208,6 @@ export async function workspaceStatus(apiUrl?: string): Promise<void> {
   const source = detail.sources.find((candidate) => candidate.id === routing.source_id);
   if (!source || source.revoked_at) throw new Error("This source is no longer active. Contact the workspace owner; private routing remains enabled.");
   console.log(`First sync: ${source.first_sync_at ?? "no data received"}\nLast received: ${source.last_received_at ?? "no data received"}`);
+  console.log(`Detected sources: ${formatDetectedSources(detectLocalSources())}`);
   console.log("Run `straude` to sync. Run `straude auto` to inspect automatic sync setup.");
 }
