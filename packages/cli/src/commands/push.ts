@@ -2,6 +2,7 @@ import { classifyError, CLI_EXIT } from "../lib/exit.js";
 import { loadWorkspaceSource } from "../lib/workspace-source.js";
 import { workspacePush } from "./workspace.js";
 import { exceedsUsageLimit } from "../lib/usage-batches.js";
+import { sourceDisplayLabel } from "../lib/local-collectors.js";
 import { toWireAgent } from "../lib/usage-agent.js";
 import { createHash, randomUUID } from "node:crypto";
 import { hostname } from "node:os";
@@ -292,6 +293,9 @@ function createRequest(args: {
         agents: args.collector.ccusage_agents,
         ...(args.collector.claude ? { claude: args.collector.claude } : {}),
         ...(args.collector.codex ? { codex: args.collector.codex } : {}),
+        ...(args.collector.local_collectors?.length
+          ? { local_collectors: args.collector.local_collectors }
+          : {}),
       },
     },
     entries: args.entries.map((entry) => createUsageEntry(entry, !!args.migrationThrough && entry.date <= args.migrationThrough)),
@@ -675,6 +679,10 @@ function recordPushedCcusageVersion(accountKey: string, version: string): void {
 }
 
 function printDryRun(entries: CcusageDailyEntry[]): void {
+  const agents = [...new Set(entries.flatMap((entry) => entry.agents))].sort();
+  if (agents.length > 0) {
+    console.log(`  Sources: ${agents.map(sourceDisplayLabel).join(", ")}`);
+  }
   for (const entry of entries) {
     console.log(`  ${entry.date}:`);
     console.log(`    Cost: ${formatCost(entry.costUSD)}`);
@@ -697,12 +705,16 @@ function printSubmitSuccess(
 ): void {
   const totalCost = entries.reduce((sum, entry) => sum + entry.costUSD, 0);
   const totalTokens = entries.reduce((sum, entry) => sum + entry.totalTokens, 0);
+  const agents = [...new Set(entries.flatMap((entry) => entry.agents))].sort();
   const created = results.filter((result) => result.action === "created").length;
   const updated = results.filter((result) => result.action === "updated").length;
   console.log("");
   console.log(
     `Synced ${entries.length} ${pluralize(entries.length, "day")} (${formatCost(totalCost)}, ${formatTokens(totalTokens)} tokens).`,
   );
+  if (agents.length > 0) {
+    console.log(`Sources: ${agents.map(sourceDisplayLabel).join(", ")}.`);
+  }
   if (created > 0 || updated > 0) console.log(`Posted ${created}, updated ${updated}.`);
   if (primary) {
     console.log(`View it: ${primary.post_url}${primary.post_url.includes("?") ? "&" : "?"}edit=1`);

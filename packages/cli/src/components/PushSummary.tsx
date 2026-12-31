@@ -32,9 +32,10 @@ export interface DashboardData {
 export interface PushSummaryProps {
   dashboard: DashboardData;
   postUrl?: string;
+  detectedSources?: string[];
 }
 
-export function PushSummary({ dashboard, postUrl }: PushSummaryProps) {
+export function PushSummary({ dashboard, postUrl, detectedSources }: PushSummaryProps) {
   const username = dashboard.username?.trim();
   // Last 7 days for bar chart
   const today = dashboard.window_end ?? new Date().toISOString().slice(0, 10);
@@ -96,6 +97,16 @@ export function PushSummary({ dashboard, postUrl }: PushSummaryProps) {
             username={dashboard.username}
             userCost={dashboard.leaderboard.cost ?? dashboard.week_cost}
           />
+        </Box>
+      )}
+
+      {/* Detected local sources */}
+      {detectedSources !== undefined && (
+        <Box marginTop={1}>
+          <Text color={theme.muted}>{'SOURCES  '}</Text>
+          <Text color={detectedSources.length > 0 ? theme.text : theme.muted}>
+            {detectedSources.length > 0 ? detectedSources.join(' · ') : 'none detected'}
+          </Text>
         </Box>
       )}
 

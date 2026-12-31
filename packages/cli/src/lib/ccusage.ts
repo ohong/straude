@@ -6,6 +6,11 @@ import {
   isSupportedCcusageVersion,
 } from "@straude/shared/usage-protocol";
 import { DEFAULT_SUBPROCESS_TIMEOUT_MS } from "../config.js";
+import {
+  collectLocalUsageAsync,
+  type LocalCollectionResult,
+  type LocalCollectorAgent,
+} from "./local-collectors.js";
 
 export { CCUSAGE_MIN_VERSION };
 const CCUSAGE_CLAUDE_COLLECTOR = "ccusage-claude-v20" as const;
@@ -105,6 +110,7 @@ export interface CcusageCollectorMeta {
   ccusage_version: string;
   ccusage_agents: CcusageAgent[];
   pricing_mode: CcusagePricingMode;
+  local_collectors?: LocalCollectorAgent[];
 }
 
 export interface CcusageOutput {
@@ -890,6 +896,125 @@ function sleep(delayMs: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, delayMs));
 }
 
+function hasPlaceholderModel(agent: CcusageAgentEntry): boolean {
+  return agent.models.some((model) => /^model_placeholder_/i.test(model));
+}
+
+function rebuildDailyEntry(date: string, agentBreakdown: CcusageAgentEntry[]): CcusageDailyEntry {
+  const sortedAgents = [...agentBreakdown].sort((a, b) => a.agent.localeCompare(b.agent));
+  const mergedModels = new Map<string, ModelBreakdownEntry>();
+  let inputTokens = 0;
+  let outputTokens = 0;
+  let reasoningOutputTokens = 0;
+  let cacheCreationTokens = 0;
+  let cacheReadTokens = 0;
+  let totalTokens = 0;
+  let costUSD = 0;
+
+  for (const agent of sortedAgents) {
+    inputTokens += agent.inputTokens;
+    outputTokens += agent.outputTokens;
+    reasoningOutputTokens += agent.reasoningOutputTokens;
+    cacheCreationTokens += agent.cacheCreationTokens;
+    cacheReadTokens += agent.cacheReadTokens;
+    totalTokens += agent.totalTokens;
+    costUSD += agent.costUSD;
+    for (const model of agent.modelBreakdown) {
+      const existing = mergedModels.get(model.model);
+      if (!existing) {
+        mergedModels.set(model.model, { ...model });
+        continue;
+      }
+      existing.inputTokens += model.inputTokens;
+      existing.outputTokens += model.outputTokens;
+      existing.reasoningOutputTokens += model.reasoningOutputTokens;
+      existing.cacheCreationTokens += model.cacheCreationTokens;
+      existing.cacheReadTokens += model.cacheReadTokens;
+      existing.totalTokens += model.totalTokens;
+      existing.cost_usd += model.cost_usd;
+    }
+  }
+
+  const modelBreakdown = [...mergedModels.values()].sort((a, b) => a.model.localeCompare(b.model));
+  return {
+    date,
+    agents: sortedAgents.map((agent) => agent.agent),
+    agentBreakdown: sortedAgents,
+    models: modelBreakdown.map((model) => model.model),
+    inputTokens,
+    outputTokens,
+    reasoningOutputTokens,
+    cacheCreationTokens,
+    cacheReadTokens,
+    totalTokens,
+    costUSD,
+    modelBreakdown,
+  };
+}
+
+/**
+ * Merges read-only local collector usage (Antigravity, Gemini CLI, OpenCode)
+ * into parsed ccusage output without touching Claude/Codex accounting or
+ * double-counting agents ccusage already priced.
+ */
+export function mergeLocalUsage(
+  parsed: CcusageOutput,
+  local: LocalCollectionResult,
+): CcusageOutput {
+  if (local.byDate.size === 0) return parsed;
+
+  const byDate = new Map<string, CcusageAgentEntry[]>();
+  for (const entry of parsed.data) {
+    byDate.set(entry.date, [...entry.agentBreakdown]);
+  }
+
+  const usedLocalAgents = new Set<LocalCollectorAgent>();
+  for (const [date, localAgents] of local.byDate.entries()) {
+    const existingAgents = byDate.get(date) ?? [];
+    for (const localAgent of localAgents) {
+      const index = existingAgents.findIndex((candidate) => candidate.agent === localAgent.agent);
+      if (index === -1) {
+        existingAgents.push(localAgent);
+        usedLocalAgents.add(localAgent.agent as LocalCollectorAgent);
+      } else if (localAgent.agent === "antigravity") {
+        const existing = existingAgents[index]!;
+        // Local transcripts carry real model IDs and cover T3 ACP sessions that
+        // ccusage's conversations/*.db scanner misses or tags as placeholders.
+        if (
+          hasPlaceholderModel(existing)
+          || existing.costUSD === 0
+          || localAgent.totalTokens > existing.totalTokens
+        ) {
+          existingAgents[index] = localAgent;
+          usedLocalAgents.add("antigravity");
+        }
+      }
+      // For opencode and gemini, preserve ccusage's priced entry when already
+      // present to avoid double-counting and keep live LiteLLM pricing.
+    }
+    if (existingAgents.length > 0) {
+      byDate.set(date, existingAgents);
+    }
+  }
+
+  if (usedLocalAgents.size === 0) return parsed;
+
+  const data = [...byDate.entries()]
+    .sort(([left], [right]) => left.localeCompare(right))
+    .map(([date, agents]) => rebuildDailyEntry(date, agents));
+  const agents = [...new Set(data.flatMap((entry) => entry.agents))].sort();
+  const collector = collectorForAgents(agents, parsed.version, parsed.collector.pricing_mode);
+  collector.local_collectors = [...usedLocalAgents].sort();
+
+  return {
+    ...parsed,
+    data,
+    summary: summarizeEntries(data),
+    agents,
+    collector,
+  };
+}
+
 export async function collectCcusageUsageAsync(
   sinceDate: string,
   untilDate: string,
@@ -905,6 +1030,14 @@ export async function collectCcusageUsageAsync(
   const outerDeadline = startedAt + (timeoutMs ?? DEFAULT_SUBPROCESS_TIMEOUT_MS);
   const wait = options.sleep ?? sleep;
   const random = options.random ?? Math.random;
+  // Run local collectors concurrently with ccusage and isolate failures so a
+  // broken local store never delays or blocks Claude/Codex accounting.
+  const localPromise: Promise<LocalCollectionResult> = collectLocalUsageAsync({
+    sinceDate,
+    untilDate,
+    timezone,
+  }).catch(() => ({ byDate: new Map(), warnings: [] }));
+
   let pricingDeadline: number | undefined;
   for (let attempt = 0; attempt < PRICING_RETRY_DELAYS_MS.length + 1; attempt += 1) {
     const deadline = pricingDeadline ?? outerDeadline;
@@ -928,7 +1061,8 @@ export async function collectCcusageUsageAsync(
         stderr: result.stderr,
         pricingMode,
       });
-      return { ...parsed, pricingRetryCount: attempt };
+      const merged = mergeLocalUsage(parsed, await localPromise);
+      return { ...merged, pricingRetryCount: attempt };
     } catch (error) {
       if (!(error instanceof PricingUnavailableError) || attempt >= PRICING_RETRY_DELAYS_MS.length) {
         throw error;

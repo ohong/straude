@@ -13,6 +13,7 @@ import { recordSyncHealth } from "../lib/sync-health.js";
 import { syncAccountKey } from "../lib/sync-account.js";
 import { acquireSyncLease } from "../lib/sync-state.js";
 import { exceedsUsageLimit, partitionUsage } from "../lib/usage-batches.js";
+import { detectLocalSources, formatDetectedSources } from "../lib/local-collectors.js";
 import { toWireAgent } from "../lib/usage-agent.js";
 import { assertWorkspaceAccount, loadWorkspaceSource, saveWorkspaceSource, type WorkspaceSource } from "../lib/workspace-source.js";
 import type { PushOptions } from "./push.js";
@@ -204,5 +205,6 @@ export async function workspaceStatus(apiUrl?: string): Promise<void> {
   const source = detail.sources.find((candidate) => candidate.id === routing.source_id);
   if (!source || source.revoked_at) throw new Error("This source is no longer active. Contact the workspace owner; private routing remains enabled.");
   console.log(`First sync: ${source.first_sync_at ?? "no data received"}\nLast received: ${source.last_received_at ?? "no data received"}`);
+  console.log(`Detected sources: ${formatDetectedSources(detectLocalSources())}`);
   console.log("Run `straude` to sync. Run `straude auto` to inspect automatic sync setup.");
 }
