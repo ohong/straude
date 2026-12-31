@@ -1,241 +1,241 @@
-case	fix-ordinal	symptom	provisional-group	baseline	seconds	evidence-or-exclusion
-61	55624e5-36	Activation percentages used the wrong denominator.	totals	caught	7.88	__tests__/runtime/dashboard.test.ts > compares usage and onboarding independently with signups
-62	55624e5-38	Failed CLI login lookups were shown as missing codes.	errors	caught	8.01	__tests__/runtime/api.test.ts > distinguishes a failed login lookup from a missing code
-63	55624e5-40	The CLI Quick Start said first sync uploaded only today (#216).	guidance	green	11.40	-
-64	55624e5-41	Generated Playwright output broke full lint (#213), lint config only.	tooling	green	10.11	-
-65	c83c4dd-1	Local setup invoked an unavailable executable or workspace command.	tooling	caught	7.05	__tests__/runtime/safety-invariants.test.ts > structural repository invariants > uses existing workspace scripts and runs Supabase with Bun even under Node
-66	b23630c-1	Hook changes could alter unrelated matcher groups.	hooks	caught	10.44	__tests__/hooks.integration.test.ts > deduplicates owned hooks per matcher while preserving malformed entries and group metadata
-67	b23630c-2	Failed scheduler changes could lose the previous job or override a concurrent edit.	hooks	caught	10.19	__tests__/scheduler.integration.test.ts > scheduler transactions with POSIX command fixtures > cron install rollback preserves a concurrent crontab edit
-68	b23630c-3	Shell and launchd paths with special characters could break automatic sync.	hooks	caught	15.27	__tests__/scheduler.integration.test.ts > scheduler transactions with POSIX command fixtures > renaming preserves automation and an account switch removes it transactionally
-69	8924a6d-1	Radar scans silently truncated results at a PostgREST page.	paging	caught	7.34	__tests__/runtime/postgrest-pagination.test.ts > live radar > uses last-page records from all five tables and deduplicates a concurrent cold scan
-70	8924a6d-2	Digest scans silently truncated users or leaderboard entries.	-	excluded	-	Weekly digest and its delivery job have been retired.
-71	8924a6d-3	Share cards omitted usage after the first page.	paging	caught	8.32	__tests__/runtime/postgrest-pagination.test.ts > 'GitHub card' > uses the full lifetime total across 1002 rows
-72	8924a6d-5	Null model rows could crash radar aggregation.	shape	caught	7.99	__tests__/runtime/postgrest-pagination.test.ts > live radar > ignores null model_breakdown entries on later pages
-73	5fb8897-2	Concurrent edits could mix two snapshots in a weekly review.	stale	caught	7.64	__tests__/runtime/personal-review.test.ts > weekly review > discards a paginated scan when an earlier date changes behind the cursor
-74	5fb8897-3	The weekly review misallocated per-day tool and model totals.	totals	caught	6.87	__tests__/runtime/personal-review.test.ts > weekly review > balances each day's model and tool budgets in integer microdollars
-75	5fb8897-4	A daylight-saving transition could drop a contribution-strip date.	calendar	caught	7.95	__tests__/runtime/personal-review.test.ts > contribution strip across DST > ends on November 2 late at night after fall back
-76	2a00d3a-2	Personal usage deep links could lose the selected view.	routing	green	9.51	-
-77	2344f10-1	Malformed cookie encoding could throw during consent parsing.	shape	caught	8.88	__tests__/runtime/safety-invariants.test.ts > cookie consent, content negotiation, model color, and CSV safety invariants > fails closed on missing, unknown, or malformed percent-encoded consent cookies
-78	1d434b6-1	Local stack setup could write credentials outside its worktree.	tooling	green	11.87	-
-79	d5a227d-1	Local setup could target a different stack's endpoints.	tooling	green	11.55	-
-80	0662555-1	New users had no explicit choice of publication audience.	visibility	green	11.47	-
-81	5b82725-1	Public stats snapshots were scheduled in the wrong Vercel project.	tooling	green	10.47	-
-82	a53603f-1	URL parsing used an API unsupported on Node 20.	tooling	green	11.33	-
-83	d3c7dd5-1	Linux WebKit could not load local assets over loopback HTTP.	tooling	green	11.74	-
-84	eed997b-1	Week-four analytics omitted onboarding build notes.	events	green	10.11	-
-85	8c893f7-1	A busy post could crowd comment previews off other visible posts.	paging	other-red	18.18	Unrelated CLI Retry-After and deadline assertions failed.
-86	2b59d7a-1	The homepage misrepresented daily multi-agent usage.	guidance	other-red	19.46	Unrelated CLI Retry-After assertion failed.
-87	061593a-1	A failed initial feed read looked like an empty feed with no way to retry.	errors	green	19.27	-
-88	a5708d8-1	Workspace creation was enabled before hydration.	hydration	green	24.05	-
-89	f0d455d-1	Joining a workspace did not disclose collector coverage limits.	guidance	green	17.25	-
-90	b197f06-1	A recent receipt made stale source data appear current in reports.	freshness	green	14.96	-
-91	3e1fbeb-1	Workspace details confused source dates and receipt dates.	freshness	green	26.40	-
-92	a59eca3-1	Narrow reports could not be scrolled with the keyboard.	keyboard	green	13.39	-
-93	47c941b-1	Workspace setup showed the wrong CLI invocation.	guidance	green	15.28	-
-94	80cc05b-1	Legacy device identity was lost when connecting a CLI source.	identity	green	15.72	-
-95	a2aa484-1	Private work sources could be published through legacy device aliases.	identity	green	6.20	-
-96	aed8bfc-1	Truncated source logs could reduce private usage totals.	durability	green	6.50	-
-97	5ade2cf-1	Dashboards did not render before a username was chosen.	shape	green	6.78	-
-98	f79fdea-1	Status fallback dropped output tokens when the totals RPC failed.	totals	green	7.13	-
-99	d38ef5a-1	Withdrawing analytics consent left the SDK identity on disk.	consent	green	6.64	-
-100	8dbcd40-1	Equivalent installations could double-count overlapping per-day usage.	durability	green	8.68	-
-101	dd2a92f-1	An upgraded collector did not re-send the correction window.	calendar	green	6.44	-
-102	180fec3-1	A dependency cap prevented compatible collector upgrades.	tooling	green	6.85	-
-103	beb5392-1	Claude 5.x Sonnet and Haiku were mislabeled.	models	green	7.14	-
-104	db6db4e-1	Outdated collectors could still submit inaccurate usage.	shape	caught	0.66	protocol-invariants.test.ts rejects collectors below the supported version floor.
-105	cc44d32-1	Settings fields overflowed narrow viewports.	layout	green	6.25	-
-106	bdf3876-1	Old clients could no longer read queued upgrades.	durability	green	6.87	-
-107	029de26-1	A failed initial profile read left settings stuck loading.	errors	green	6.35	-
-108	029de26-2	A save failure left the settings form unusable.	errors	green	6.68	-
-109	029de26-3	The activation flow reported browser events without consent.	consent	green	12.20	-
-110	f3659cd-1	CLI submissions could emit lifecycle analytics without browser consent.	consent	green	6.45	-
-111	f3659cd-2	Malformed collector versions passed comparisons.	shape	caught	0.77	protocol-invariants.test.ts rejects malformed and prerelease semver suffixes.
-112	0a160a3-1	Browser analytics ran before consent had been established.	consent	green	6.55	-
-113	0a160a3-2	Server-side lifecycle events outlived consent withdrawal.	consent	green	6.78	-
-114	d43f785-1	A stale refresh response could replace a newer token for the same account.	identity	green	6.91	-
-115	95db233-1	Account removal could finish with only some data deleted.	durability	green	7.47	-
-116	95db233-2	Accounts without handles could not be deleted.	shape	green	6.99	-
-117	362fed0-2	Imports dropped the period, model list or total cost from newer rows.	shape	green	5.99	-
-118	362fed0-3	A failed upload left import busy.	errors	green	8.37	-
-119	362fed0-4	Recap read errors appeared as empty usage.	errors	green	6.79	-
-120	362fed0-5	Recaps invented a primary model for empty usage.	models	green	6.26	-
-121	362fed0-6	Tied leaderboard entries fell off subsequent pages.	paging	green	6.55	-
-122	362fed0-7	Malformed leaderboard cursors reached the database (#29, #36).	shape	green	6.36	-
-123	33dfe3f-2	A failed login callback showed no recovery message.	errors	green	6.83	-
-124	33dfe3f-4	Mail delivery failures were treated as success.	errors	green	6.04	-
-125	33dfe3f-5	Idempotency keys went into email headers instead of delivery options.	durability	green	6.40	-
-126	e9de4ca-3	Stale reads could undo optimistic notification updates.	stale	caught	4.04	Notification state tests failed on stale reads after a decision or dropdown change.
-127	68e6fb7-1	Late usage from the preceding sync day was lost.	calendar	caught	6.82	sync-state.integration.test.ts fails to settle queued usage when the sync boundary advances.
-128	68e6fb7-3	Expired or disjoint queued dates blocked valid uploads.	calendar	green	6.12	-
-129	68e6fb7-4	Disabling auto-sync could start authentication or a push.	routing	green	6.68	-
-130	bbaef34-1	Deleted accounts retained their team URL and favicon (#166).	cleanup	green	8.02	-
-131	bbaef34-2	Concurrent profile writes could repopulate a removed account.	stale	green	7.57	-
-132	aef2755-1	Publishing failed on an ambiguous tarball path.	tooling	green	5.84	-
-133	e56daa1-1	A missing npm release version failed preflight.	tooling	green	6.41	-
-134	0a02393-1	Slow sync reads prevented CLI dashboard rendering.	errors	green	6.61	-
-135	a1380fe-1	The profile route loaded an incompatible ESM dependency (#160).	-	excluded	-	Failure required a different installed jsdom and Vercel runtime. Reversing source alone cannot reproduce the loader.
-136	905981a-1	Unpriced third-party usage was counted as free.	totals	caught	8.22	accounting-invariants.test.ts fails to omit unpriced provider totals.
-137	ee484a3-1	CLI verification lost its return path during sign-in.	routing	green	6.60	-
-138	931c6a2-1	Declared SVG favicons lost to manifest icons.	fallback	green	7.17	-
-139	1abd993-1	Parsing untrusted favicon pages built unbounded DOMs.	limits	green	5.80	-
-140	d65c8b1-1	Sites offering only unsupported ICO icons lost the fallback icon.	fallback	green	5.66	-
-141	b471780-1	Reused icon responses escaped the smaller request budget.	limits	green	5.94	-
-142	debfe0e-1	Team badges distorted non-square icons.	layout	green	5.79	-
-143	bd82a0a-1	Device resolution could merge divergent records for the same day.	durability	green	9.35	-
-144	bde8f7f-1	Device operations accepted stale account identity.	identity	green	9.94	-
-145	6075f6c-2	A skipped submission could look like a new commit.	durability	green	8.30	-
-146	f8485c2-1	Pending uploads could move between accounts.	identity	caught	6.98	__tests__/sync-state.integration.test.ts > skips only historical automatic regressions when replaying saved requests
-147	f8485c2-2	A refreshed token could overwrite another login.	identity	caught	6.67	__tests__/api.integration.test.ts > apiRequest — sliding token refresh > preserves a concurrent login when an earlier account's refresh response arrives
-148	60fd5e2-1	Concurrent multi-device submissions could lose an aggregate (#24, #31).	durability	green	6.47	-
-149	60fd5e2-2	Replaying one accepted upload could write twice.	durability	green	6.28	-
-150	715a7fe-2	Regional leaderboard ranks included users outside the region.	paging	green	5.99	-
-151	eaf5689-1	A cached leaderboard served stale ranks.	freshness	green	5.68	-
-152	eaf5689-2	An authenticated read could use stale profile visibility.	identity	green	6.07	-
-153	8235d0a-2	A redacted streak in a batch suppressed accessible users.	errors	green	6.55	-
-154	8235d0a-3	A declared image MIME type was accepted without checking the bytes.	shape	green	8.16	-
-155	8235d0a-4	Converted images bypassed payload validation.	limits	green	6.07	-
-156	8235d0a-5	A lookup failure invalidated a CLI identity instead of reporting an outage.	errors	green	6.12	-
-157	8235d0a-6	Punctuation and underscores in searches changed match semantics.	shape	green	5.78	-
-158	8235d0a-7	Empty timezones broke profile updates.	shape	green	6.63	-
-159	000acf3-1	A telemetry shutdown timeout could crash a completed command.	errors	green	6.54	-
-160	eafdd9f-1	Landing copy lost the product name.	guidance	green	6.76	-
-161	87f0754-1	Successful syncs could omit their scorecard.	errors	green	5.94	-
-162	924b06a-1	CLI login instructions pointed at the wrong action.	guidance	green	7.09	-
-163	924b06a-2	The Fable family was absent from the CLI scorecard.	models	green	7.27	-
-164	6c999da-1	The snapshot refresh schedule did not reach the application.	tooling	green	8.93	-
-165	6c999da-3	Activation reporting lacked rate limiting.	limits	green	6.73	-
-166	66a08ec-1	Unsupported agent rows blocked remaining providers (#132).	shape	caught	4.39	CLI source integration and accounting invariants rejected mixed provider input.
-167	8770fa4-1	Onboarding could complete without a first sync.	durability	green	7.05	-
-168	8548182-2	Per-process rate limits disappeared on restart.	limits	green	6.57	-
-169	8548182-3	Service-role usage writes failed on a fresh schema.	identity	green	7.51	-
-170	8548182-4	Social DELETE actions lacked corresponding rate limits (#26, #33).	-	excluded	-	Closed as fixed on a branch, but the named DELETE handlers on main still lack the social limit. No landed fix to reverse.
-171	2fdf606-1	A refresh extended a CLI token past its original lifetime.	identity	caught	2.73	The absolute token age check failed after refresh.
-172	0c31e66-1	The following feed accepted unbounded page sizes.	limits	green	8.02	-
-173	38fe1e4-1	The consent overlay obscured navigation.	keyboard	green	6.59	-
-174	dae48d9-1	Rollback altered token buckets without audit evidence.	durability	green	7.04	-
-175	a87421e-1	Rollback left some audited token buckets unrestored.	durability	green	5.38	-
-176	fa4d00b-1	A rollback could overwrite rows from the corrected collector.	durability	green	5.81	-
-177	1be7c1d-1	A trusted correction could discard usage from other providers.	durability	green	5.76	-
-178	6e57d5b-1	A published CLI could not resolve its shared workspace package.	tooling	green	6.29	-
-179	64f80f7-1	Broken pipes hid nonzero CLI exits.	errors	green	6.57	-
-180	64f80f7-3	Automatic installation could not resolve Windows shims.	-	excluded	-	The CLI no longer installs ccusage via shell shims.
-181	c9e7100-1	The CLI submitted backfills outside the accepted date window.	calendar	caught	6.13	accounting-invariants.test.ts accepts dates older than the allowed backfill window.
-182	be3edc1-1	A missing external collector made first run fail silently.	-	excluded	-	Local collector discovery was replaced with a bundled dependency.
-183	25de4bb-1	Piping CLI output into a closed reader crashed the process.	errors	green	8.12	-
-184	ed65c1e-1	Feed thumbnail crops cut off uploaded images.	layout	green	6.59	-
-185	f819bf3-1	Failed pushes did not report an accurate telemetry outcome.	events	green	7.41	-
-186	e35ec0b-1	Unsafe profile links could be saved.	shape	green	7.79	-
-187	713ba2c-1	Client-only values caused hydration mismatches.	hydration	green	6.92	-
-188	540d791-1	The inbox did not expose messages beyond its initial page.	paging	green	11.11	-
-189	11e7515-1	Sidebars omitted older output tokens.	paging	caught	4.63	PostgREST pagination tests lost lifetime totals after the first page.
-190	21d349e-1	Unpriced usage appeared as zero-dollar usage.	totals	green	7.01	-
-191	4a3d830-1	Completed usage was excluded from ranking by onboarding state.	visibility	green	5.58	-
-192	a3ec70b-1	The latest activity list sorted backfills by upload time.	calendar	green	9.41	-
-193	c87bf2d-1	Collapsing sidebars showed a horizontal scrollbar.	layout	green	5.70	-
-194	6b653c0-1	Browser route changes were missing pageview events.	events	green	6.75	-
-195	0b97fad-1	Sending a message blocked the starting interaction.	stale	caught	4.53	The inbox test lost the pending reply interaction.
-196	03e2921-1	Earlier comment threads were inaccessible after the page limit.	paging	caught	3.82	CommentThread pagination and cross-page reply tests failed.
-197	03e2921-2	Contribution details were inaccessible by keyboard.	keyboard	green	5.93	-
-198	364d3e4-1	GPT-5.5 Codex usage lacked pricing.	-	excluded	-	Static GPT pricing tables were removed when the CLI switched to upstream live prices.
-199	71edb0b-2	Large spend values were hard to read without grouping.	totals	green	5.86	-
-200	d33ee9e-1	One-time repair diagnostics polluted routine sync output.	-	excluded	-	The one-off native Codex repair and its logging path were removed.
-201	0995bc9-1	The analytics endpoint went through page middleware.	routing	green	8.29	-
-202	f5c8d22-1	Direct user reads exposed private columns (#82).	visibility	green	7.60	-
-203	f6e424d-1	Read-receipt updates could change attachment data.	visibility	green	7.80	-
-204	32851c7-1	Message attachments were not restricted to their uploader (#81).	identity	green	6.72	-
-205	d0eb44c-1	The user feed ignored private-profile access (#80).	visibility	green	5.84	-
-206	3068160-1	Overlapping fork histories inflated reported Codex usage (#87).	-	excluded	-	The native fork parser was removed. Current ccusage supplies daily totals without parent-session records.
-207	854e03d-1	The web app depended on an undeclared analytics package.	tooling	caught	1.39	Knip reported undeclared PostHog imports.
-208	a8d8a68-1	The released CLI could not load a transitive analytics module.	-	excluded	-	The historical transitive resolution requires the old package graph, absent from the frozen lockfile.
-209	9eb1de0-1	Leaderboard previews had outdated metadata.	guidance	green	8.11	-
-210	fef35af-1	Landing text lacked contrast.	layout	green	7.01	-
-211	b423248-1	Embed branding used the wrong mark.	layout	green	6.59	-
-212	8187c7a-1	Embedded stats diverged from the profile card.	totals	green	6.98	-
-213	4500059-1	Profile posts did not load for the requested user.	routing	green	7.27	-
-214	4500059-2	Pagination could append another user's posts.	routing	green	7.01	-
-215	81d909f-1	PATH lookup could choose the wrong collector binary.	-	excluded	-	The CLI uses the bundled collector and no longer searches PATH for ccusage.
-216	6748b98-1	Share cards fetched images outside public storage.	visibility	green	6.79	-
-217	13028ba-1	Direct messages did not require permission at insertion.	visibility	green	9.01	-
-218	b5781e8-1	The public crew list included private referrals.	visibility	green	6.84	-
-219	b133e17-1	Private statistics images were publicly cacheable.	visibility	green	8.89	-
-220	f5c9359-1	Serialized structured data was unsafe in a script element.	shape	green	7.22	-
-221	30d3872-1	A browser-only image converter broke server rendering.	hydration	caught	3.62	PostEditor, inbox, profile and post-page runtime imports fail without Worker or window.
-222	7b96552-1	A later schema definition stopped creating the application user on signup.	cleanup	green	7.54	-
-223	755d12b-1	Snapshot generation failed during a database outage.	errors	green	6.74	-
-224	486546c-2	Open stats silently undercounted spend past the first page.	paging	green	8.65	-
-225	41a0ee7-1	A computed segment revalidation value broke Next builds.	tooling	green	7.16	-
-226	4130c1b-1	Inconsistent migration versions blocked schema reconciliation.	-	excluded	-	The original linked migration version ledger is external. The files were renamed to match that database, which is outside this source-only gate.
-227	be8d90e-1	Compact mode removed the right sidebar.	layout	green	6.38	-
-228	9501aa3-1	Message history would not scroll in a constrained shell.	layout	green	7.04	-
-229	9501aa3-2	Collapsed navigation controls were inaccessible.	layout	green	6.38	-
-230	04730d1-1	An invalid Turbo key prevented configuration loading.	tooling	caught	0.15	Turbo rejected an unknown cache key in the root configuration.
-231	9bbf3f9-1	Repeated pushes claimed new activity for unchanged usage.	-	excluded	-	The previous-cost delta and the no-change message were removed in the v2 CLI. Repeated requests now use per-date outcomes.
-232	4930f19-1	Blocking blob workers crashed client-side image processing.	tooling	green	7.09	-
-233	01acc0d-1	Feed relative dates were anchored to the wrong time.	calendar	green	6.07	-
-234	ea50f03-1	An invalid timezone could abort level recalculation.	calendar	green	5.67	-
-235	b9cb2b5-1	Radar reads used the wrong public origin.	-	excluded	-	The profile now calls computeRadarScores directly. There is no origin-dependent radar fetch.
-236	c2ce425-1	The post detail page showed duplicate sharing controls.	layout	green	6.57	-
-237	235ae31-1	The brand mark did not match across pages.	layout	green	7.30	-
-238	5c00894-1	Login replaced unrelated configuration fields.	durability	caught	7.18	Scheduler integration lost a saved date when renaming the account.
-239	29bbb42-1	Account removal erased other users' related activity.	cleanup	green	6.24	-
-240	3d8c947-1	Company-list filters were unusable on small screens.	layout	green	6.18	-
-241	a3bad50-1	Feed comment previews lost the author's identity.	shape	green	6.15	-
-242	1aa9fd4-2	Relative timestamps drifted from their intended reference.	calendar	green	5.83	-
-243	75e48c6-1	Keyboard navigation could escape modal dialogs.	keyboard	green	6.49	-
-244	372090e-1	Oversized client uploads failed at the hosting limit.	limits	green	8.55	-
-245	5af9dc5-1	A failed next page of notifications kept triggering pagination.	errors	green	6.57	-
-246	2bd7918-3	Guests could enter account-only pages in an invalid state.	visibility	green	7.16	-
-247	2bd7918-6	Private messages exposed permanent public attachment links.	visibility	green	6.72	-
-248	2bd7918-7	One-click unsubscribe did not support POST.	routing	caught	3.87	api.test.ts cannot invoke the missing POST handler (TS7053).
-249	2bd7918-8	Unsubscribe reported success after failed writes.	errors	green	6.67	-
-250	06e407b-1	Seeding rewrote the local administrator setting.	tooling	green	7.11	-
-251	9de0c6d-1	Large usage histories exceeded the collector subprocess deadline.	limits	green	7.49	-
-252	61ed127-1	Invalid local configuration was accepted without validation.	tooling	green	7.26	-
-253	bdade86-1	Local setup broke on alternate package-manager invocations.	tooling	green	6.75	-
-254	f88a37d-1	Profile and ranking endpoints regressed by fetching redundant rows.	limits	green	7.09	-
-255	b5663a5-1	Padded model identifiers failed classification.	models	green	8.59	-
-256	325a8ad-1	Smart sync omitted a day at a seven-day gap.	calendar	green	6.82	-
-257	325a8ad-2	Latest activity used the insert timestamp instead of session day.	calendar	green	5.84	-
-258	992ccf6-1	Automatic sync overwrote titles edited by the user.	durability	green	6.61	-
-259	01d563e-1	Feed and leaderboard social previews lacked metadata.	guidance	green	6.74	-
-260	9ef7271-1	Onboarding mistook pre-existing sessions for a new sync.	-	excluded	-	Onboarding no longer waits for an increase against a starting session count. Existing usage now qualifies by design.
-261	7705851-1	New users were redirected to the wrong onboarding state.	routing	green	7.09	-
-262	2d948f0-1	The landing canvas obscured text.	layout	green	6.95	-
-263	77e8b47-1	Auth signups failed to provision application users (March incident).	cleanup	green	7.04	-
-264	77e8b47-3	Restricted profiles did not show the allowed limited view.	visibility	green	7.31	-
-265	86b9e9c-1	External preview clients could not load social images.	tooling	green	7.19	-
-266	119a1cf-1	Codex-only usage was lost when Claude data was absent.	collectors	caught	4.75	ccusage-sources.integration.test.ts fails to collect non-Claude sources independently.
-267	42da4ca-1	Message and comment controls were inaccessible at small sizes.	layout	green	6.70	-
-268	f67e38a-1	Threaded comment lookups lacked a supporting index.	limits	green	6.02	-
-269	24b71d2-1	Providers reported incompatible input and output token totals.	accounting	caught	7.42	CLI token conservation and released source aggregation failed.
-270	7c45330-1	The pending-post nudge disappeared outside My Sessions.	routing	green	6.16	-
-271	505c60d-1	Cached Codex input was counted twice.	accounting	caught	6.44	Codex pricing integration reported incorrect token totals.
-272	cc0a8b5-1	The pending-post list went stale after switching tabs.	freshness	green	6.72	-
-273	871da29-1	Comment notifications could end before the asynchronous email send completed.	delivery	green	8.72	-
-274	735fc02-1	Mention deduplication could not see existing notifications under RLS.	visibility	green	8.14	-
-275	c945682-1	Empty MIME types caused valid HEIC uploads to fail.	shape	green	7.93	-
-276	c945682-2	Failed image uploads were not visible to the editor.	errors	green	6.46	-
-277	329726e-1	GPT model names disappeared from activity cards.	models	green	5.87	-
-278	2bc75c5-1	Seeded accounts appeared on public surfaces.	visibility	green	8.06	-
-279	2bc75c5-2	Public post pages redirected guests.	routing	green	7.22	-
-280	d06b2eb-1	Per-model cost was inferred instead of reading breakdown data.	accounting	caught	4.01	CLI pricing and aggregation failed on per-model costs.
-281	3438965-1	Completeness tracks ignored the current theme.	theme	green	7.52	-
-282	74a3687-1	Post descriptions lost mention tags.	models	green	8.42	-
-283	74a3687-2	Paragraph breaks disappeared in activity descriptions.	layout	green	7.31	-
-284	f554f87-1	Streak calculation used UTC instead of the user's day.	calendar	green	7.04	-
-285	2a972ec-1	Admin aggregates included dummy users.	visibility	green	6.78	-
-286	65af3be-1	Editing a post sent repeated mention notifications.	delivery	green	7.48	-
-287	eac6c44-1	Clickable controls lacked a pointer affordance.	layout	green	7.01	-
-288	330214f-1	Mobile actions lacked accessible labels or usable touch targets.	keyboard	green	6.93	-
-289	4e5f4df-1	An incompatible collector package broke installation.	-	excluded	-	The CLI no longer installs an unpinned package through npx or bunx. The v18 package protocol failure is external.
-290	f659cd6-1	Downloaded recap text was too small to read.	layout	green	6.94	-
-291	721b9b5-1	Recap backgrounds depended on missing assets (#3).	layout	green	7.04	-
-292	b8fa3c1-1	Activity cards displayed the wrong model.	models	green	6.11	-
-293	b8fa3c1-2	Daily rankings omitted users across timezone boundaries.	calendar	green	6.11	-
-294	2fb6042-1	SVG avatars failed to render through the image optimizer.	layout	green	8.47	-
-295	2fb6042-2	Kudos avatars and comment author details were missing.	shape	green	6.47	-
-296	2afa844-1	Large histories caused the earlier CLI to time out.	limits	green	7.46	-
-297	94b31c1-1	Notification controls failed to expose unread activity.	freshness	green	8.26	-
-298	d6b031b-2	Username availability rejected a user keeping their own handle.	visibility	green	6.03	-
-299	0fb7d2f-3	The batch streak calculation relied on a mutable search path.	visibility	green	5.99	-
-300	e4bc834-1	First-run CLI invocation was needlessly complex.	routing	green	9.33	-
+case	fix-ordinal	symptom	provisional-group	baseline	seconds	evidence-or-exclusion	after	after-seconds	after-evidence
+61	55624e5-36	Activation percentages used the wrong denominator.	totals	caught	7.88	__tests__/runtime/dashboard.test.ts > compares usage and onboarding independently with signups	caught	5.16	dashboard.test.ts > compares usage and onboarding independently with signups
+62	55624e5-38	Failed CLI login lookups were shown as missing codes.	errors	caught	8.01	__tests__/runtime/api.test.ts > distinguishes a failed login lookup from a missing code	caught	6.42	api.test.ts > distinguishes a failed login lookup from a missing code
+63	55624e5-40	The CLI Quick Start said first sync uploaded only today (#216).	guidance	green	11.40	-	green	9.32	-
+64	55624e5-41	Generated Playwright output broke full lint (#213), lint config only.	tooling	green	10.11	-	green	7.10	-
+65	c83c4dd-1	Local setup invoked an unavailable executable or workspace command.	tooling	caught	7.05	__tests__/runtime/safety-invariants.test.ts > structural repository invariants > uses existing workspace scripts and runs Supabase with Bun even under Node	caught	4.87	safety-invariants.test.ts > uses existing workspace scripts and runs Supabase with Bun even under Node
+66	b23630c-1	Hook changes could alter unrelated matcher groups.	hooks	caught	10.44	__tests__/hooks.integration.test.ts > deduplicates owned hooks per matcher while preserving malformed entries and group metadata	caught	9.96	hooks.integration.test.ts > deduplicates owned hooks per matcher while preserving malformed entries and group metadata
+67	b23630c-2	Failed scheduler changes could lose the previous job or override a concurrent edit.	hooks	caught	10.19	__tests__/scheduler.integration.test.ts > scheduler transactions with POSIX command fixtures > cron install rollback preserves a concurrent crontab edit	caught	10.07	scheduler.integration.test.ts > cron install rollback preserves a concurrent crontab edit
+68	b23630c-3	Shell and launchd paths with special characters could break automatic sync.	hooks	caught	15.27	__tests__/scheduler.integration.test.ts > scheduler transactions with POSIX command fixtures > renaming preserves automation and an account switch removes it transactionally	caught	8.09	scheduler.integration.test.ts > renaming preserves automation and an account switch removes it transactionally
+69	8924a6d-1	Radar scans silently truncated results at a PostgREST page.	paging	caught	7.34	__tests__/runtime/postgrest-pagination.test.ts > live radar > uses last-page records from all five tables and deduplicates a concurrent cold scan	caught	5.57	postgrest-pagination.test.ts > uses last-page records from all five tables and deduplicates a concurrent cold scan
+70	8924a6d-2	Digest scans silently truncated users or leaderboard entries.	-	excluded	-	Weekly digest and its delivery job have been retired.	excluded	-	-
+71	8924a6d-3	Share cards omitted usage after the first page.	paging	caught	8.32	__tests__/runtime/postgrest-pagination.test.ts > 'GitHub card' > uses the full lifetime total across 1002 rows	caught	5.32	postgrest-pagination.test.ts > uses the full lifetime total across 1002 rows
+72	8924a6d-5	Null model rows could crash radar aggregation.	shape	caught	7.99	__tests__/runtime/postgrest-pagination.test.ts > live radar > ignores null model_breakdown entries on later pages	caught	6.03	postgrest-pagination.test.ts > ignores null model_breakdown entries on later pages
+73	5fb8897-2	Concurrent edits could mix two snapshots in a weekly review.	stale	caught	7.64	__tests__/runtime/personal-review.test.ts > weekly review > discards a paginated scan when an earlier date changes behind the cursor	caught	5.53	personal-review.test.ts > discards a paginated scan when an earlier date changes behind the cursor
+74	5fb8897-3	The weekly review misallocated per-day tool and model totals.	totals	caught	6.87	__tests__/runtime/personal-review.test.ts > weekly review > balances each day's model and tool budgets in integer microdollars	caught	5.77	personal-review.test.ts > balances each day's model and tool budgets in integer microdollars
+75	5fb8897-4	A daylight-saving transition could drop a contribution-strip date.	calendar	caught	7.95	__tests__/runtime/personal-review.test.ts > contribution strip across DST > ends on November 2 late at night after fall back	caught	6.13	personal-review.test.ts > ends on November 2 late at night after fall back
+76	2a00d3a-2	Personal usage deep links could lose the selected view.	routing	green	9.51	-	caught	4.86	api.test.ts > preserves explicit destinations across sign-in, retry and onboarding
+77	2344f10-1	Malformed cookie encoding could throw during consent parsing.	shape	caught	8.88	__tests__/runtime/safety-invariants.test.ts > cookie consent, content negotiation, model color, and CSV safety invariants > fails closed on missing, unknown, or malformed percent-encoded consent cookies	caught	5.59	safety-invariants.test.ts > fails closed on missing, unknown, or malformed percent-encoded consent cookies
+78	1d434b6-1	Local stack setup could write credentials outside its worktree.	tooling	green	11.87	-	green	7.85	-
+79	d5a227d-1	Local setup could target a different stack's endpoints.	tooling	green	11.55	-	caught	3.82	deployment.test.ts > derives local storage and API origins from one complete stack status
+80	0662555-1	New users had no explicit choice of publication audience.	visibility	green	11.47	-	green	8.89	-
+81	5b82725-1	Public stats snapshots were scheduled in the wrong Vercel project.	tooling	green	10.47	-	caught	4.17	deployment.test.ts > registers scheduled web jobs in the app project and points each to a route
+82	a53603f-1	URL parsing used an API unsupported on Node 20.	tooling	green	11.33	-	caught	3.79	deployment.test.ts > serves app assets and share images in the intended origin (hosted=false)
+83	d3c7dd5-1	Linux WebKit could not load local assets over loopback HTTP.	tooling	green	11.74	-	caught	3.71	deployment.test.ts > serves app assets and share images in the intended origin (hosted=false)
+84	eed997b-1	Week-four analytics omitted onboarding build notes.	events	green	10.11	-	green	7.68	-
+85	8c893f7-1	A busy post could crowd comment previews off other visible posts.	paging	other-red	18.18	Unrelated CLI Retry-After and deadline assertions failed.	caught	3.92	api.test.ts > keeps comment and kudos previews independent of a busier neighbor and join shape
+86	2b59d7a-1	The homepage misrepresented daily multi-agent usage.	guidance	other-red	19.46	Unrelated CLI Retry-After assertion failed.	green	6.84	-
+87	061593a-1	A failed initial feed read looked like an empty feed with no way to retry.	errors	green	19.27	-	caught	3.93	feed.test.tsx > recovers from a failed first read and refreshes pending posts even outside the personal tab
+88	a5708d8-1	Workspace creation was enabled before hydration.	hydration	green	24.05	-	caught	4.20	profile.test.tsx > renders a stable guest header and keeps client-only forms inert before hydration
+89	f0d455d-1	Joining a workspace did not disclose collector coverage limits.	guidance	green	17.25	-	green	7.78	-
+90	b197f06-1	A recent receipt made stale source data appear current in reports.	freshness	green	14.96	-	caught	4.28	profile.test.tsx > agrees on source freshness across the roster and the keyboard-accessible weekly report
+91	3e1fbeb-1	Workspace details confused source dates and receipt dates.	freshness	green	26.40	-	caught	5.71	profile.test.tsx > agrees on source freshness across the roster and the keyboard-accessible weekly report
+92	a59eca3-1	Narrow reports could not be scrolled with the keyboard.	keyboard	green	13.39	-	caught	4.77	profile.test.tsx > agrees on source freshness across the roster and the keyboard-accessible weekly report
+93	47c941b-1	Workspace setup showed the wrong CLI invocation.	guidance	green	15.28	-	green	7.44	-
+94	80cc05b-1	Legacy device identity was lost when connecting a CLI source.	identity	green	15.72	-	green	7.92	-
+95	a2aa484-1	Private work sources could be published through legacy device aliases.	identity	green	6.20	-	green	7.60	-
+96	aed8bfc-1	Truncated source logs could reduce private usage totals.	durability	green	6.50	-	caught	4.77	migration-contracts.test.ts > preserves recorded token buckets during both repair rollbacks and ordinary workspace uploads
+97	5ade2cf-1	Dashboards did not render before a username was chosen.	shape	green	6.78	-	green	11.44	-
+98	f79fdea-1	Status fallback dropped output tokens when the totals RPC failed.	totals	green	7.13	-	caught	4.81	api.test.ts > reports recent output on totals failure and schedules analytics only with consent
+99	d38ef5a-1	Withdrawing analytics consent left the SDK identity on disk.	consent	green	6.64	-	caught	4.58	analytics-consent.test.ts > withdraws persistence immediately and starts a fresh identity only after renewed consent
+100	8dbcd40-1	Equivalent installations could double-count overlapping per-day usage.	durability	green	8.68	-	green	11.61	-
+101	dd2a92f-1	An upgraded collector did not re-send the correction window.	calendar	green	6.44	-	green	12.34	-
+102	180fec3-1	A dependency cap prevented compatible collector upgrades.	tooling	green	6.85	-	green	9.70	-
+103	beb5392-1	Claude 5.x Sonnet and Haiku were mislabeled.	models	green	7.14	-	caught	4.57	feed.test.tsx > renders session time, mentions, models and price from the same activity
+104	db6db4e-1	Outdated collectors could still submit inaccurate usage.	shape	caught	0.66	protocol-invariants.test.ts rejects collectors below the supported version floor.	caught	0.65	protocol-invariants.test.ts > enforces strict total order and rejects prereleases and leading zeros
+105	cc44d32-1	Settings fields overflowed narrow viewports.	layout	green	6.25	-	green	12.96	-
+106	bdf3876-1	Old clients could no longer read queued upgrades.	durability	green	6.87	-	green	9.04	-
+107	029de26-1	A failed initial profile read left settings stuck loading.	errors	green	6.35	-	caught	4.01	api.test.ts > distinguishes unavailable profile and recap data from a real empty week
+108	029de26-2	A save failure left the settings form unusable.	errors	green	6.68	-	caught	6.28	profile.test.tsx > reports failed settings writes and unlocks the form
+109	029de26-3	The activation flow reported browser events without consent.	consent	green	12.20	-	caught	4.33	api.test.ts > reports recent output on totals failure and schedules analytics only with consent
+110	f3659cd-1	CLI submissions could emit lifecycle analytics without browser consent.	consent	green	6.45	-	caught	4.08	api.test.ts > keeps corrections source-specific and never treats a successful upload as analytics consent
+111	f3659cd-2	Malformed collector versions passed comparisons.	shape	caught	0.77	protocol-invariants.test.ts rejects malformed and prerelease semver suffixes.	caught	1.09	protocol-invariants.test.ts > enforces strict total order and rejects prereleases and leading zeros
+112	0a160a3-1	Browser analytics ran before consent had been established.	consent	green	6.55	-	caught	4.81	analytics-consent.test.ts > withdraws persistence immediately and starts a fresh identity only after renewed consent
+113	0a160a3-2	Server-side lifecycle events outlived consent withdrawal.	consent	green	6.78	-	caught	4.13	analytics-consent.test.ts > keeps capture and identification silent without affirmative server consent
+114	d43f785-1	A stale refresh response could replace a newer token for the same account.	identity	green	6.91	-	green	7.21	-
+115	95db233-1	Account removal could finish with only some data deleted.	durability	green	7.47	-	caught	4.13	migration-contracts.test.ts > keeps account removal atomic and clears public links without cascading auth deletion
+116	95db233-2	Accounts without handles could not be deleted.	shape	green	6.99	-	caught	5.28	api.test.ts > keeps profile writes scoped to the current active account and its actual sync state
+117	362fed0-2	Imports dropped the period, model list or total cost from newer rows.	shape	green	5.99	-	caught	4.27	import.test.ts > keeps committed posts visible and names only failed days for retry
+118	362fed0-3	A failed upload left import busy.	errors	green	8.37	-	caught	4.92	import.test.ts > keeps committed posts visible and names only failed days for retry
+119	362fed0-4	Recap read errors appeared as empty usage.	errors	green	6.79	-	caught	4.03	api.test.ts > distinguishes unavailable profile and recap data from a real empty week
+120	362fed0-5	Recaps invented a primary model for empty usage.	models	green	6.26	-	caught	4.34	api.test.ts > distinguishes unavailable profile and recap data from a real empty week
+121	362fed0-6	Tied leaderboard entries fell off subsequent pages.	paging	green	6.55	-	caught	3.78	api.test.ts > round trips tied leaderboard pages and keeps off-page rank in the requested region
+122	362fed0-7	Malformed leaderboard cursors reached the database (#29, #36).	shape	green	6.36	-	caught	3.39	api.test.ts > round trips tied leaderboard pages and keeps off-page rank in the requested region
+123	33dfe3f-2	A failed login callback showed no recovery message.	errors	green	6.83	-	green	9.55	-
+124	33dfe3f-4	Mail delivery failures were treated as success.	errors	green	6.04	-	caught	3.91	api.test.ts > surfaces rejected comment mail with provider deduplication
+125	33dfe3f-5	Idempotency keys went into email headers instead of delivery options.	durability	green	6.40	-	caught	4.20	api.test.ts > surfaces rejected comment mail with provider deduplication
+126	e9de4ca-3	Stale reads could undo optimistic notification updates.	stale	caught	4.04	Notification state tests failed on stale reads after a decision or dropdown change.	caught	5.06	notifications.test.ts > refreshes counts and suggestions after choosing Approve
+127	68e6fb7-1	Late usage from the preceding sync day was lost.	calendar	caught	6.82	sync-state.integration.test.ts fails to settle queued usage when the sync boundary advances.	caught	9.91	sync-state.integration.test.ts > keeps queued explicit retries strict through coalescing and outbox replay
+128	68e6fb7-3	Expired or disjoint queued dates blocked valid uploads.	calendar	green	6.12	-	green	8.50	-
+129	68e6fb7-4	Disabling auto-sync could start authentication or a push.	routing	green	6.68	-	green	8.12	-
+130	bbaef34-1	Deleted accounts retained their team URL and favicon (#166).	cleanup	green	8.02	-	caught	3.62	migration-contracts.test.ts > keeps account removal atomic and clears public links without cascading auth deletion
+131	bbaef34-2	Concurrent profile writes could repopulate a removed account.	stale	green	7.57	-	caught	3.97	api.test.ts > keeps profile writes scoped to the current active account and its actual sync state
+132	aef2755-1	Publishing failed on an ambiguous tarball path.	tooling	green	5.84	-	green	7.43	-
+133	e56daa1-1	A missing npm release version failed preflight.	tooling	green	6.41	-	green	7.45	-
+134	0a02393-1	Slow sync reads prevented CLI dashboard rendering.	errors	green	6.61	-	green	7.93	-
+135	a1380fe-1	The profile route loaded an incompatible ESM dependency (#160).	-	excluded	-	Failure required a different installed jsdom and Vercel runtime. Reversing source alone cannot reproduce the loader.	excluded	-	-
+136	905981a-1	Unpriced third-party usage was counted as free.	totals	caught	8.22	accounting-invariants.test.ts fails to omit unpriced provider totals.	caught	9.68	accounting-invariants.test.ts > keeps a priced model when another agent reports it without a price
+137	ee484a3-1	CLI verification lost its return path during sign-in.	routing	green	6.60	-	caught	5.72	api.test.ts > preserves explicit destinations across sign-in, retry and onboarding
+138	931c6a2-1	Declared SVG favicons lost to manifest icons.	fallback	green	7.17	-	caught	3.76	favicon-image.test.ts > prefers declared vectors without extra requests and falls back after an unusable or oversized head
+139	1abd993-1	Parsing untrusted favicon pages built unbounded DOMs.	limits	green	5.80	-	caught	4.95	favicon-image.test.ts > prefers declared vectors without extra requests and falls back after an unusable or oversized head
+140	d65c8b1-1	Sites offering only unsupported ICO icons lost the fallback icon.	fallback	green	5.66	-	caught	4.34	favicon-image.test.ts > prefers declared vectors without extra requests and falls back after an unusable or oversized head
+141	b471780-1	Reused icon responses escaped the smaller request budget.	limits	green	5.94	-	green	7.41	-
+142	debfe0e-1	Team badges distorted non-square icons.	layout	green	5.79	-	green	6.36	-
+143	bd82a0a-1	Device resolution could merge divergent records for the same day.	durability	green	9.35	-	green	6.37	-
+144	bde8f7f-1	Device operations accepted stale account identity.	identity	green	9.94	-	caught	3.35	api.test.ts > revalidates browser and CLI identity, distinguishing revoked access from an outage
+145	6075f6c-2	A skipped submission could look like a new commit.	durability	green	8.30	-	caught	3.89	migration-contracts.test.ts > serializes writes to a user-day before reading receipts and never replaces an accepted receipt
+146	f8485c2-1	Pending uploads could move between accounts.	identity	caught	6.98	__tests__/sync-state.integration.test.ts > skips only historical automatic regressions when replaying saved requests	caught	8.59	sync-state.integration.test.ts > skips only historical automatic regressions when replaying saved requests
+147	f8485c2-2	A refreshed token could overwrite another login.	identity	caught	6.67	__tests__/api.integration.test.ts > apiRequest — sliding token refresh > preserves a concurrent login when an earlier account's refresh response arrives	caught	12.26	api.integration.test.ts > preserves a concurrent login when an earlier account's refresh response arrives
+148	60fd5e2-1	Concurrent multi-device submissions could lose an aggregate (#24, #31).	durability	green	6.47	-	caught	3.51	migration-contracts.test.ts > serializes writes to a user-day before reading receipts and never replaces an accepted receipt
+149	60fd5e2-2	Replaying one accepted upload could write twice.	durability	green	6.28	-	caught	3.77	migration-contracts.test.ts > serializes writes to a user-day before reading receipts and never replaces an accepted receipt
+150	715a7fe-2	Regional leaderboard ranks included users outside the region.	paging	green	5.99	-	caught	3.31	api.test.ts > round trips tied leaderboard pages and keeps off-page rank in the requested region
+151	eaf5689-1	A cached leaderboard served stale ranks.	freshness	green	5.68	-	caught	3.05	api.test.ts > round trips tied leaderboard pages and keeps off-page rank in the requested region
+152	eaf5689-2	An authenticated read could use stale profile visibility.	identity	green	6.07	-	caught	3.59	api.test.ts > revalidates browser and CLI identity, distinguishing revoked access from an outage
+153	8235d0a-2	A redacted streak in a batch suppressed accessible users.	errors	green	6.55	-	caught	4.42	migration-contracts.test.ts > bounds paged feeds and isolates failures in batched account reads
+154	8235d0a-3	A declared image MIME type was accepted without checking the bytes.	shape	green	8.16	-	caught	3.79	api.test.ts > checks file content and the actual stored size even when a browser omits the media type
+155	8235d0a-4	Converted images bypassed payload validation.	limits	green	6.07	-	caught	4.12	api.test.ts > checks file content and the actual stored size even when a browser omits the media type
+156	8235d0a-5	A lookup failure invalidated a CLI identity instead of reporting an outage.	errors	green	6.12	-	caught	4.73	api.test.ts > revalidates browser and CLI identity, distinguishing revoked access from an outage
+157	8235d0a-6	Punctuation and underscores in searches changed match semantics.	shape	green	5.78	-	caught	5.67	api.test.ts > treats wildcard characters as literals across all public search fields
+158	8235d0a-7	Empty timezones broke profile updates.	shape	green	6.63	-	caught	4.04	api.test.ts > keeps profile writes scoped to the current active account and its actual sync state
+159	000acf3-1	A telemetry shutdown timeout could crash a completed command.	errors	green	6.54	-	green	6.99	-
+160	eafdd9f-1	Landing copy lost the product name.	guidance	green	6.76	-	green	7.31	-
+161	87f0754-1	Successful syncs could omit their scorecard.	errors	green	5.94	-	green	6.45	-
+162	924b06a-1	CLI login instructions pointed at the wrong action.	guidance	green	7.09	-	green	6.30	-
+163	924b06a-2	The Fable family was absent from the CLI scorecard.	models	green	7.27	-	green	6.14	-
+164	6c999da-1	The snapshot refresh schedule did not reach the application.	tooling	green	8.93	-	caught	3.53	deployment.test.ts > registers scheduled web jobs in the app project and points each to a route
+165	6c999da-3	Activation reporting lacked rate limiting.	limits	green	6.73	-	caught	3.34	api.test.ts > charges activation against a stable account quota only after consent
+166	66a08ec-1	Unsupported agent rows blocked remaining providers (#132).	shape	caught	4.39	CLI source integration and accounting invariants rejected mixed provider input.	caught	6.55	accounting-invariants.test.ts > keeps a priced model when another agent reports it without a price
+167	8770fa4-1	Onboarding could complete without a first sync.	durability	green	7.05	-	caught	3.93	api.test.ts > keeps profile writes scoped to the current active account and its actual sync state
+168	8548182-2	Per-process rate limits disappeared on restart.	limits	green	6.57	-	caught	4.68	api.test.ts > charges activation against a stable account quota only after consent
+169	8548182-3	Service-role usage writes failed on a fresh schema.	identity	green	7.51	-	caught	3.62	migration-contracts.test.ts > does not restore broad client access after column grants or lose the server's usage writes
+170	8548182-4	Social DELETE actions lacked corresponding rate limits (#26, #33).	-	excluded	-	Closed as fixed on a branch, but the named DELETE handlers on main still lack the social limit. No landed fix to reverse.	excluded	-	-
+171	2fdf606-1	A refresh extended a CLI token past its original lifetime.	identity	caught	2.73	The absolute token age check failed after refresh.	caught	6.33	safety-invariants.test.ts > rejects tampered tokens and enforces the 30-day absolute oiat ceiling across refreshes
+172	0c31e66-1	The following feed accepted unbounded page sizes.	limits	green	8.02	-	caught	4.28	migration-contracts.test.ts > bounds paged feeds and isolates failures in batched account reads
+173	38fe1e4-1	The consent overlay obscured navigation.	keyboard	green	6.59	-	green	6.74	-
+174	dae48d9-1	Rollback altered token buckets without audit evidence.	durability	green	7.04	-	caught	3.53	migration-contracts.test.ts > preserves recorded token buckets during both repair rollbacks and ordinary workspace uploads
+175	a87421e-1	Rollback left some audited token buckets unrestored.	durability	green	5.38	-	caught	3.62	migration-contracts.test.ts > preserves recorded token buckets during both repair rollbacks and ordinary workspace uploads
+176	fa4d00b-1	A rollback could overwrite rows from the corrected collector.	durability	green	5.81	-	caught	5.29	migration-contracts.test.ts > preserves recorded token buckets during both repair rollbacks and ordinary workspace uploads
+177	1be7c1d-1	A trusted correction could discard usage from other providers.	durability	green	5.76	-	caught	4.06	api.test.ts > keeps corrections source-specific and never treats a successful upload as analytics consent
+178	6e57d5b-1	A published CLI could not resolve its shared workspace package.	tooling	green	6.29	-	green	6.33	-
+179	64f80f7-1	Broken pipes hid nonzero CLI exits.	errors	green	6.57	-	green	6.62	-
+180	64f80f7-3	Automatic installation could not resolve Windows shims.	-	excluded	-	The CLI no longer installs ccusage via shell shims.	excluded	-	-
+181	c9e7100-1	The CLI submitted backfills outside the accepted date window.	calendar	caught	6.13	accounting-invariants.test.ts accepts dates older than the allowed backfill window.	caught	11.16	accounting-invariants.test.ts > rejects future dates and dates older than the 30-day backfill window
+182	be3edc1-1	A missing external collector made first run fail silently.	-	excluded	-	Local collector discovery was replaced with a bundled dependency.	excluded	-	-
+183	25de4bb-1	Piping CLI output into a closed reader crashed the process.	errors	green	8.12	-	green	6.00	-
+184	ed65c1e-1	Feed thumbnail crops cut off uploaded images.	layout	green	6.59	-	green	7.89	-
+185	f819bf3-1	Failed pushes did not report an accurate telemetry outcome.	events	green	7.41	-	interrupted	-	-
+186	e35ec0b-1	Unsafe profile links could be saved.	shape	green	7.79	-	caught	3.79	api.test.ts > keeps profile writes scoped to the current active account and its actual sync state
+187	713ba2c-1	Client-only values caused hydration mismatches.	hydration	green	6.92	-	caught	3.57	profile.test.tsx > renders a stable guest header and keeps client-only forms inert before hydration
+188	540d791-1	The inbox did not expose messages beyond its initial page.	paging	green	11.11	-	not-run	-	-
+189	11e7515-1	Sidebars omitted older output tokens.	paging	caught	4.63	PostgREST pagination tests lost lifetime totals after the first page.	caught	8.11	postgrest-pagination.test.ts > uses the full lifetime total across 1002 rows
+190	21d349e-1	Unpriced usage appeared as zero-dollar usage.	totals	green	7.01	-	caught	4.08	feed.test.tsx > renders session time, mentions, models and price from the same activity
+191	4a3d830-1	Completed usage was excluded from ranking by onboarding state.	visibility	green	5.58	-	caught	3.97	migration-contracts.test.ts > ranks verified public usage independently of onboarding and across day boundaries
+192	a3ec70b-1	The latest activity list sorted backfills by upload time.	calendar	green	9.41	-	not-run	-	-
+193	c87bf2d-1	Collapsing sidebars showed a horizontal scrollbar.	layout	green	5.70	-	not-run	-	-
+194	6b653c0-1	Browser route changes were missing pageview events.	events	green	6.75	-	not-run	-	-
+195	0b97fad-1	Sending a message blocked the starting interaction.	stale	caught	4.53	The inbox test lost the pending reply interaction.	caught	5.55	inbox.test.ts > refreshes on return without dropping history, a draft or a pending reply
+196	03e2921-1	Earlier comment threads were inaccessible after the page limit.	paging	caught	3.82	CommentThread pagination and cross-page reply tests failed.	caught	5.02	CommentThread.test.tsx > retries the next page and attaches later replies without duplicating earlier comments
+197	03e2921-2	Contribution details were inaccessible by keyboard.	keyboard	green	5.93	-	caught	6.94	profile.test.tsx > keeps an entry point in the calendar and cycles focus inside the image dialog
+198	364d3e4-1	GPT-5.5 Codex usage lacked pricing.	-	excluded	-	Static GPT pricing tables were removed when the CLI switched to upstream live prices.	excluded	-	-
+199	71edb0b-2	Large spend values were hard to read without grouping.	totals	green	5.86	-	caught	4.30	feed.test.tsx > renders session time, mentions, models and price from the same activity
+200	d33ee9e-1	One-time repair diagnostics polluted routine sync output.	-	excluded	-	The one-off native Codex repair and its logging path were removed.	excluded	-	-
+201	0995bc9-1	The analytics endpoint went through page middleware.	routing	green	8.29	-	caught	6.69	deployment.test.ts > keeps public reads open and applies session redirects only to page requests
+202	f5c8d22-1	Direct user reads exposed private columns (#82).	visibility	green	7.60	-	caught	6.69	migration-contracts.test.ts > does not restore broad client access after column grants or lose the server's usage writes
+203	f6e424d-1	Read-receipt updates could change attachment data.	visibility	green	7.80	-	caught	6.03	migration-contracts.test.ts > does not restore broad client access after column grants or lose the server's usage writes
+204	32851c7-1	Message attachments were not restricted to their uploader (#81).	identity	green	6.72	-	caught	5.41	api.test.ts > allows reading, acknowledging and replying by ID only in an existing conversation
+205	d0eb44c-1	The user feed ignored private-profile access (#80).	visibility	green	5.84	-	caught	10.40	api.test.ts > denies a private feed before fetching posts for a non-follower
+206	3068160-1	Overlapping fork histories inflated reported Codex usage (#87).	-	excluded	-	The native fork parser was removed. Current ccusage supplies daily totals without parent-session records.	excluded	-	-
+207	854e03d-1	The web app depended on an undeclared analytics package.	tooling	caught	1.39	Knip reported undeclared PostHog imports.	caught	2.08	Knip reported undeclared PostHog imports.
+208	a8d8a68-1	The released CLI could not load a transitive analytics module.	-	excluded	-	The historical transitive resolution requires the old package graph, absent from the frozen lockfile.	excluded	-	-
+209	9eb1de0-1	Leaderboard previews had outdated metadata.	guidance	green	8.11	-	not-run	-	-
+210	fef35af-1	Landing text lacked contrast.	layout	green	7.01	-	not-run	-	-
+211	b423248-1	Embed branding used the wrong mark.	layout	green	6.59	-	not-run	-	-
+212	8187c7a-1	Embedded stats diverged from the profile card.	totals	green	6.98	-	not-run	-	-
+213	4500059-1	Profile posts did not load for the requested user.	routing	green	7.27	-	caught	9.60	api.test.ts > shows the local New Year contribution and versions the card from the latest sync
+214	4500059-2	Pagination could append another user's posts.	routing	green	7.01	-	caught	4.74	feed.test.tsx > carries the profile owner into every paginated request
+215	81d909f-1	PATH lookup could choose the wrong collector binary.	-	excluded	-	The CLI uses the bundled collector and no longer searches PATH for ccusage.	excluded	-	-
+216	6748b98-1	Share cards fetched images outside public storage.	visibility	green	6.79	-	caught	5.35	post-page.test.ts > only fetches post artwork from the public post bucket
+217	13028ba-1	Direct messages did not require permission at insertion.	visibility	green	9.01	-	caught	5.17	migration-contracts.test.ts > does not restore broad client access after column grants or lose the server's usage writes
+218	b5781e8-1	The public crew list included private referrals.	visibility	green	6.84	-	caught	4.99	api.test.ts > shows the local New Year contribution and versions the card from the latest sync
+219	b133e17-1	Private statistics images were publicly cacheable.	visibility	green	8.89	-	caught	5.39	post-page.test.ts > limits private stats images to their owner and keeps them out of shared caches
+220	f5c9359-1	Serialized structured data was unsafe in a script element.	shape	green	7.22	-	not-run	-	-
+221	30d3872-1	A browser-only image converter broke server rendering.	hydration	caught	3.62	PostEditor, inbox, profile and post-page runtime imports fail without Worker or window.	caught	3.67	__tests__/runtime/PostEditor.test.tsx [ __tests__/runtime/PostEditor.test.tsx ]
+222	7b96552-1	A later schema definition stopped creating the application user on signup.	cleanup	green	7.54	-	caught	4.04	migration-contracts.test.ts > preserves profile provisioning whenever a signup trigger is redefined
+223	755d12b-1	Snapshot generation failed during a database outage.	errors	green	6.74	-	caught	4.39	api.test.ts > counts each real usage row once across short pages and degrades safely on snapshot failure
+224	486546c-2	Open stats silently undercounted spend past the first page.	paging	green	8.65	-	caught	4.59	api.test.ts > counts each real usage row once across short pages and degrades safely on snapshot failure
+225	41a0ee7-1	A computed segment revalidation value broke Next builds.	tooling	green	7.16	-	not-run	-	-
+226	4130c1b-1	Inconsistent migration versions blocked schema reconciliation.	-	excluded	-	The original linked migration version ledger is external. The files were renamed to match that database, which is outside this source-only gate.	excluded	-	-
+227	be8d90e-1	Compact mode removed the right sidebar.	layout	green	6.38	-	not-run	-	-
+228	9501aa3-1	Message history would not scroll in a constrained shell.	layout	green	7.04	-	not-run	-	-
+229	9501aa3-2	Collapsed navigation controls were inaccessible.	layout	green	6.38	-	not-run	-	-
+230	04730d1-1	An invalid Turbo key prevented configuration loading.	tooling	caught	0.15	Turbo rejected an unknown cache key in the root configuration.	caught	0.24	Turbo rejected an unknown cache key in the root configuration.
+231	9bbf3f9-1	Repeated pushes claimed new activity for unchanged usage.	-	excluded	-	The previous-cost delta and the no-change message were removed in the v2 CLI. Repeated requests now use per-date outcomes.	excluded	-	-
+232	4930f19-1	Blocking blob workers crashed client-side image processing.	tooling	green	7.09	-	caught	4.23	deployment.test.ts > serves app assets and share images in the intended origin (hosted=false)
+233	01acc0d-1	Feed relative dates were anchored to the wrong time.	calendar	green	6.07	-	caught	4.48	feed.test.tsx > renders session time, mentions, models and price from the same activity
+234	ea50f03-1	An invalid timezone could abort level recalculation.	calendar	green	5.67	-	caught	3.96	migration-contracts.test.ts > resolves user-local dates and handles invalid timezone values in the same block
+235	b9cb2b5-1	Radar reads used the wrong public origin.	-	excluded	-	The profile now calls computeRadarScores directly. There is no origin-dependent radar fetch.	excluded	-	-
+236	c2ce425-1	The post detail page showed duplicate sharing controls.	layout	green	6.57	-	caught	6.49	post-page.test.ts > applies the private post audience for owner and keeps previews private
+237	235ae31-1	The brand mark did not match across pages.	layout	green	7.30	-	not-run	-	-
+238	5c00894-1	Login replaced unrelated configuration fields.	durability	caught	7.18	Scheduler integration lost a saved date when renaming the account.	caught	9.65	scheduler.integration.test.ts > renaming preserves automation and an account switch removes it transactionally
+239	29bbb42-1	Account removal erased other users' related activity.	cleanup	green	6.24	-	caught	5.46	migration-contracts.test.ts > keeps account removal atomic and clears public links without cascading auth deletion
+240	3d8c947-1	Company-list filters were unusable on small screens.	layout	green	6.18	-	not-run	-	-
+241	a3bad50-1	Feed comment previews lost the author's identity.	shape	green	6.15	-	caught	6.26	api.test.ts > keeps comment and kudos previews independent of a busier neighbor and join shape
+242	1aa9fd4-2	Relative timestamps drifted from their intended reference.	calendar	green	5.83	-	caught	5.04	feed.test.tsx > renders session time, mentions, models and price from the same activity
+243	75e48c6-1	Keyboard navigation could escape modal dialogs.	keyboard	green	6.49	-	caught	5.57	profile.test.tsx > keeps an entry point in the calendar and cycles focus inside the image dialog
+244	372090e-1	Oversized client uploads failed at the hosting limit.	limits	green	8.55	-	not-run	-	-
+245	5af9dc5-1	A failed next page of notifications kept triggering pagination.	errors	green	6.57	-	not-run	-	-
+246	2bd7918-3	Guests could enter account-only pages in an invalid state.	visibility	green	7.16	-	caught	7.54	api.test.ts > preserves explicit destinations across sign-in, retry and onboarding
+247	2bd7918-6	Private messages exposed permanent public attachment links.	visibility	green	6.72	-	caught	7.26	api.test.ts > returns only signed links to the sender's private attachments
+248	2bd7918-7	One-click unsubscribe did not support POST.	routing	caught	3.87	api.test.ts cannot invoke the missing POST handler (TS7053).	caught	3.52	api.test.ts cannot invoke the missing POST handler (TS7053).
+249	2bd7918-8	Unsubscribe reported success after failed writes.	errors	green	6.67	-	caught	6.63	api.test.ts > unsubscribes only from mentions via GET
+250	06e407b-1	Seeding rewrote the local administrator setting.	tooling	green	7.11	-	not-run	-	-
+251	9de0c6d-1	Large usage histories exceeded the collector subprocess deadline.	limits	green	7.49	-	not-run	-	-
+252	61ed127-1	Invalid local configuration was accepted without validation.	tooling	green	7.26	-	caught	7.51	deployment.test.ts > derives local storage and API origins from one complete stack status
+253	bdade86-1	Local setup broke on alternate package-manager invocations.	tooling	green	6.75	-	not-run	-	-
+254	f88a37d-1	Profile and ranking endpoints regressed by fetching redundant rows.	limits	green	7.09	-	caught	7.92	api.test.ts > shows a restricted profile without reading private activity
+255	b5663a5-1	Padded model identifiers failed classification.	models	green	8.59	-	caught	5.57	feed.test.tsx > renders session time, mentions, models and price from the same activity
+256	325a8ad-1	Smart sync omitted a day at a seven-day gap.	calendar	green	6.82	-	not-run	-	-
+257	325a8ad-2	Latest activity used the insert timestamp instead of session day.	calendar	green	5.84	-	not-run	-	-
+258	992ccf6-1	Automatic sync overwrote titles edited by the user.	durability	green	6.61	-	caught	5.14	migration-contracts.test.ts > serializes writes to a user-day before reading receipts and never replaces an accepted receipt
+259	01d563e-1	Feed and leaderboard social previews lacked metadata.	guidance	green	6.74	-	not-run	-	-
+260	9ef7271-1	Onboarding mistook pre-existing sessions for a new sync.	-	excluded	-	Onboarding no longer waits for an increase against a starting session count. Existing usage now qualifies by design.	excluded	-	-
+261	7705851-1	New users were redirected to the wrong onboarding state.	routing	green	7.09	-	caught	8.86	api.test.ts > preserves explicit destinations across sign-in, retry and onboarding
+262	2d948f0-1	The landing canvas obscured text.	layout	green	6.95	-	not-run	-	-
+263	77e8b47-1	Auth signups failed to provision application users (March incident).	cleanup	green	7.04	-	caught	8.11	migration-contracts.test.ts > preserves profile provisioning whenever a signup trigger is redefined
+264	77e8b47-3	Restricted profiles did not show the allowed limited view.	visibility	green	7.31	-	caught	9.80	api.test.ts > shows a restricted profile without reading private activity
+265	86b9e9c-1	External preview clients could not load social images.	tooling	green	7.19	-	caught	6.59	deployment.test.ts > serves app assets and share images in the intended origin (hosted=false)
+266	119a1cf-1	Codex-only usage was lost when Claude data was absent.	collectors	caught	4.75	ccusage-sources.integration.test.ts fails to collect non-Claude sources independently.	caught	4.54	accounting-invariants.test.ts > keeps a priced model when another agent reports it without a price
+267	42da4ca-1	Message and comment controls were inaccessible at small sizes.	layout	green	6.70	-	not-run	-	-
+268	f67e38a-1	Threaded comment lookups lacked a supporting index.	limits	green	6.02	-	not-run	-	-
+269	24b71d2-1	Providers reported incompatible input and output token totals.	accounting	caught	7.42	CLI token conservation and released source aggregation failed.	caught	7.25	accounting-invariants.test.ts > skips unpriced third-party models on Claude/Codex while conserving priced totals and reasoning tokens
+270	7c45330-1	The pending-post nudge disappeared outside My Sessions.	routing	green	6.16	-	caught	9.39	feed.test.tsx > recovers from a failed first read and refreshes pending posts even outside the personal tab
+271	505c60d-1	Cached Codex input was counted twice.	accounting	caught	6.44	Codex pricing integration reported incorrect token totals.	caught	6.34	ccusage-pricing.integration.test.ts > logs Codex tokens and LiteLLM API spend for the complete GPT-5.6 family
+272	cc0a8b5-1	The pending-post list went stale after switching tabs.	freshness	green	6.72	-	caught	6.37	feed.test.tsx > recovers from a failed first read and refreshes pending posts even outside the personal tab
+273	871da29-1	Comment notifications could end before the asynchronous email send completed.	delivery	green	8.72	-	not-run	-	-
+274	735fc02-1	Mention deduplication could not see existing notifications under RLS.	visibility	green	8.14	-	not-run	-	-
+275	c945682-1	Empty MIME types caused valid HEIC uploads to fail.	shape	green	7.93	-	caught	7.43	api.test.ts > checks file content and the actual stored size even when a browser omits the media type
+276	c945682-2	Failed image uploads were not visible to the editor.	errors	green	6.46	-	not-run	-	-
+277	329726e-1	GPT model names disappeared from activity cards.	models	green	5.87	-	caught	6.38	feed.test.tsx > renders session time, mentions, models and price from the same activity
+278	2bc75c5-1	Seeded accounts appeared on public surfaces.	visibility	green	8.06	-	caught	7.14	api.test.ts > counts each real usage row once across short pages and degrades safely on snapshot failure
+279	2bc75c5-2	Public post pages redirected guests.	routing	green	7.22	-	caught	4.75	deployment.test.ts > keeps public reads open and applies session redirects only to page requests
+280	d06b2eb-1	Per-model cost was inferred instead of reading breakdown data.	accounting	caught	4.01	CLI pricing and aggregation failed on per-model costs.	caught	3.98	accounting-invariants.test.ts > keeps a priced model when another agent reports it without a price
+281	3438965-1	Completeness tracks ignored the current theme.	theme	green	7.52	-	not-run	-	-
+282	74a3687-1	Post descriptions lost mention tags.	models	green	8.42	-	caught	5.62	feed.test.tsx > renders session time, mentions, models and price from the same activity
+283	74a3687-2	Paragraph breaks disappeared in activity descriptions.	layout	green	7.31	-	not-run	-	-
+284	f554f87-1	Streak calculation used UTC instead of the user's day.	calendar	green	7.04	-	caught	5.25	migration-contracts.test.ts > resolves user-local dates and handles invalid timezone values in the same block
+285	2a972ec-1	Admin aggregates included dummy users.	visibility	green	6.78	-	caught	5.68	api.test.ts > includes tomorrow's local spend in lifetime totals and rejects partial admin history
+286	65af3be-1	Editing a post sent repeated mention notifications.	delivery	green	7.48	-	not-run	-	-
+287	eac6c44-1	Clickable controls lacked a pointer affordance.	layout	green	7.01	-	not-run	-	-
+288	330214f-1	Mobile actions lacked accessible labels or usable touch targets.	keyboard	green	6.93	-	caught	6.05	profile.test.tsx > keeps an entry point in the calendar and cycles focus inside the image dialog
+289	4e5f4df-1	An incompatible collector package broke installation.	-	excluded	-	The CLI no longer installs an unpinned package through npx or bunx. The v18 package protocol failure is external.	excluded	-	-
+290	f659cd6-1	Downloaded recap text was too small to read.	layout	green	6.94	-	not-run	-	-
+291	721b9b5-1	Recap backgrounds depended on missing assets (#3).	layout	green	7.04	-	not-run	-	-
+292	b8fa3c1-1	Activity cards displayed the wrong model.	models	green	6.11	-	caught	5.68	feed.test.tsx > renders session time, mentions, models and price from the same activity
+293	b8fa3c1-2	Daily rankings omitted users across timezone boundaries.	calendar	green	6.11	-	caught	6.09	migration-contracts.test.ts > ranks verified public usage independently of onboarding and across day boundaries
+294	2fb6042-1	SVG avatars failed to render through the image optimizer.	layout	green	8.47	-	not-run	-	-
+295	2fb6042-2	Kudos avatars and comment author details were missing.	shape	green	6.47	-	caught	6.36	api.test.ts > keeps comment and kudos previews independent of a busier neighbor and join shape
+296	2afa844-1	Large histories caused the earlier CLI to time out.	limits	green	7.46	-	not-run	-	-
+297	94b31c1-1	Notification controls failed to expose unread activity.	freshness	green	8.26	-	not-run	-	-
+298	d6b031b-2	Username availability rejected a user keeping their own handle.	visibility	green	6.03	-	caught	5.77	api.test.ts > keeps profile writes scoped to the current active account and its actual sync state
+299	0fb7d2f-3	The batch streak calculation relied on a mutable search path.	visibility	green	5.99	-	caught	4.68	migration-contracts.test.ts > bounds paged feeds and isolates failures in batched account reads
+300	e4bc834-1	First-run CLI invocation was needlessly complex.	routing	green	9.33	-	not-run	-	-

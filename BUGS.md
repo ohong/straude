@@ -1,31 +1,52 @@
 # Historical bug replay
 
-The frozen checks retained all 35 development detections and caught at least
-114 more. The independent holdout gained one detection. The remaining
-development replays are still running.
+CI caught **189 of 285 replayable bugs** before the run stopped, up from
+74 at baseline. That is a confirmed minimum of 66.3%. **The 90% goal was
+missed.** Even if all 40 unfinished cases failed for the right reason,
+the total would be 229/285 (80.4%). The blind holdout gained one detection.
 
-| Matched cases | Before | After | Newly caught | Lost | Misses after |
+| Completed pairs | Before | After | Newly caught | Lost | Still missed |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Development | 35/225 (15.6%) | ≥149/225 | ≥114 | 0 | ≤76 |
+| Development | 35/185 (18.9%) | 149/185 (80.5%) | 114 | 0 | 36 |
 | Independent holdout | 39/60 (65.0%) | 40/60 (66.7%) | 1 | 0 | 20 |
+| Combined | 74/245 (30.2%) | 189/245 (77.1%) | 115 | 0 | 56 |
+
+I ran likely detections first. **The 245 completed pairs are biased toward
+catches.** Do not extrapolate the 77.1% result to all cases. The full
+development baseline was 35/225 (15.6%). The final pass confirmed at least
+149/225 (66.2%). The combined baseline was 74/285 (26.0%). All 40 unfinished
+cases had passed baseline CI. The run stopped during case 185. It received
+no score, and 39 more cases were never started on the final version.
 
 A catch requires a source reversal to make `bun run ci` fail for the original
 reason. Green and unrelated red runs both count as misses. The 15 exclusions
-remain in the inventory. Counting every exclusion as a miss gives 74/300 (24.7%) at baseline.
-The unit is a symptom. One fix can address several symptoms, so these are
-descriptive results on this sample.
+remain in the inventory. Across all 300 sampled symptoms, 189 detections are confirmed (63.0%).
+One fix can address several symptoms. The 225 development cases produce
+225 distinct sets of modified source files and contents. These counts measure
+symptoms, which can share a root cause.
 
 ## What changed the result
 
-The [development inventory](scripts/bug-replay/development.tsv) records the
-fix and symptom ordinal, group, the baseline, wall seconds and the failing
-check or exclusion reason. No check reads the inventory or reversal recipes.
+The [development inventory](scripts/bug-replay/development.tsv) records each
+fix ID and symptom ordinal, group, available outcomes, elapsed seconds and
+failure evidence or an exclusion reason. No check reads the inventory or reversal recipes.
+
+| Development group | Replayable | Before | Confirmed after | Green after | Unfinished |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Data shape, paging and freshness | 42 | 9 | 33 | 2 | 7 |
+| Saving data and recovery | 39 | 5 | 28 | 9 | 2 |
+| Navigation and UI | 39 | 2 | 17 | 5 | 17 |
+| Identity, access and consent | 36 | 3 | 31 | 4 | 1 |
+| Dates, models and totals | 30 | 9 | 23 | 3 | 4 |
+| Configuration and collection | 24 | 7 | 15 | 6 | 3 |
+| Communication and presentation | 15 | 0 | 2 | 7 | 6 |
 
 The baseline missed 190 development cases. The largest groups were layout
 (19), error handling (18), tooling (17), visibility (17) and data preservation
 (15). Layout and guidance often needed a visual or editorial judgment.
 I prioritized shared failure modes with an observable result in the existing
-gate. I did not pin CSS class names, page copy or exact source locations.
+gate. The checks are grouped by behavior, so one assertion can catch several
+reversals. The replay counts each reversal at most once. I did not pin CSS class names, page copy or exact source locations.
 
 - The web checks exercise real handlers and components with controlled data.
   They cover account access, consent changes while the SDK loads, pagination
@@ -43,6 +64,10 @@ gate. I did not pin CSS class names, page copy or exact source locations.
 No new guard exposed a confirmed live bug on pinned main or the newer main
 control. Case 170 remains a known gap. The DELETE limit described in its
 issue never landed on main, so no corresponding source reversal was possible.
+
+The largest confirmed development misses were guidance (6), tooling (6), errors (6), identity (3).
+The wrap-up request ended the run before another check cycle. No guard
+changed after the blind comparison. No score extrapolates to unsampled history.
 
 ## How the sample was fixed
 
@@ -143,10 +168,16 @@ historical imports for the comparison, tested analytics
 through its public entry point, narrowed SQL checks to applicable reads and
 removed a fallback pagination check already covered by the existing suite.
 
-The development baseline recorded 35 attributable failures, 188 green runs
-and two unrelated CLI timing failures (85 and 86). Four source edits
-introduced unrelated static errors in cases 99, 150, 186 and 197.
-Their revised ports passed baseline CI. The invalid edits received no credit.
+At baseline, 188 development cases passed and two failed unrelated CLI
+timing assertions (85 and 86). Case 85 gained credit when a busy post
+crowded out another post's comment preview in the new check. Case 86 passed
+the final run. Of the 114 development gains, 113 had passed at baseline.
+No unrelated red received credit. No timing failure was retried.
+
+Four earlier source ports introduced invalid static failures. An obsolete
+SDK option affected case 99, a redundant mutable binding affected 150 and
+unused variables affected 186 and 197. All four corrected variants passed
+the baseline. The four invalid attempts (7.56 s) were excluded.
 
 ## Timing and controls
 
@@ -166,14 +197,20 @@ every paired timing run on the same Mac with Bun 1.3.3 and Node 26.5.0.
 Both measurements fall within the 10% budget. The warm pairs alternated
 order. Machine load varied. These local times do not establish a speedup or
 predict hosted CI. The independent scorer's controls, taken at different
-times under different load, were 9.25 s and 15.67 s. The newer main
-`ea9101ee0385e16e194d87141faef6b8f5e72827` also passed all nine tasks with the
-frozen checks overlaid (7.75 s, three cached tasks). The scored tree stays
-on its original pin so the production inputs match.
+times under different load, were 9.25 s and 15.67 s. Main at `ea9101ee`
+also passed all nine tasks with the frozen checks overlaid (7.75 s, three cached tasks).
+The workspace UI comparison passed through `4cc4af15`. The full integration
+run on that newer revision was cancelled before it started.
+The scored tree stays on the original pin so the production inputs match.
 
-The development baseline took 1,693.35 s across the 225 valid recipes.
-This preserves 43 previous results (479.64 s) and adds 182 on this machine
-(1,213.71 s). The matched blind runs took 336.78 s and 467.54 s.
+Development CI wall times summed to 1,693.35 s for all 225 baseline
+runs and 1,082.80 s for 185 completed final runs. The baseline retained
+43 earlier results (479.64 s) and added 182 (1,213.71 s). The saved
+baseline used Bun 1.5.0 and Node 26.15.0 for cases 61–94 except 70.
+The other runs used Bun 1.3.3 and Node 26.5.0. The 182 cases from this
+session went from 20 detections to at least 116. The 43 carried over
+went from 15 to 33. Blind replays took 336.78 s and 467.54 s.
+Failures can stop CI early. Mutation totals do not measure CI overhead.
 
 ## Reproduce the development score
 
@@ -181,7 +218,8 @@ The [recipes](scripts/bug-replay/cases.mjs) reverse source only. The
 [runner](scripts/replay-bugs.mjs) operates on a disposable archive, restores
 each source file and refuses to overwrite results. From the repository root,
 use a fresh archive for each arm. For a focused replay replace the case list
-with specific development numbers.
+with specific development numbers. The commands below include the 40
+unfinished cases. Their final outcomes are unknown.
 
 ```sh
 set -eu
@@ -198,9 +236,9 @@ for phase in baseline after; do
 done
 ```
 
-Inspect the failing assertions in each log before assigning credit. The
-scorer used fresh controls and a single full-gate worker. The development
-pass prioritized likely new catches. The holdout requires its independent
+Inspect the failing assertions in each log before assigning credit. I used
+fresh controls and one full-gate worker for the final development pass.
+I ran likely new catches first. The holdout requires its independent
 custodian and sealed manifest.
 
 The eight requested PR diffs yielded 422 protected paths. GitHub returned
