@@ -1,95 +1,188 @@
 # Historical bug replay
 
-Work in progress. The pinned main revision is `031872ad1743c2e08ae945d60a9413c0723de594`.
+The sealed holdout gained one detection. The 225-case development baseline is complete. The final development pass is running on the same frozen checks.
 
-| Sample | Completed | Caught | Green | Unrelated red | Excluded | Unfinished |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Development | 225 of 240 | 35 (15.6% of replayable) | 188 | 2 | 15 | 0 |
-| Blind holdout, original host | 60 of 60 | 43 (71.7%) | 17 | 0 reported | 0 | 0 |
-| Blind holdout, new host | 60 of 60 | 39 (65.0%) | 21 | 0 | 0 | 0 |
+| Matched cases | Before | After | Newly caught | Lost | Misses after |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Development | 35/225 (15.6%) | Pending | — | — | — |
+| Independent holdout | 39/60 (65.0%) | 40/60 (66.7%) | 1 | 0 | 20 |
 
-These are baseline results only. The new checks cover account boundaries,
-consent, pagination, data integrity, deployment and rendered user flows.
-The two holdout rows use different reversals. Only the new set can be paired.
+A catch requires a source reversal to make `bun run ci` fail for the original
+reason. Green and unrelated red runs both count as misses. The 15 exclusions
+remain in the inventory. Counting every exclusion as a miss gives 74/300 (24.7%) at baseline.
+The unit is a symptom. One fix can address several symptoms, so these are
+descriptive results on this sample.
 
-## Evidence
+## What changed the result
 
-- [Development inventory](scripts/bug-replay/development.tsv) lists all 240 cases, symptoms, provisional groups, status, seconds and failure evidence or exclusion reasons. The first seven characters of each ID identify the original fix candidate. The suffix numbers its symptoms from one.
-- [Holdout IDs](scripts/bug-replay/holdout.txt) lists cases 1–60 in order. Only IDs are included. The original custodian ran the sealed reversals against unchanged tests, with 12 direct and 48 ported reversals. The sealed manifest SHA-256 is `d5651049f0a90bffa0fca75aff16cfb542aa8b6fd75d54511c596e9a49eeafca`. Preserve that set outside the development checkout. The IDs alone cannot reproduce its patches. If the custodian cannot recover the same set, report any replacement as a different experiment.
-- [Other candidates](scripts/bug-replay/unsampled.tsv) records the remaining 164 symptoms. [Screening notes](scripts/bug-replay/screened-out.tsv) include separate test-only, retired workflow and dependency changes from the recent history review.
-- [Source reversals](scripts/bug-replay/cases.mjs) and the [runner](scripts/replay-bugs.mjs) cover the development sample only. The replacements describe how to introduce a fault. They are never used as assertions or added to CI.
+The [development inventory](scripts/bug-replay/development.tsv) records the
+fix and symptom ordinal, group, the baseline, wall seconds and the failing
+check or exclusion reason. No check reads the inventory or reversal recipes.
 
-The inventory drew on 858 commits (711 non-merge), 43 issues and the incident
-notes. The March signup incident is represented. The April production schema
-drift involved a linked database state that source changes alone cannot recreate.
-The 464 candidates count separate symptoms, including several fixed together.
-Sort by the SHA-256 of `<full base SHA>/<seven-character fix SHA>-<ordinal>`
-and take the lowest 300. Order these by newest first-parent landing on main,
-then topological history order and symptom ordinal. The newest 60 form the
-holdout. The split falls within one large change, so it separates symptoms but
-does not guarantee disjoint commits. Keep this draw fixed.
+The baseline missed 190 development cases. The largest groups were layout
+(19), error handling (18), tooling (17), visibility (17) and data preservation
+(15). Layout and guidance often needed a visual or editorial judgment.
+I prioritized shared failure modes with an observable result in the existing
+gate. I did not pin CSS class names, page copy or exact source locations.
 
-## Review of the original sample
+- The web checks exercise real handlers and components with controlled data.
+  They cover account access, consent changes while the SDK loads, pagination
+  with ties and short pages, failed reads and writes, image handling, activity
+  cards, keyboard navigation and local day boundaries.
+- Configuration checks exercise hosted and local policies and verify that
+  scheduled paths resolve. The SQL checks inspect definitions across migrations,
+  including profile provisioning, access grants, receipt handling and token
+  preservation. They are structural checks. They cannot establish runtime
+  Postgres behavior or detect every equivalent SQL rewrite.
+- The checks use existing Vitest jobs. Many faults were valid typed programs
+  with incorrect observable behavior. Neither the app nor the CLI changed.
+  No new job, database, dependency, retry, skip or timeout was added.
 
-The IDs preserve the draw even when a commit described the change but did
-not contain the source fix. The initial settings error state (107) landed in
-`f5c8d22`, the timezone-aware streak SQL (284) in `0e82786`, and the batch
-streak search path (299) in `4130c1b`. Their current ports target the server
-settings view and the later RPC definitions.
+No new guard exposed a confirmed live bug on pinned main or the newer main
+control. Case 170 remains a known gap. The DELETE limit described in its
+issue never landed on main, so no corresponding source reversal was possible.
 
-Four of 19 proposed exclusions have current equivalents. In addition to
-107, these are the missing fallback on ICO-only sites (140), authorizing
-mixed-source legacy corrections (177), and duplicate share controls on post
-detail (236). The inventory explains each of the 15 remaining exclusions.
-The digest and native collector were removed in `7c880ca` and `265cb01`.
-The v2 CLI dropped previous-cost messaging in `60fd5e2`. Case 170 has
-no landed DELETE limit to reverse. No replacement cases were drawn.
+## How the sample was fixed
 
-## Run record
+The saved study used 858 commits (711 non-merge), 43 issues and incident notes
+through `031872ad1743c2e08ae945d60a9413c0723de594`. The March signup incident
+is included. The April schema drift depended on the state of a linked database.
+Changing repository source alone cannot reproduce it.
 
-Each completed case ran `bun run ci` once on an isolated copy. The gate runs the
-migration check and Turbo's knip, lint, typecheck and test tasks. The unmodified
-controls passed all nine tasks. No database, hosted job or new service was used.
+The 464 distinct candidate IDs cover 289 commits. Hash
+`<full pinned SHA>/<seven-character fix SHA>-<one-based symptom ordinal>`
+with SHA-256 and take the lowest 300. Sort those by newest first-parent
+landing, then topological order and ordinal. The newest 60 are the holdout.
+I recomputed the selection and order and verified all 300 IDs. The split
+falls within one large change. Some development and holdout symptoms share
+a commit. [Unsampled candidates](scripts/bug-replay/unsampled.tsv) and
+[screening decisions](scripts/bug-replay/screened-out.tsv) are retained.
 
-| Local measurements | Clean control | Warm control | Completed mutation wall time |
+Review returned four of 19 proposed exclusions to the sample. They cover the
+initial settings error (107), an ICO-only fallback (140), corrections spanning
+providers (177) and duplicate sharing controls (236). The original IDs stay
+fixed even where the source fix landed elsewhere. The settings fix landed in
+`f5c8d22`, the timezone-aware streak SQL (284) in `0e82786` and the batch
+streak search path (299) in `4130c1b`. Each remaining exclusion has its own
+reason. No substitute was drawn.
+
+### Blind comparison
+
+[Only the 60 IDs](scripts/bug-replay/holdout.txt) are in this checkout.
+The original host scored 43/60 (71.7%) using 12 direct reversals and 48 ports.
+Its sealed manifest was unavailable after the host transfer. Its SHA-256 was
+`d5651049f0a90bffa0fca75aff16cfb542aa8b6fd75d54511c596e9a49eeafca`.
+
+An independent scorer reconstructed the same ordered IDs, inferring the
+ordinal mapping for multi-fix commits. It sealed 25 direct reversals and 35
+ports before scoring either arm. The new manifest SHA-256 is
+`142ea281d62425f42a5d97366e181e78a6b1cf3d980e3cae1a3634e80c700703`.
+Only this matched pair measures transfer. The custodian verified the
+manifest, runner and unchanged production files. Individual patches and
+results stayed private. One reversal may already be mitigated elsewhere.
+It stays in the denominator.
+
+The matched holdout moved from 39/60 to 40/60 (+1.7 percentage points).
+All 39 previous detections retained the same failure signatures. Just one of
+the 21 baseline misses turned into a verified detection. Twenty stayed green,
+with no unrelated failures or exclusions. The scorer verified 122 control and
+mutation log hashes and all 120 restorations. This is limited evidence that
+the new checks generalize.
+
+## False alarms and historical checks
+
+I checked the 100 most recent first-parent PR merges through `ea9101ee`
+against the merged PR list. [The comparison](scripts/bug-replay/merged.tsv)
+records each merge, its first-parent result and newly failing assertions.
+For each of 17 groups I applied the relevant historical source inputs to
+the pinned harness and compared the new checks on both sides of the merge.
+Identical blob sets shared results, giving 192 distinct group snapshots.
+The SQL comparison used the entire migration directory at each revision.
+The harness kept other dependencies pinned. If a non-SQL module did not
+exist yet, its pinned version remained available. That makes comparisons
+at feature introductions less conclusive.
+
+Twenty-seven merged snapshots passed every group. Seventy-three were red on
+at least one modern expectation, often before a feature or fix existed. Only
+two merges introduced failures relative to their parents.
+
+- `81b5f50b` (#133) introduced three analytics failures. The older implementation
+  accepted capture without consent and initialized the browser SDK despite
+  withdrawal during loading. Later changes include `6c999dad` and `0a160a3b`.
+- `f277f07c` (#147) exposed a failed settings save without recovery and repeated
+  the first page of a tied leaderboard. Later fixes include `029de26f` and
+  `362fed0e`.
+
+I found no confirmed rejection of a good change in these comparisons.
+The replay used selected historical inputs in a fixed harness. I did not
+run 100 complete historical builds. The comparison cannot rule out false
+alarms from historical dependencies, missing modules
+or a failing expectation that masked a second failure. During development I
+restored missing historical imports for the comparison, tested analytics
+through its public entry point, narrowed SQL checks to applicable reads and
+removed a fallback pagination check already covered by the existing suite.
+
+The development baseline recorded 35 attributable failures, 188 green runs
+and two unrelated CLI timing failures (85 and 86). Four source edits
+introduced unrelated static errors in cases 99, 150, 186 and 197.
+Their revised ports passed baseline CI. The invalid edits received no credit.
+
+## Timing and controls
+
+The score uses the repository's `bun run ci` command. It runs the migration
+check plus Turbo's knip, CI lint, typecheck and test tasks. The frozen checks
+are at `e5f84d70d1d880c1161a8f96227364f37f73cea3`. All nine tasks passed in
+every paired timing run on the same Mac with Bun 1.3.3 and Node 26.5.0.
+
+| Wall seconds | Pinned main | Frozen checks | Change |
 | --- | ---: | ---: | ---: |
-| Bun 1.5.0, Node 26.15.0, cases 61–94 except 70 | 16.55 s | 8.33 s | 407.35 s |
-| Bun 1.3.3, Node 26.5.0, cases 143–153 | 9.14 s | Unmeasured | 73.58 s |
+| Clean archives, zero cached tasks | 14.87 | 12.55 | −15.6% |
+| Warm pair 1 | 7.12 | 7.75 | |
+| Warm pair 2 | 7.05 | 6.47 | |
+| Warm pair 3 | 6.97 | 6.71 | |
+| Warm median, four cached tasks | 7.05 | 6.71 | −4.8% |
 
-The original 44 development runs took 480.93 s. The original holdout ran
-for 579.972 s of Turbo time. Its replacement took 336.78 s wall time.
-The development baseline took 1,693.35 s across the matched recipes.
+Both measurements fall within the 10% budget. The warm pairs alternated
+order. Machine load varied. These local times do not establish a speedup or
+predict hosted CI. The independent scorer's controls, taken at different
+times under different load, were 9.25 s and 15.67 s. The newer main
+`ea9101ee0385e16e194d87141faef6b8f5e72827` also passed all nine tasks with the
+frozen checks overlaid (7.75 s, three cached tasks). The scored tree stays
+on its original pin so the production inputs match.
 
-Cases 85 and 86 failed unrelated CLI timing assertions. Both count as misses.
-Four earlier edits introduced unrelated static errors. Case 99 used an obsolete
-SDK option, 150 tripped prefer-const, and 186 and 197 left unused variables.
-The corrected source-only recipes all passed baseline CI. The discarded edits
-took 7.56 s in total and receive no credit.
+The development baseline took 1,693.35 s across the 225 valid recipes.
+This preserves 43 previous results (479.64 s) and adds 182 on this machine
+(1,213.71 s). The matched blind runs took 336.78 s and 467.54 s.
 
-## Resume on a fresh archive
+## Reproduce the development score
 
-Discard any interrupted archive as a source of results. From the repository
-root, use a new scratch directory. Supply development numbers to run one CI invocation at a time. It refuses to overwrite logs.
-Keep logs outside Git and verify the reason for every red before scoring.
+The [recipes](scripts/bug-replay/cases.mjs) reverse source only. The
+[runner](scripts/replay-bugs.mjs) operates on a disposable archive, restores
+each source file and refuses to overwrite results. From the repository root,
+use a fresh archive for each arm. For a focused replay replace the case list
+with specific development numbers.
 
 ```sh
-export R="$(mktemp -d /tmp/straude-replay.XXXXXX)"
-mkdir "$R/lab" "$R/logs" "$R/results"
-git archive 031872ad1743c2e08ae945d60a9413c0723de594 | tar -x -C "$R/lab"
-(cd "$R/lab" && bun install --frozen-lockfile)
-bun scripts/replay-bugs.mjs baseline 85 99 150
+set -eu
+for phase in baseline after; do
+  ref=031872ad1743c2e08ae945d60a9413c0723de594
+  if [ "$phase" = after ]; then ref=e5f84d70d1d880c1161a8f96227364f37f73cea3; fi
+  export R="$(mktemp -d /tmp/straude-replay.XXXXXX)"
+  mkdir "$R/lab" "$R/logs" "$R/results"
+  git archive "$ref" | tar -x -C "$R/lab"
+  (cd "$R/lab" && bun install --frozen-lockfile && bun run ci)
+  awk -F '\t' 'NR > 1 && $5 != "excluded" {print $1}' scripts/bug-replay/development.tsv |
+    xargs -n 1 bun scripts/replay-bugs.mjs "$phase"
+  printf '%s logs and results in %s\n' "$phase" "$R"
+done
 ```
 
-For selected cases, append their numbers to the command. Use `after` with
-explicit case numbers in a separate archive of the candidate revision once
-checks are frozen. Preserve today's tests and port moved source deliberately.
-The runner records exit status and time. Inspect the logs before updating the
-inventory. Never count an unrelated failure, retry a failure to improve the
-score, skip tests or widen timeouts.
+Inspect the failing assertions in each log before assigning credit. The
+scorer used fresh controls and a single full-gate worker. The development
+pass prioritized likely new catches. The holdout requires its independent
+custodian and sealed manifest.
 
-The eight PR diff checks yielded 422 protected paths. GitHub returned HTTP
-406 on the 325-file diff for #249, so its verified branch tip was diffed
-locally. The original holdout manifest was unavailable on the new machine.
-A separate custodian froze a new set on the same 60 IDs (25 direct reversals,
-35 ports). Its SHA-256 is `142ea281d62425f42a5d97366e181e78a6b1cf3d980e3cae1a3634e80c700703`.
-Report this pair separately from the original run.
+The eight requested PR diffs yielded 422 protected paths. GitHub returned
+HTTP 406 for #249, so I verified its 325-file diff locally against its branch
+tip. No changed path overlaps #249–#256. The study continues the existing
+draft branch. No merge, production deployment or database change is included.
