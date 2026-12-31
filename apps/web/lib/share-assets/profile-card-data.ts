@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { loadUsageTotals } from "@/lib/data/usage-totals";
 import { prettifyModel } from "@/lib/utils/post-share";
 import { formatDateKey } from "@/lib/utils/dates";
 
@@ -39,27 +40,6 @@ function resolvePrimaryModel(
   return topModel ? prettifyModel(topModel) : "Mixed models";
 }
 
-const PAGE_SIZE = 1_000;
-
-async function loadLifetimeOutputTokens(supabase: SupabaseClient, userId: string): Promise<number> {
-  let totalTokens = 0;
-  let lastDate: string | undefined;
-  while (true) {
-    const query = supabase
-      .from("daily_usage")
-      .select("date, output_tokens")
-      .eq("user_id", userId)
-      .order("date", { ascending: true })
-      .limit(PAGE_SIZE);
-    const { data, error } = await (lastDate ? query.gt("date", lastDate) : query);
-    if (error) throw new Error(`Unable to load lifetime output_tokens: ${error.message}`);
-    if (data.length === 0) return totalTokens;
-
-    for (const row of data) totalTokens += Number(row.output_tokens);
-    lastDate = data.at(-1)!.date;
-  }
-}
-
 export async function getProfileShareCardData(
   supabase: SupabaseClient,
   profile: ProfileRow
@@ -69,33 +49,31 @@ export async function getProfileShareCardData(
 
   const recentStart = new Date(today);
   recentStart.setDate(recentStart.getDate() - 29);
+  const recentStartStr = formatDateKey(recentStart);
 
   const heatmapStart = new Date(today);
   heatmapStart.setDate(heatmapStart.getDate() - 364);
 
-  const [{ data: contributionRows }, total_output_tokens, { data: recentRows }, { data: streakData }] =
+  const [{ data: usageRows }, { totalTokens: total_output_tokens }, { data: streakData }] =
     await Promise.all([
       supabase
         .from("daily_usage")
-        .select("date, cost_usd")
+        .select("date, cost_usd, output_tokens, models")
         .eq("user_id", profile.id)
         .gte("date", formatDateKey(heatmapStart))
         .order("date", { ascending: true }),
-      loadLifetimeOutputTokens(supabase, profile.id),
-      supabase
-        .from("daily_usage")
-        .select("date, output_tokens, models")
-        .eq("user_id", profile.id)
-        .gte("date", formatDateKey(recentStart)),
+      loadUsageTotals(supabase, profile.id),
       supabase.rpc("calculate_user_streak", { p_user_id: profile.id }),
     ]);
 
-  const contribution_data = (contributionRows ?? []).map((row) => ({
+  const rows = usageRows ?? [];
+  const contribution_data = rows.map((row) => ({
     date: row.date,
     cost_usd: Number(row.cost_usd),
   }));
 
-  const recent_output_tokens = (recentRows ?? []).reduce(
+  const recentRows = rows.filter((row) => row.date >= recentStartStr);
+  const recent_output_tokens = recentRows.reduce(
     (sum, row) => sum + Number(row.output_tokens),
     0
   );
@@ -107,8 +85,8 @@ export async function getProfileShareCardData(
     streak: typeof streakData === "number" ? streakData : 0,
     total_output_tokens,
     recent_output_tokens,
-    active_days_last_30: recentRows?.length ?? 0,
-    primary_model: resolvePrimaryModel(recentRows ?? []),
+    active_days_last_30: recentRows.length,
+    primary_model: resolvePrimaryModel(recentRows),
     contribution_data,
   };
 }
