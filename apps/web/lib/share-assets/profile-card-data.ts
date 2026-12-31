@@ -1,3 +1,4 @@
+import { loadUsageTotals } from "@/lib/data/usage-totals";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { prettifyModel } from "@/lib/utils/post-share";
 import { formatDateKey } from "@/lib/utils/dates";
@@ -39,27 +40,6 @@ function resolvePrimaryModel(
   return topModel ? prettifyModel(topModel) : "Mixed models";
 }
 
-const PAGE_SIZE = 1_000;
-
-async function loadLifetimeOutputTokens(supabase: SupabaseClient, userId: string): Promise<number> {
-  let totalTokens = 0;
-  let lastDate: string | undefined;
-  while (true) {
-    const query = supabase
-      .from("daily_usage")
-      .select("date, output_tokens")
-      .eq("user_id", userId)
-      .order("date", { ascending: true })
-      .limit(PAGE_SIZE);
-    const { data, error } = await (lastDate ? query.gt("date", lastDate) : query);
-    if (error) throw new Error(`Unable to load lifetime output_tokens: ${error.message}`);
-    if (data.length === 0) return totalTokens;
-
-    for (const row of data) totalTokens += Number(row.output_tokens);
-    lastDate = data.at(-1)!.date;
-  }
-}
-
 export async function getProfileShareCardData(
   supabase: SupabaseClient,
   profile: ProfileRow
@@ -73,7 +53,7 @@ export async function getProfileShareCardData(
   const heatmapStart = new Date(today);
   heatmapStart.setDate(heatmapStart.getDate() - 364);
 
-  const [{ data: contributionRows }, total_output_tokens, { data: recentRows }, { data: streakData }] =
+  const [{ data: contributionRows }, { totalTokens: total_output_tokens }, { data: recentRows }, { data: streakData }] =
     await Promise.all([
       supabase
         .from("daily_usage")
@@ -81,7 +61,7 @@ export async function getProfileShareCardData(
         .eq("user_id", profile.id)
         .gte("date", formatDateKey(heatmapStart))
         .order("date", { ascending: true }),
-      loadLifetimeOutputTokens(supabase, profile.id),
+      loadUsageTotals(supabase, profile.id),
       supabase
         .from("daily_usage")
         .select("date, output_tokens, models")

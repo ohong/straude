@@ -1,7 +1,6 @@
-import type { createClient } from "@/lib/supabase/server";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { fromMicrodollars, toMicrodollars } from "@/lib/usage-view";
 
-type SupabaseServerClient = Awaited<ReturnType<typeof createClient>>;
 const PAGE_SIZE = 1_000;
 type UsageTotalsRpcRow = {
   total_cost: number | string | null;
@@ -9,7 +8,7 @@ type UsageTotalsRpcRow = {
 };
 
 export async function loadUsageTotals(
-  supabase: SupabaseServerClient,
+  supabase: SupabaseClient,
   userId: string,
 ): Promise<{ totalTokens: number; totalCost: number }> {
   const usageTotalsRes = await supabase

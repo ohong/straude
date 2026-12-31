@@ -1,6 +1,6 @@
 import { queryLeaderboardRank } from "@/lib/data/leaderboard";
+import { loadUsageTotals } from "@/lib/data/usage-totals";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { fromMicrodollars, toMicrodollars } from "@/lib/usage-view";
 import { prettifyModel } from "@/lib/utils/post-share";
 import { formatDateKey } from "@/lib/utils/dates";
 
@@ -41,27 +41,6 @@ function resolvePrimaryModel(
   return topModel ? prettifyModel(topModel) : "—";
 }
 
-const PAGE_SIZE = 1_000;
-
-async function loadLifetimeCost(supabase: SupabaseClient, userId: string): Promise<number> {
-  let totalMicro = 0;
-  let lastDate: string | undefined;
-  while (true) {
-    const query = supabase
-      .from("daily_usage")
-      .select("date, cost_usd")
-      .eq("user_id", userId)
-      .order("date", { ascending: true })
-      .limit(PAGE_SIZE);
-    const { data, error } = await (lastDate ? query.gt("date", lastDate) : query);
-    if (error) throw new Error(`Unable to load lifetime cost_usd: ${error.message}`);
-    if (data.length === 0) return fromMicrodollars(totalMicro);
-
-    for (const row of data) totalMicro += toMicrodollars(row.cost_usd);
-    lastDate = data.at(-1)!.date;
-  }
-}
-
 export async function getGithubCardData(
   supabase: SupabaseClient,
   profile: ProfileRow
@@ -79,7 +58,7 @@ export async function getGithubCardData(
   const [
     { data: streakData },
     { data: recentRows },
-    total_cost,
+    { totalCost: total_cost },
     { data: levelRow },
     global_rank,
   ] = await Promise.all([
@@ -90,7 +69,7 @@ export async function getGithubCardData(
       .eq("user_id", profile.id)
       .gte("date", formatDateKey(heatmapStart))
       .order("date", { ascending: true }),
-    loadLifetimeCost(supabase, profile.id),
+    loadUsageTotals(supabase, profile.id),
     supabase
       .from("user_levels")
       .select("level")
