@@ -1,0 +1,29 @@
+commit	reason
+c05e81c	Local Supabase integration fixtures were load-sensitive (#214), tests only.
+96dea72	Inbox test signaled focus before prefetch, tests only.
+1d46868	Weekly review test label diverged from recap card, tests only.
+a82224b	Integration test expected repaired pairs to merge, tests only.
+d0d218d	Dependency patch set, no behavior rollback without reinstalling different third-party versions.
+5f1377a	A superseded GitHub workflow run failed the gate, old workflow removed.
+c6697c9	Runtime benchmark lacked bounded preparation, workflow removed.
+f288832	Experimental runtime could run without setup, workflow removed.
+2c8d7c6	Workspace fixture used an inconsistent date, tests only.
+1732070	Workspace permission comparison varied by timezone, tests only.
+2214592	Packaged signup used a fixed Mailpit endpoint, tests only.
+f972f80	Runtime checks used fixed database and mail endpoints, CI only.
+9bb8a12	Workspace fixture used the wrong local date, tests only.
+7c8bcf4	Browser analytics assertions leaked across projects, tests only.
+8e2aed6	Unusable depcheck report did not fail CI, workflow removed.
+290ea0c	Browser tests asserted outdated upload and profile flows, tests only.
+0bdd7d0	Browser checks accepted skipped journeys, old reporter removed.
+1cc40a3	Workers could race while building the tested CLI, tests only.
+911c186	Native test fixture permissions were applied after a read-only mount, tests only.
+9aad73f	Comparison fixture fell outside the team week, tests only.
+ca79a6f	Native fixture ownership varied across CI users, tests only.
+e18fe3b	Analytics fixtures shared one IP with CLI journeys, tests only.
+3987ba2	Disposable fixture credentials were not masked across CI steps, old workflow removed.
+b66a0ce	ESM test helper loading failed, tests only.
+1113825	Browser launch options were configured at the wrong scope, tests only.
+b80b56a	Packaged test used unsupported hook syntax, tests only.
+6fa0e65	Analytics fixture configuration leaked into runtime bindings, tests only.
+4f098f9	Browser analytics interfered with CLI journey, tests only.

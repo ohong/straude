@@ -1,0 +1,165 @@
+fix-ordinal	symptom
+cae2cae-3	Deletion left outstanding workspace invitations active.
+cae2cae-4	Late level updates could write after account deletion.
+194a4cd-1	Private levels and achievements were visible to unapproved readers.
+194a4cd-2	Direct reads exposed authors of anonymous prompts.
+194a4cd-5	Deleting a member left workspace sources connected.
+194a4cd-6	Merging through a third device could override a keep-separate decision.
+a88966c-2	A failed retry hid permanent rejections on other dates.
+a88966c-3	The CLI chart and weekly total used different date windows.
+0d0393f-1	Web deployments inherited an incompatible default Node major.
+45465de-1	Private session previews and share actions could reveal details to nonowners.
+45465de-5	An email link could open different conversation history and drafts from the inbox.
+45465de-6	A refresh failure could restore already-read notifications on other pages.
+55624e5-1	Anonymous prompt responses exposed author identity.
+55624e5-4	A conversation could not address an account without a username.
+55624e5-6	Follow decisions left stale counts and suggestions.
+55624e5-9	A delayed caption could overwrite newer text.
+55624e5-14	Settings accepted edits during a save and silently lost them.
+55624e5-16	Feed tabs lost scroll position on return.
+55624e5-17	Backfilled posts appeared in insertion order.
+55624e5-18	CLI dashboard windows used the wrong local date around New Year.
+55624e5-20	Ship Week counted the wrong signup window.
+55624e5-22	Leaderboard ties assigned the wrong rank.
+55624e5-24	Daylight saving changes merged dates on shared heatmaps.
+55624e5-25	Monthly recap previews lost the chosen period.
+55624e5-26	Stats previews or downloads stayed stale after a same-day sync.
+55624e5-28	Workspace creation and loading errors overwrote one another.
+55624e5-30	Keyboard users could not reach contribution details.
+55624e5-37	Incomplete usage data could trigger inactivity reminders.
+55624e5-39	Concurrent onboarding retries repeated suggested follows.
+3ba5375-1	Dry runs could install automatic sync.
+3ba5375-2	Lifetime output was labeled as weekly tokens.
+4f4abd9-5	Slow telemetry printed a shutdown warning.
+0b51830-1	Login printed a malformed success message for accounts without a username.
+0b51830-2	Upgrades lost queued dates or uploads saved against a server path.
+0b51830-4	A migration retry could overwrite newer dates without normal safeguards.
+0b51830-5	Interactive range uploads ignored the server's retry window.
+50a7fdc-4	Abandoned sync locks could survive process ID reuse.
+50a7fdc-8	Unpriced usage erased a priced instance of the same model.
+e41e319-1	The admin dashboard called estimated usage revenue.
+ba5920d-1	Local startup lost its environment or tried to run Bun commands under Node.
+8924a6d-4	An aborted radar scan could overlap its replacement.
+5fb8897-1	Weekly reviews missed agent rows after the first page.
+2a00d3a-1	Personal usage could lose totals under simultaneous updates.
+fa5aba3-1	Hook uninstallation could remove a command belonging to the user.
+912830d-1	Local migrations failed under symlinked temporary directories.
+914c037-1	Challenges showed the organizer as an ordinary member.
+8f97644-1	Lifetime output token totals stopped at the first page.
+372037b-1	A designated work source could send a public retry across timezone boundaries.
+6ec4660-1	A removed member could rejoin with an old invitation.
+183b952-1	Collector corrections ran before required migrations.
+3786585-1	Corrected readings from newer collectors could not replace inflated values.
+df9d94f-1	A snapshot could delete a newer omitted source.
+0169e44-1	Older collectors could overwrite newer readings.
+0169e44-2	Automatic merging could undo an explicit device decision.
+4c7ab7a-1	Public snapshots silently omitted later pages of aggregate data.
+4c7ab7a-2	A failed public stats read could be mistaken for fresh data.
+362fed0-1	Web import rejected current daily exports.
+33dfe3f-1	OAuth initiation errors were hidden.
+33dfe3f-3	CLI guidance reported the wrong backfill window.
+e9de4ca-1	Asynchronous results could replace newer searches.
+e9de4ca-2	Switching posts or conversations could mix drafts.
+e9de4ca-4	Changing tabs could leave a stale feed response visible.
+68e6fb7-2	A dry run could take a real sync lease.
+68e6fb7-5	Hook removal could erase unrelated commands in the same group.
+a90bf12-1	Analytics captures were lost across initialization and shutdown.
+ec9dbf7-1	An unpriced external model blocked an otherwise valid sync.
+68359d1-1	Loading the command palette reset page state.
+d0fcb01-1	Multiple favicon requests exceeded the aggregate download budget.
+debfe0e-2	A late load overwrote early edits to settings.
+715a7fe-1	Search degraded after the initial render moved to the server.
+2659916-1	An expired queued date discarded still-eligible days.
+6075f6c-1	Resync overwrote user-edited post titles.
+60fd5e2-3	A missing live price could silently post partial spend.
+60fd5e2-4	A transient network failure could discard uncommitted work.
+8235d0a-1	Direct writes could bypass server validation.
+8235d0a-8	Invalid leaderboard limits reached the query.
+38e2b0d-1	WebP post images crashed OG rendering.
+4315249-1	Agent-facing content was returned for the wrong negotiation state.
+6c999da-2	Activation events were recorded in the wrong lifecycle state.
+8548182-1	CLI approval was insufficiently bound to the requesting client.
+037425a-1	The following feed RPC trusted a caller-selected viewer.
+1d7a7c7-1	User profiles returned a partial lifetime cost.
+b337e12-1	SQL-only repair could rewrite historical usage from incomplete information.
+de37e8e-1	Cumulative Codex deltas inflated fork-heavy histories (#87).
+c991d67-1	Community prompts had incorrect voting and moderation behavior.
+64f80f7-2	Refreshes swallowed unrelated write errors.
+2d6b989-1	An expired session stranded a pending interactive push.
+3100a1c-1	Share renderers accepted storage URLs outside the intended bucket.
+af33e28-1	Clearing a profile field failed to persist.
+da71651-1	Avatar uploads went into the post-image bucket.
+83ef650-1	Verification trusted client-provided CLI code state.
+83d81fd-1	Streaks differed across profile, recap and sidebar (#100).
+c140cc6-1	GitHub avatars were missing from invitation previews.
+1e3443e-1	A stale analytics import broke dependency checks.
+53c05c1-1	Private post interactions were readable outside the parent audience (#79).
+53c05c1-2	New messages could use an unrelated thread to satisfy the conversation policy.
+53c05c1-3	Codex-only repair could erase mixed-model data.
+71edb0b-1	Most Used showed a preferred tier instead of the top model.
+4133a5d-1	Profile API responses included private metadata.
+e25e21b-1	Invalid user-feed filters were applied to broader queries.
+854e03d-2	Turbo stripped analytics environment values from builds.
+ee1d195-1	The landing ticker truncated cumulative totals.
+7bad944-1	The sidebar changed token semantics and was reversed in #78.
+15569e9-1	The all-time fallback returned only the first page of usage.
+8349ef3-1	Login opened a browser through a shell-interpreted command.
+6696a68-1	A private post detail was visible without approval.
+7a4abed-1	Accepting a referral created an unwanted reverse follow.
+10ea020-1	Join previews fetched unchecked avatar sources.
+f22f142-1	Radar data lacked the corresponding profile visibility check.
+3bce380-1	The following feed failed to check its authenticated viewer.
+dfb7ac8-1	The feed RPC trusted caller identity without verifying it.
+b5819e7-1	Private attachment reads exceeded the conversation audience.
+94fc66a-1	Attachment objects were accessible outside their intended audience.
+486546c-1	Required Supabase variables were stripped from builds.
+2fded54-1	Testimonial text was unreadable against its background.
+9501aa3-3	Missing days compressed the CLI bar chart.
+3fc0be8-1	The old web-import path could overwrite other devices.
+0ab18a7-1	Homepage instructions depended on a global CLI installation.
+29e7626-1	Sitemap generation required a live database during the build.
+7541415-1	Browser tabs used redundant titles.
+f501b0a-1	Leading @ prevented username matches.
+048e983-1	Authentication errors advised invoking an unavailable binary.
+a0b9d4f-1	The session-end hook blocked the host application.
+72b29ff-1	Fixed terminal colors were illegible on some themes.
+61d7e77-1	Rejected and shipped prompts remained on the community list.
+ff26443-1	Restricted profile joins rendered known commenters as anonymous.
+1aa9fd4-1	A feed query failure had no recovery action.
+701c75c-1	Contribution reads did not consistently apply profile access.
+701c75c-2	Path ownership checks accepted malformed paths.
+2bd7918-1	Exact-email searches disclosed private accounts.
+2bd7918-2	Follow lists ignored profile visibility.
+2bd7918-4	Notifications offered a filter the endpoint did not serve.
+2bd7918-5	Post edits could store non-application images.
+2a50564-1	Public configuration lookup failed in a browser bundle.
+afc817d-1	The local environment writer mishandled output formatting.
+747b6e4-1	A later update to the last pushed day was not picked up.
+19c4bbd-1	A smaller device scan overwrote larger saved totals.
+4259ba6-1	Windows could not resolve the external collector shim.
+7705851-2	The profile link after onboarding used the wrong account.
+7e956a3-1	Suggested friends displayed dummy accounts.
+7e956a3-2	Light theme preferences leaked onto the dark landing page.
+77e8b47-2	Email lookup used a client without access to the RPC.
+856b788-1	Visibility rules dropped valid suggested friends.
+17de7f6-1	Internal pages were indexed and public routes omitted from the sitemap.
+9373e9e-1	Message sends caused duplicate notifications.
+5b3a20a-1	Mobile layout blocked core interactions.
+c3a1421-1	CLI verification dropped its code across login.
+8e364fd-1	Dismissing one sync hid later pending posts.
+1c55672-1	Backfilled sessions appeared in upload order.
+0ba0265-1	HEIC conversion received an incompatible buffer type.
+0d353d0-1	Guest navigation broke between feed and leaderboard on phones.
+fcfa515-1	A landing feed join used an invalid TypeScript cast.
+2f25f3c-1	A collector format mismatch silently dropped Codex usage (#13).
+ffaba7b-1	The ticker did not scroll continuously.
+2b7bd60-1	Low-contrast completeness indicators were illegible.
+18c0dca-1	The landing ticker broke builds without a database.
+9aa59fc-1	Guests lost navigation when moving between public pages.
+86e5256-1	An unchecked union lookup broke the build.
+721b9b5-2	Recap downloads returned an invalid image (#3).
+4c35374-1	Editing a long description stopped at a stale character limit.
+8f4f39b-1	Interactive external package prompts stalled CLI collection.
+d6b031b-1	Users without a completed profile were trapped during onboarding.
+0fb7d2f-1	Login callbacks accepted unsafe redirect destinations.
+0fb7d2f-2	Browser responses omitted security headers.
