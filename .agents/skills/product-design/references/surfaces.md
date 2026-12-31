@@ -1,0 +1,15 @@
+# Pick the surface
+
+Load the row matching the entry point and viewer. Read the linked caller and the route or handler behind its main action. A similar visual treatment elsewhere is weaker evidence.
+
+| Surface | Question before editing | Start here |
+| --- | --- | --- |
+| Landing and signed-out pages | Can visitors understand the command, audience or sign-in requirement before they act? Check the fixed landing palette separately from guest app pages. | [Landing navigation](../../../../apps/web/components/landing/Navbar.tsx), [guest header](../../../../apps/web/components/app/shared/GuestHeader.tsx), [copy](copy.md) |
+| Login and first sync | Is the user signing in, waiting for a receipt or finishing setup? | [Login](../../../../apps/web/app/%28auth%29/login/page.tsx), [first sync states](surfaces-onboarding.md) |
+| App shell and feed | Can the viewer get back to the selected feed and continue reading after a failed load? | [Header](../../../../apps/web/components/app/shared/TopHeader.tsx), [mobile navigation](../../../../apps/web/components/app/shared/MobileNav.tsx), [feed](../../../../apps/web/components/app/feed/FeedList.tsx) |
+| Posts, comments and messages | Which object changes? Who can read it? Does cancel preserve the right draft and focus? | [Post editor](../../../../apps/web/components/app/post/PostEditor.tsx), [comments](../../../../apps/web/components/app/post/CommentThread.tsx), [inbox](../../../../apps/web/components/app/messages/MessagesInbox.tsx) |
+| Usage, review and import | Which days arrived? Which period, unit and source are shown? Can a partial result be retried? | [Usage](../../../../apps/web/components/app/usage/UsageView.tsx), [weekly review](../../../../apps/web/components/app/recap/WeeklyReview.tsx), [import](../../../../apps/web/app/%28app%29/settings/import/page.tsx) |
+| Leaderboard and company list | Is the row a verified public result, a level or a company policy? Can the narrow layout expose the same fact without nesting buttons in links? | [Leaderboard](../../../../apps/web/components/app/leaderboard/LeaderboardTable.tsx), [Prometheus table](../../../../apps/web/components/app/token-rich/PrometheusTable.tsx) |
+| Profile, settings and recap | Is this the owner, an accepted follower or an anonymous reader? Check public links separately from private PNG downloads. | [Settings](../../../../apps/web/components/app/settings/SettingsClient.tsx), [profile sharing](../../../../apps/web/components/app/profile/ProfileSharePanel.tsx), [recap](../exemplars/pr-recap-card.md) |
+| Workspaces | Is the person joining, connecting a source or leaving? Check when sharing begins and which contributions remain. | [Disclosure](../../../../apps/web/components/app/workspaces/SharingDisclosure.tsx), [join flow](../../../../apps/web/components/app/workspaces/JoinWorkspaceClient.tsx) |
+| Admin | Can the affected report fail independently? Check the chart, controls and error state in the admin theme with authorized or synthetic data. | [Dashboard](../../../../apps/web/app/admin/page.tsx), [range buttons](../../../../apps/web/app/admin/components/ChartPills.tsx) |

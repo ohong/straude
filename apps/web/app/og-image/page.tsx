@@ -24,8 +24,8 @@ export default function OGImagePage() {
         style={{
           width: 1200,
           height: 630,
-          background: "#050505",
-          color: "#F0F0F0",
+          background: "var(--landing-bg)",
+          color: "var(--landing-text)",
           fontFamily: "Inter, system-ui, sans-serif",
           display: "flex",
           flexDirection: "column",
@@ -64,7 +64,7 @@ export default function OGImagePage() {
             <svg
               viewBox="0 0 24 24"
               xmlns="http://www.w3.org/2000/svg"
-              fill="#DF561F"
+              fill="var(--app-accent)"
               width={36}
               height={36}
             >
@@ -104,7 +104,7 @@ export default function OGImagePage() {
             style={{
               fontFamily: "JetBrains Mono, monospace",
               fontSize: 20,
-              color: "#BBBBBB",
+              color: "var(--og-description)",
               margin: 0,
               maxWidth: 560,
               lineHeight: 1.5,
@@ -124,21 +124,21 @@ export default function OGImagePage() {
             fontFamily: "JetBrains Mono, monospace",
             fontSize: 14,
             lineHeight: 1.8,
-            color: "#AAAAAA",
+            color: "var(--og-terminal)",
             textShadow: "0 1px 6px rgba(0,0,0,0.7)",
             background: "rgba(0,0,0,0.45)",
             padding: "12px 16px",
             borderRadius: 4,
           }}
         >
-          <div style={{ color: "#F0F0F0" }}>&gt; npx straude</div>
+          <div style={{ color: "var(--landing-text)" }}>&gt; npx straude</div>
           <div>
-            Tokens: <span style={{ color: "#F0F0F0" }}>27.8M</span>
+            Tokens: <span style={{ color: "var(--landing-text)" }}>27.8M</span>
           </div>
           <div>
-            Est. Cost: <span style={{ color: "#DF561F" }}>$19.93</span>
+            Est. Cost: <span style={{ color: "var(--app-accent)" }}>$19.93</span>
           </div>
-          <div style={{ color: "#DF561F" }}>
+          <div style={{ color: "var(--app-accent)" }}>
             [OK] Streak: 18 days
           </div>
         </div>
@@ -151,7 +151,7 @@ export default function OGImagePage() {
             left: 80,
             fontFamily: "JetBrains Mono, monospace",
             fontSize: 16,
-            color: "#777777",
+            color: "var(--og-domain)",
             textShadow: "0 1px 4px rgba(0,0,0,0.5)",
           }}
         >

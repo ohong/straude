@@ -10,6 +10,12 @@
 
 **Trade-off:** PRs lose the automatic Linux and Windows packaged-CLI matrix. Database integration and browser tests also lose automatic coverage. Run them on demand with the local Supabase stack.
 
+## Keep web UI guidance beside the code it describes (2026-12-31)
+
+The [product design skill](../.agents/skills/product-design/SKILL.md) routes UI tasks to the accepted design principles, surface decisions and [web UI guide](../apps/web/components/ui/ui-skill.md). Component directories keep the existing import paths. Each guide explains when to use its control. The implementation owns its API and behavior, and one stylesheet owns web tokens.
+
+Copying prop tables into the skill would give agents a second version to keep in sync. A blanket ban on native controls would also flag search triggers and hidden form values. Web ESLint checks recognizable copies and literal styling mistakes. Reviewers still decide which interaction fits the task.
+
 ## Retire community prompts (2026-12-22)
 
 **Decision:** Remove the submission widget, `/prompts` page, admin inbox, and related APIs. Keep kudos and comments unchanged.

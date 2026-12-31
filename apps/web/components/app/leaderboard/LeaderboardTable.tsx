@@ -219,8 +219,7 @@ export function LeaderboardTable({
                 />
                 {entry.level ? (
                   <Badge
-                    variant="default"
-                    className="font-mono tabular-nums text-accent"
+                    variant="level"
                     title={`L${entry.level} · 30-day heat check`}
                   >
                     L{entry.level}

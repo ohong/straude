@@ -188,8 +188,8 @@ Database integration and Playwright browser tests require the local Supabase sta
 - **Landing components**: `apps/web/components/landing/`
 - **App components**: `apps/web/components/app/`
 - **Shared types**: `apps/web/types/index.ts`
-- **CSS variables**: Defined in `apps/web/app/globals.css` via `@theme inline`
-- **Accent color**: `#DF561F` — used only for interactive elements and emphasis
+- The [web UI guide](../apps/web/components/ui/ui-skill.md) lists shared controls. [styles.css](../apps/web/components/ui/styles.css) defines their tokens and themes. The app loads them through `app/globals.css`.
+- Use `accent` for interactive elements and emphasis.
 - **Server-side env vars**: Never use `NEXT_PUBLIC_` prefix for server-only values
 - **Security**: Never hardcode secrets; always use env vars via `.env.local`
 

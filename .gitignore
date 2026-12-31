@@ -70,6 +70,8 @@ og-variants/
 .firecrawl/
 
 AGENTS.md
+!/AGENTS.md
+!/.agents/skills/product-design/AGENTS.md
 
 # Waypoint state
 .codex/config.toml

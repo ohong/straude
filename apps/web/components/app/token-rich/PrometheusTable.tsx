@@ -119,7 +119,7 @@ export function PrometheusTable({
   return (
     <div>
       {/* Hero */}
-      <div className="relative overflow-hidden border-b border-border bg-[#0a0a0a]">
+      <div className="relative overflow-hidden border-b border-border bg-landing-backdrop">
         <Image
           src="/images/prometheus-hero.png"
           alt="Prometheus holding the flame of AI — classical oil painting"
@@ -128,22 +128,22 @@ export function PrometheusTable({
           className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-80"
           priority
         />
-        <div className="absolute inset-0 bg-gradient-to-r from-[#0a0a0a]/80 via-[#0a0a0a]/30 to-transparent" />
-        <div className="absolute inset-0 bg-gradient-to-t from-[#0a0a0a]/60 via-transparent to-transparent" />
+        <div className="absolute inset-0 bg-gradient-to-r from-landing-backdrop/80 via-landing-backdrop/30 to-transparent" />
+        <div className="absolute inset-0 bg-gradient-to-t from-landing-backdrop/60 via-transparent to-transparent" />
         <div className="relative px-6 pb-10 pt-12 sm:px-10 sm:pb-14 sm:pt-16 animate-[fade-in-up_0.7s_cubic-bezier(0.16,1,0.3,1)_both]">
           <h1 className="text-[clamp(2rem,5vw,3.5rem)] font-semibold leading-[1.05] tracking-[-0.03em] text-white">
             The Prometheus List
           </h1>
-          <p className="mt-4 max-w-lg text-sm leading-relaxed text-[#ccc]">
+          <p className="mt-4 max-w-lg text-sm leading-relaxed text-prometheus-body">
             Intelligence is the new fire. Work at companies with unlimited or very high AI usage budgets, verified from public sources.
           </p>
-          <p className="mt-2 font-[family-name:var(--font-mono)] text-[10px] uppercase tracking-widest text-[#888]">
+          <p className="mt-2 font-[family-name:var(--font-mono)] text-2xs uppercase tracking-widest text-landing-muted">
             Last updated Mar 20, 2026
           </p>
 
-          <blockquote className="mt-10 max-w-lg border-l-2 border-[#df561f] pl-4 text-sm italic leading-relaxed text-[#bbb]">
+          <blockquote className="mt-10 max-w-lg border-l-2 border-accent pl-4 text-sm italic leading-relaxed text-prometheus-quote">
             &ldquo;For any worker who is able to wield AI agents effectively in an organization, their compute budgets are just going to monotonically go up over time.&rdquo;
-            <cite className="mt-2 block text-xs font-semibold not-italic text-[#df561f]">&mdash; Aaron Levie, CEO of Box</cite>
+            <cite className="mt-2 block text-xs font-semibold not-italic text-accent">&mdash; Aaron Levie, CEO of Box</cite>
           </blockquote>
 
           {/* Actions */}
@@ -152,18 +152,18 @@ export function PrometheusTable({
               <button
                 type="button"
                 onClick={onSuggest}
-                className="inline-flex items-center gap-2 rounded-[4px] bg-[#df561f] px-5 py-2.5 text-sm font-semibold text-white transition-[filter] duration-150 hover:brightness-110 active:brightness-90"
+                className="inline-flex items-center gap-2 rounded-(--radius-control) bg-accent px-5 py-2.5 text-sm font-semibold text-white transition-[filter] duration-150 hover:brightness-110 active:brightness-90"
               >
                 + Add a company
               </button>
             )}
-            <span className="text-sm text-[#aaa]">
+            <span className="text-sm text-prometheus-muted">
               Did we make a mistake? Send corrections to{" "}
               <a
                 href="https://x.com/oscrhong"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="text-[#df561f] hover:underline"
+                className="text-accent hover:underline"
               >
                 @oscrhong
               </a>
@@ -175,11 +175,11 @@ export function PrometheusTable({
       {/* Filters */}
       <div className="flex flex-wrap gap-3 border-b border-border px-4 py-3 sm:flex-nowrap sm:items-center sm:justify-end sm:gap-4 sm:px-10 sm:py-4">
         <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-2">
-          <span className="font-[family-name:var(--font-mono)] text-[10px] uppercase tracking-widest text-muted">Location</span>
+          <span className="font-[family-name:var(--font-mono)] text-2xs uppercase tracking-widest text-muted">Location</span>
           <select
             value={countryFilter}
             onChange={(e) => setCountryFilter(e.target.value)}
-            className="appearance-none rounded-[4px] border border-border bg-subtle py-2 pl-3 pr-7 text-xs font-semibold text-foreground outline-none transition-colors focus:border-accent sm:py-1.5"
+            className="appearance-none rounded-(--radius-control) border border-border bg-subtle py-2 pl-3 pr-7 text-xs font-semibold text-foreground outline-none transition-colors focus:border-accent sm:py-1.5"
             aria-label="Filter by country"
             style={{ backgroundImage: "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 24 24' fill='none' stroke='%23888' stroke-width='2'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E\")", backgroundRepeat: "no-repeat", backgroundPosition: "right 8px center" }}
           >
@@ -190,11 +190,11 @@ export function PrometheusTable({
           </select>
         </div>
         <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-2">
-          <span className="font-[family-name:var(--font-mono)] text-[10px] uppercase tracking-widest text-muted">Stage</span>
+          <span className="font-[family-name:var(--font-mono)] text-2xs uppercase tracking-widest text-muted">Stage</span>
           <select
             value={stageFilter}
             onChange={(e) => setStageFilter(e.target.value as StageFilter)}
-            className="appearance-none rounded-[4px] border border-border bg-subtle py-2 pl-3 pr-7 text-xs font-semibold text-foreground outline-none transition-colors focus:border-accent sm:py-1.5"
+            className="appearance-none rounded-(--radius-control) border border-border bg-subtle py-2 pl-3 pr-7 text-xs font-semibold text-foreground outline-none transition-colors focus:border-accent sm:py-1.5"
             aria-label="Filter by stage"
             style={{ backgroundImage: "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 24 24' fill='none' stroke='%23888' stroke-width='2'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E\")", backgroundRepeat: "no-repeat", backgroundPosition: "right 8px center" }}
           >
@@ -204,11 +204,11 @@ export function PrometheusTable({
           </select>
         </div>
         <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-2">
-          <span className="font-[family-name:var(--font-mono)] text-[10px] uppercase tracking-widest text-muted">Policy</span>
+          <span className="font-[family-name:var(--font-mono)] text-2xs uppercase tracking-widest text-muted">Policy</span>
           <select
             value={policyFilter}
             onChange={(e) => setPolicyFilter(e.target.value as PolicyFilter)}
-            className="appearance-none rounded-[4px] border border-border bg-subtle py-2 pl-3 pr-7 text-xs font-semibold text-foreground outline-none transition-colors focus:border-accent sm:py-1.5"
+            className="appearance-none rounded-(--radius-control) border border-border bg-subtle py-2 pl-3 pr-7 text-xs font-semibold text-foreground outline-none transition-colors focus:border-accent sm:py-1.5"
             aria-label="Filter by policy"
             style={{ backgroundImage: "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 24 24' fill='none' stroke='%23888' stroke-width='2'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E\")", backgroundRepeat: "no-repeat", backgroundPosition: "right 8px center" }}
           >

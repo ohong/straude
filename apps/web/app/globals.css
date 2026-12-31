@@ -1,115 +1,7 @@
 @import "tailwindcss";
-
-:root {
-  --mobile-nav-height: 60px;
-  --app-shell-header-height: 56px;
-  --app-page-padding-x: 1rem;
-  --app-main-bottom-offset: calc(var(--mobile-nav-height) + env(safe-area-inset-bottom));
-  --app-left-panel-width: 0px;
-  --app-right-panel-width: 0px;
-  --app-messages-inbox-width: 320px;
-  --app-messages-bubble-max-width: 85%;
-  --app-messages-attachment-size: 80px;
-  --app-background: #ffffff;
-  --app-foreground: #111111;
-  --app-accent: #df561f;
-  --app-accent-foreground: #1a0500;
-  --app-secondary-blue: #7bd0e8;
-  --app-secondary-yellow: #fdffa4;
-  --app-border: #1b1b1b;
-  --app-muted: #686868;
-  --app-subtle: #f5f5f5;
-  --app-input: #ffffff;
-  --app-error: #c94a4a;
-  --app-highlight-row: rgba(223, 86, 31, 0.12);
-  --app-hover: rgba(223, 86, 31, 0.06);
-  --app-overlay: rgba(9, 9, 9, 0.48);
-  --landing-bg: #050505;
-  --landing-surface: #111111;
-  --landing-border: #222222;
-  --landing-text: #f0f0f0;
-  --landing-muted: #888888;
-  --landing-dim: #555555;
-  --landing-panel: rgba(255, 255, 255, 0.03);
-  --landing-hover: rgba(255, 255, 255, 0.05);
-}
-
-@media (min-width: 640px) {
-  :root {
-    --app-page-padding-x: 1.5rem;
-  }
-}
-
-@media (min-width: 880px) {
-  :root {
-    --app-messages-bubble-max-width: 72%;
-    --app-messages-attachment-size: 96px;
-  }
-}
-
-@media (min-width: 1180px) {
-  :root {
-    --app-left-panel-width: 15rem;
-    --app-right-panel-width: 20rem;
-  }
-}
-
-@media (min-width: 1440px) {
-  :root {
-    --app-right-panel-width: 20rem;
-  }
-}
-
-@media (min-width: 1024px) {
-  :root {
-    --app-main-bottom-offset: 0px;
-  }
-}
-
-html[data-theme="dark"] {
-  --app-background: #0a0a0a;
-  --app-foreground: #e0e0e0;
-  --app-accent: #df561f;
-  --app-accent-foreground: #1a0500;
-  --app-secondary-blue: #7bd0e8;
-  --app-secondary-yellow: #e0d97a;
-  --app-border: rgba(255, 255, 255, 0.10);
-  --app-muted: #888888;
-  --app-subtle: #111111;
-  --app-input: #111111;
-  --app-error: #ef7b7b;
-  --app-highlight-row: rgba(223, 86, 31, 0.18);
-  --app-hover: rgba(255, 255, 255, 0.04);
-  --app-overlay: rgba(0, 0, 0, 0.72);
-}
-
-
-@theme inline {
-  --color-background: var(--app-background);
-  --color-foreground: var(--app-foreground);
-  --color-accent: var(--app-accent);
-  --color-accent-foreground: var(--app-accent-foreground);
-  --color-secondary-blue: var(--app-secondary-blue);
-  --color-secondary-yellow: var(--app-secondary-yellow);
-  --color-border: var(--app-border);
-  --color-muted: var(--app-muted);
-  --color-subtle: var(--app-subtle);
-  --color-input: var(--app-input);
-  --color-error: var(--app-error);
-  --color-highlight-row: var(--app-highlight-row);
-  --color-hover: var(--app-hover);
-  --color-overlay: var(--app-overlay);
-  --font-sans: var(--font-main);
-  --font-mono: var(--font-mono);
-  --color-landing-bg: var(--landing-bg);
-  --color-landing-surface: var(--landing-surface);
-  --color-landing-border: var(--landing-border);
-  --color-landing-text: var(--landing-text);
-  --color-landing-muted: var(--landing-muted);
-  --color-landing-dim: var(--landing-dim);
-  --color-landing-panel: var(--landing-panel);
-  --color-landing-hover: var(--landing-hover);
-}
+@import "../components/ui/styles.css";
+@source not "../components/ui/**/*.md";
+@source not "../components/ui/lint.mjs";
 
 button:enabled {
   cursor: pointer;
@@ -150,7 +42,7 @@ body {
 }
 
 .animate-ticker {
-  animation: ticker 30s linear infinite;
+  animation: ticker var(--motion-ticker);
 }
 
 /* ---- Landing page animations ---- */
@@ -189,12 +81,12 @@ body {
 }
 
 .animate-fade-in-up {
-  animation: fade-in-up 0.7s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: fade-in-up var(--motion-enter);
   opacity: 0;
 }
 
 .animate-fade-in {
-  animation: fade-in 0.6s ease-out forwards;
+  animation: fade-in var(--motion-fade);
   opacity: 0;
 }
 

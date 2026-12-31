@@ -570,7 +570,7 @@ export default function SettingsClient({
           {error && <p role="alert" className="text-sm text-error">{error}</p>}
           {saved && <p role="status" className="text-sm text-accent">Settings saved.</p>}
 
-          <Button type="submit" disabled={saving} className="w-full py-3">
+          <Button type="submit" disabled={saving} size="tall" className="w-full">
             {saving ? "Saving\u2026" : "Save changes"}
           </Button>
 
