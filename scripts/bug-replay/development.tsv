@@ -37,7 +37,7 @@ case	fix-ordinal	symptom	provisional-group	baseline	seconds	evidence-or-exclusio
 96	aed8bfc-1	Truncated source logs could reduce private usage totals.	durability	green	6.50	-
 97	5ade2cf-1	Dashboards did not render before a username was chosen.	shape	green	6.78	-
 98	f79fdea-1	Status fallback dropped output tokens when the totals RPC failed.	totals	green	7.13	-
-99	d38ef5a-1	Withdrawing analytics consent left the SDK identity on disk.	consent	pending	-	-
+99	d38ef5a-1	Withdrawing analytics consent left the SDK identity on disk.	consent	green	6.64	-
 100	8dbcd40-1	Equivalent installations could double-count overlapping per-day usage.	durability	green	8.68	-
 101	dd2a92f-1	An upgraded collector did not re-send the correction window.	calendar	green	6.44	-
 102	180fec3-1	A dependency cap prevented compatible collector upgrades.	tooling	green	6.85	-
@@ -88,7 +88,7 @@ case	fix-ordinal	symptom	provisional-group	baseline	seconds	evidence-or-exclusio
 147	f8485c2-2	A refreshed token could overwrite another login.	identity	caught	6.67	__tests__/api.integration.test.ts > apiRequest — sliding token refresh > preserves a concurrent login when an earlier account's refresh response arrives
 148	60fd5e2-1	Concurrent multi-device submissions could lose an aggregate (#24, #31).	durability	green	6.47	-
 149	60fd5e2-2	Replaying one accepted upload could write twice.	durability	green	6.28	-
-150	715a7fe-2	Regional leaderboard ranks included users outside the region.	paging	other-red	1.29	The original port tripped prefer-const. The revised port also removes the redundant let.
+150	715a7fe-2	Regional leaderboard ranks included users outside the region.	paging	green	5.99	-
 151	eaf5689-1	A cached leaderboard served stale ranks.	freshness	green	5.68	-
 152	eaf5689-2	An authenticated read could use stale profile visibility.	identity	green	6.07	-
 153	8235d0a-2	A redacted streak in a batch suppressed accessible users.	errors	green	6.55	-
@@ -124,18 +124,18 @@ case	fix-ordinal	symptom	provisional-group	baseline	seconds	evidence-or-exclusio
 183	25de4bb-1	Piping CLI output into a closed reader crashed the process.	errors	green	8.12	-
 184	ed65c1e-1	Feed thumbnail crops cut off uploaded images.	layout	green	6.59	-
 185	f819bf3-1	Failed pushes did not report an accurate telemetry outcome.	events	green	7.41	-
-186	e35ec0b-1	Unsafe profile links could be saved.	shape	pending	-	-
+186	e35ec0b-1	Unsafe profile links could be saved.	shape	green	7.79	-
 187	713ba2c-1	Client-only values caused hydration mismatches.	hydration	green	6.92	-
 188	540d791-1	The inbox did not expose messages beyond its initial page.	paging	green	11.11	-
-189	11e7515-1	Sidebars omitted older output tokens.	paging	pending	-	-
+189	11e7515-1	Sidebars omitted older output tokens.	paging	caught	4.63	PostgREST pagination tests lost lifetime totals after the first page.
 190	21d349e-1	Unpriced usage appeared as zero-dollar usage.	totals	green	7.01	-
 191	4a3d830-1	Completed usage was excluded from ranking by onboarding state.	visibility	green	5.58	-
 192	a3ec70b-1	The latest activity list sorted backfills by upload time.	calendar	green	9.41	-
 193	c87bf2d-1	Collapsing sidebars showed a horizontal scrollbar.	layout	green	5.70	-
 194	6b653c0-1	Browser route changes were missing pageview events.	events	green	6.75	-
-195	0b97fad-1	Sending a message blocked the starting interaction.	stale	pending	-	-
+195	0b97fad-1	Sending a message blocked the starting interaction.	stale	caught	4.53	The inbox test lost the pending reply interaction.
 196	03e2921-1	Earlier comment threads were inaccessible after the page limit.	paging	caught	3.82	CommentThread pagination and cross-page reply tests failed.
-197	03e2921-2	Contribution details were inaccessible by keyboard.	keyboard	pending	-	-
+197	03e2921-2	Contribution details were inaccessible by keyboard.	keyboard	green	5.93	-
 198	364d3e4-1	GPT-5.5 Codex usage lacked pricing.	-	excluded	-	Static GPT pricing tables were removed when the CLI switched to upstream live prices.
 199	71edb0b-2	Large spend values were hard to read without grouping.	totals	green	5.86	-
 200	d33ee9e-1	One-time repair diagnostics polluted routine sync output.	-	excluded	-	The one-off native Codex repair and its logging path were removed.
@@ -145,25 +145,25 @@ case	fix-ordinal	symptom	provisional-group	baseline	seconds	evidence-or-exclusio
 204	32851c7-1	Message attachments were not restricted to their uploader (#81).	identity	green	6.72	-
 205	d0eb44c-1	The user feed ignored private-profile access (#80).	visibility	green	5.84	-
 206	3068160-1	Overlapping fork histories inflated reported Codex usage (#87).	-	excluded	-	The native fork parser was removed. Current ccusage supplies daily totals without parent-session records.
-207	854e03d-1	The web app depended on an undeclared analytics package.	tooling	pending	-	-
+207	854e03d-1	The web app depended on an undeclared analytics package.	tooling	caught	1.39	Knip reported undeclared PostHog imports.
 208	a8d8a68-1	The released CLI could not load a transitive analytics module.	-	excluded	-	The historical transitive resolution requires the old package graph, absent from the frozen lockfile.
-209	9eb1de0-1	Leaderboard previews had outdated metadata.	guidance	pending	-	-
+209	9eb1de0-1	Leaderboard previews had outdated metadata.	guidance	green	8.11	-
 210	fef35af-1	Landing text lacked contrast.	layout	green	7.01	-
-211	b423248-1	Embed branding used the wrong mark.	layout	pending	-	-
+211	b423248-1	Embed branding used the wrong mark.	layout	green	6.59	-
 212	8187c7a-1	Embedded stats diverged from the profile card.	totals	green	6.98	-
-213	4500059-1	Profile posts did not load for the requested user.	routing	pending	-	-
-214	4500059-2	Pagination could append another user's posts.	routing	pending	-	-
+213	4500059-1	Profile posts did not load for the requested user.	routing	green	7.27	-
+214	4500059-2	Pagination could append another user's posts.	routing	green	7.01	-
 215	81d909f-1	PATH lookup could choose the wrong collector binary.	-	excluded	-	The CLI uses the bundled collector and no longer searches PATH for ccusage.
-216	6748b98-1	Share cards fetched images outside public storage.	visibility	pending	-	-
+216	6748b98-1	Share cards fetched images outside public storage.	visibility	green	6.79	-
 217	13028ba-1	Direct messages did not require permission at insertion.	visibility	green	9.01	-
-218	b5781e8-1	The public crew list included private referrals.	visibility	pending	-	-
+218	b5781e8-1	The public crew list included private referrals.	visibility	green	6.84	-
 219	b133e17-1	Private statistics images were publicly cacheable.	visibility	green	8.89	-
-220	f5c9359-1	Serialized structured data was unsafe in a script element.	shape	pending	-	-
+220	f5c9359-1	Serialized structured data was unsafe in a script element.	shape	green	7.22	-
 221	30d3872-1	A browser-only image converter broke server rendering.	hydration	caught	3.62	PostEditor, inbox, profile and post-page runtime imports fail without Worker or window.
 222	7b96552-1	A later schema definition stopped creating the application user on signup.	cleanup	green	7.54	-
-223	755d12b-1	Snapshot generation failed during a database outage.	errors	pending	-	-
-224	486546c-2	Open stats silently undercounted spend past the first page.	paging	pending	-	-
-225	41a0ee7-1	A computed segment revalidation value broke Next builds.	tooling	pending	-	-
+223	755d12b-1	Snapshot generation failed during a database outage.	errors	green	6.74	-
+224	486546c-2	Open stats silently undercounted spend past the first page.	paging	green	8.65	-
+225	41a0ee7-1	A computed segment revalidation value broke Next builds.	tooling	green	7.16	-
 226	4130c1b-1	Inconsistent migration versions blocked schema reconciliation.	-	excluded	-	The original linked migration version ledger is external. The files were renamed to match that database, which is outside this source-only gate.
 227	be8d90e-1	Compact mode removed the right sidebar.	layout	green	6.38	-
 228	9501aa3-1	Message history would not scroll in a constrained shell.	layout	green	7.04	-
@@ -176,66 +176,66 @@ case	fix-ordinal	symptom	provisional-group	baseline	seconds	evidence-or-exclusio
 235	b9cb2b5-1	Radar reads used the wrong public origin.	-	excluded	-	The profile now calls computeRadarScores directly. There is no origin-dependent radar fetch.
 236	c2ce425-1	The post detail page showed duplicate sharing controls.	layout	green	6.57	-
 237	235ae31-1	The brand mark did not match across pages.	layout	green	7.30	-
-238	5c00894-1	Login replaced unrelated configuration fields.	durability	pending	-	-
+238	5c00894-1	Login replaced unrelated configuration fields.	durability	caught	7.18	Scheduler integration lost a saved date when renaming the account.
 239	29bbb42-1	Account removal erased other users' related activity.	cleanup	green	6.24	-
 240	3d8c947-1	Company-list filters were unusable on small screens.	layout	green	6.18	-
 241	a3bad50-1	Feed comment previews lost the author's identity.	shape	green	6.15	-
 242	1aa9fd4-2	Relative timestamps drifted from their intended reference.	calendar	green	5.83	-
 243	75e48c6-1	Keyboard navigation could escape modal dialogs.	keyboard	green	6.49	-
-244	372090e-1	Oversized client uploads failed at the hosting limit.	limits	pending	-	-
+244	372090e-1	Oversized client uploads failed at the hosting limit.	limits	green	8.55	-
 245	5af9dc5-1	A failed next page of notifications kept triggering pagination.	errors	green	6.57	-
 246	2bd7918-3	Guests could enter account-only pages in an invalid state.	visibility	green	7.16	-
-247	2bd7918-6	Private messages exposed permanent public attachment links.	visibility	pending	-	-
+247	2bd7918-6	Private messages exposed permanent public attachment links.	visibility	green	6.72	-
 248	2bd7918-7	One-click unsubscribe did not support POST.	routing	caught	3.87	api.test.ts cannot invoke the missing POST handler (TS7053).
 249	2bd7918-8	Unsubscribe reported success after failed writes.	errors	green	6.67	-
-250	06e407b-1	Seeding rewrote the local administrator setting.	tooling	pending	-	-
-251	9de0c6d-1	Large usage histories exceeded the collector subprocess deadline.	limits	pending	-	-
+250	06e407b-1	Seeding rewrote the local administrator setting.	tooling	green	7.11	-
+251	9de0c6d-1	Large usage histories exceeded the collector subprocess deadline.	limits	green	7.49	-
 252	61ed127-1	Invalid local configuration was accepted without validation.	tooling	green	7.26	-
-253	bdade86-1	Local setup broke on alternate package-manager invocations.	tooling	pending	-	-
+253	bdade86-1	Local setup broke on alternate package-manager invocations.	tooling	green	6.75	-
 254	f88a37d-1	Profile and ranking endpoints regressed by fetching redundant rows.	limits	green	7.09	-
 255	b5663a5-1	Padded model identifiers failed classification.	models	green	8.59	-
-256	325a8ad-1	Smart sync omitted a day at a seven-day gap.	calendar	pending	-	-
+256	325a8ad-1	Smart sync omitted a day at a seven-day gap.	calendar	green	6.82	-
 257	325a8ad-2	Latest activity used the insert timestamp instead of session day.	calendar	green	5.84	-
 258	992ccf6-1	Automatic sync overwrote titles edited by the user.	durability	green	6.61	-
-259	01d563e-1	Feed and leaderboard social previews lacked metadata.	guidance	pending	-	-
+259	01d563e-1	Feed and leaderboard social previews lacked metadata.	guidance	green	6.74	-
 260	9ef7271-1	Onboarding mistook pre-existing sessions for a new sync.	-	excluded	-	Onboarding no longer waits for an increase against a starting session count. Existing usage now qualifies by design.
-261	7705851-1	New users were redirected to the wrong onboarding state.	routing	pending	-	-
-262	2d948f0-1	The landing canvas obscured text.	layout	pending	-	-
+261	7705851-1	New users were redirected to the wrong onboarding state.	routing	green	7.09	-
+262	2d948f0-1	The landing canvas obscured text.	layout	green	6.95	-
 263	77e8b47-1	Auth signups failed to provision application users (March incident).	cleanup	green	7.04	-
 264	77e8b47-3	Restricted profiles did not show the allowed limited view.	visibility	green	7.31	-
 265	86b9e9c-1	External preview clients could not load social images.	tooling	green	7.19	-
 266	119a1cf-1	Codex-only usage was lost when Claude data was absent.	collectors	caught	4.75	ccusage-sources.integration.test.ts fails to collect non-Claude sources independently.
-267	42da4ca-1	Message and comment controls were inaccessible at small sizes.	layout	pending	-	-
-268	f67e38a-1	Threaded comment lookups lacked a supporting index.	limits	pending	-	-
+267	42da4ca-1	Message and comment controls were inaccessible at small sizes.	layout	green	6.70	-
+268	f67e38a-1	Threaded comment lookups lacked a supporting index.	limits	green	6.02	-
 269	24b71d2-1	Providers reported incompatible input and output token totals.	accounting	caught	7.42	CLI token conservation and released source aggregation failed.
-270	7c45330-1	The pending-post nudge disappeared outside My Sessions.	routing	pending	-	-
+270	7c45330-1	The pending-post nudge disappeared outside My Sessions.	routing	green	6.16	-
 271	505c60d-1	Cached Codex input was counted twice.	accounting	caught	6.44	Codex pricing integration reported incorrect token totals.
 272	cc0a8b5-1	The pending-post list went stale after switching tabs.	freshness	green	6.72	-
 273	871da29-1	Comment notifications could end before the asynchronous email send completed.	delivery	green	8.72	-
-274	735fc02-1	Mention deduplication could not see existing notifications under RLS.	visibility	pending	-	-
+274	735fc02-1	Mention deduplication could not see existing notifications under RLS.	visibility	green	8.14	-
 275	c945682-1	Empty MIME types caused valid HEIC uploads to fail.	shape	green	7.93	-
-276	c945682-2	Failed image uploads were not visible to the editor.	errors	pending	-	-
+276	c945682-2	Failed image uploads were not visible to the editor.	errors	green	6.46	-
 277	329726e-1	GPT model names disappeared from activity cards.	models	green	5.87	-
 278	2bc75c5-1	Seeded accounts appeared on public surfaces.	visibility	green	8.06	-
 279	2bc75c5-2	Public post pages redirected guests.	routing	green	7.22	-
 280	d06b2eb-1	Per-model cost was inferred instead of reading breakdown data.	accounting	caught	4.01	CLI pricing and aggregation failed on per-model costs.
-281	3438965-1	Completeness tracks ignored the current theme.	theme	pending	-	-
+281	3438965-1	Completeness tracks ignored the current theme.	theme	green	7.52	-
 282	74a3687-1	Post descriptions lost mention tags.	models	green	8.42	-
-283	74a3687-2	Paragraph breaks disappeared in activity descriptions.	layout	pending	-	-
+283	74a3687-2	Paragraph breaks disappeared in activity descriptions.	layout	green	7.31	-
 284	f554f87-1	Streak calculation used UTC instead of the user's day.	calendar	green	7.04	-
 285	2a972ec-1	Admin aggregates included dummy users.	visibility	green	6.78	-
-286	65af3be-1	Editing a post sent repeated mention notifications.	delivery	pending	-	-
-287	eac6c44-1	Clickable controls lacked a pointer affordance.	layout	pending	-	-
+286	65af3be-1	Editing a post sent repeated mention notifications.	delivery	green	7.48	-
+287	eac6c44-1	Clickable controls lacked a pointer affordance.	layout	green	7.01	-
 288	330214f-1	Mobile actions lacked accessible labels or usable touch targets.	keyboard	green	6.93	-
 289	4e5f4df-1	An incompatible collector package broke installation.	-	excluded	-	The CLI no longer installs an unpinned package through npx or bunx. The v18 package protocol failure is external.
-290	f659cd6-1	Downloaded recap text was too small to read.	layout	pending	-	-
+290	f659cd6-1	Downloaded recap text was too small to read.	layout	green	6.94	-
 291	721b9b5-1	Recap backgrounds depended on missing assets (#3).	layout	green	7.04	-
 292	b8fa3c1-1	Activity cards displayed the wrong model.	models	green	6.11	-
 293	b8fa3c1-2	Daily rankings omitted users across timezone boundaries.	calendar	green	6.11	-
-294	2fb6042-1	SVG avatars failed to render through the image optimizer.	layout	pending	-	-
+294	2fb6042-1	SVG avatars failed to render through the image optimizer.	layout	green	8.47	-
 295	2fb6042-2	Kudos avatars and comment author details were missing.	shape	green	6.47	-
-296	2afa844-1	Large histories caused the earlier CLI to time out.	limits	pending	-	-
-297	94b31c1-1	Notification controls failed to expose unread activity.	freshness	pending	-	-
+296	2afa844-1	Large histories caused the earlier CLI to time out.	limits	green	7.46	-
+297	94b31c1-1	Notification controls failed to expose unread activity.	freshness	green	8.26	-
 298	d6b031b-2	Username availability rejected a user keeping their own handle.	visibility	green	6.03	-
 299	0fb7d2f-3	The batch streak calculation relied on a mutable search path.	visibility	green	5.99	-
 300	e4bc834-1	First-run CLI invocation was needlessly complex.	routing	green	9.33	-

@@ -4,11 +4,13 @@ Work in progress. The pinned main revision is `031872ad1743c2e08ae945d60a9413c07
 
 | Sample | Completed | Caught | Green | Unrelated red | Excluded | Unfinished |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Development | 98 of 240 | 24 (24.5% of completed) | 71 | 3 | 15 | 127 |
-| Blind holdout | 60 of 60 | 43 (71.7%) | 17 | 0 reported | 0 | 0 |
+| Development | 225 of 240 | 35 (15.6% of replayable) | 188 | 2 | 15 | 0 |
+| Blind holdout, original host | 60 of 60 | 43 (71.7%) | 17 | 0 reported | 0 | 0 |
+| Blind holdout, new host | 60 of 60 | 39 (65.0%) | 21 | 0 | 0 | 0 |
 
-These are baseline results only. The first new checks cover deployment settings,
-account boundaries, pagination and database migration contracts.
+These are baseline results only. The new checks cover account boundaries,
+consent, pagination, data integrity, deployment and rendered user flows.
+The two holdout rows use different reversals. Only the new set can be paired.
 
 ## Evidence
 
@@ -54,22 +56,20 @@ controls passed all nine tasks. No database, hosted job or new service was used.
 | Bun 1.5.0, Node 26.15.0, cases 61–94 except 70 | 16.55 s | 8.33 s | 407.35 s |
 | Bun 1.3.3, Node 26.5.0, cases 143–153 | 9.14 s | Unmeasured | 73.58 s |
 
-The original 44 development runs took 480.93 s. On the new host the clean
-control passed in 9.43 s and the next 54 runs took 368.54 s. The holdout custodian
-reported 579.972 s of Turbo time, a different timing measure. Compare before and
-after on one host under matching conditions. Do not use the two rows as a speedup.
+The original 44 development runs took 480.93 s. The original holdout ran
+for 579.972 s of Turbo time. Its replacement took 336.78 s wall time.
+The development baseline took 1,693.35 s across the matched recipes.
 
-Cases 85 and 86 failed unrelated CLI timing assertions. Case 150 triggered
-`prefer-const` after removing a query reassignment. All three count as misses.
-The corrected recipe also changes the resulting constant binding.
-Cases 95 and 154 now have complete runs from a fresh archive. The 127
-unfinished cases receive no credit.
+Cases 85 and 86 failed unrelated CLI timing assertions. Both count as misses.
+Four earlier edits introduced unrelated static errors. Case 99 used an obsolete
+SDK option, 150 tripped prefer-const, and 186 and 197 left unused variables.
+The corrected source-only recipes all passed baseline CI. The discarded edits
+took 7.56 s in total and receive no credit.
 
 ## Resume on a fresh archive
 
 Discard any interrupted archive as a source of results. From the repository
-root, use a new scratch directory. The runner defaults to the unfinished
-development cases, one CI invocation at a time. It refuses to overwrite logs.
+root, use a new scratch directory. Supply development numbers to run one CI invocation at a time. It refuses to overwrite logs.
 Keep logs outside Git and verify the reason for every red before scoring.
 
 ```sh
@@ -77,7 +77,7 @@ export R="$(mktemp -d /tmp/straude-replay.XXXXXX)"
 mkdir "$R/lab" "$R/logs" "$R/results"
 git archive 031872ad1743c2e08ae945d60a9413c0723de594 | tar -x -C "$R/lab"
 (cd "$R/lab" && bun install --frozen-lockfile)
-bun scripts/replay-bugs.mjs baseline
+bun scripts/replay-bugs.mjs baseline 85 99 150
 ```
 
 For selected cases, append their numbers to the command. Use `after` with

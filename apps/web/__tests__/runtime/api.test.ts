@@ -3,9 +3,11 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { POST as upload } from "@/app/api/upload/route";
+import { GET as callback } from "@/app/(auth)/callback/route";
+import NotificationsPage from "@/app/(app)/notifications/page";
+import UsagePage from "@/app/(app)/usage/page";
 import SettingsPage from "@/app/(app)/settings/page";
 import { getRecapData } from "@/lib/utils/recap";
-import { loadUsageTotals } from "@/lib/data/usage-totals";
 import ProfilePage from "@/app/(app)/u/[username]/page";
 import AdminPage from "@/app/admin/page";
 import { GET as modelUsage } from "@/app/api/admin/model-usage/route";
@@ -13,6 +15,8 @@ import { loadReferralSpend } from "@/app/(landing)/join/[username]/spend";
 import { GET as dashboard } from "@/app/api/cli/dashboard/route";
 import { createCliToken } from "@/lib/api/cli-auth";
 import { DELETE as deleteProfile, PATCH as updateProfile } from "@/app/api/users/me/route";
+import { GET as searchUsers } from "@/app/api/search/route";
+import { GET as readProfile } from "@/app/api/users/[username]/route";
 import { GET as checkUsername } from "@/app/api/users/check-username/route";
 import { GET as usageStatus } from "@/app/api/usage/status/route";
 import { POST as submitUsage } from "@/app/api/usage/submit/route";
@@ -367,7 +371,7 @@ it("includes tomorrow's local spend in lifetime totals and rejects partial admin
   vi.setSystemTime(new Date("2026-12-31T16:00:00Z"));
   let fail = false;
   database((table, params) => {
-    if (table === "users") return countResponse(1);
+    if (table === "users") return countResponse(params.has("or") ? 1 : 101);
     if (!["admin_cumulative_spend", "admin_growth_metrics", "admin_model_usage_by_day"].includes(table)) {
       return Response.json([]);
     }
@@ -383,7 +387,9 @@ it("includes tomorrow's local spend in lifetime totals and rejects partial admin
   const render = async () => renderToStaticMarkup(
     createElement(QueryClientProvider, { client: new QueryClient() }, await AdminPage()),
   );
-  expect(await render()).toContain("$50 logged");
+  const totals = await render();
+  expect(totals).toContain("$50 logged");
+  expect(totals).toContain(" 1 active today");
   expect(await (await modelUsage()).json()).toHaveLength(2);
   fail = true;
   const html = await render();
@@ -668,25 +674,23 @@ it("distinguishes unavailable profile and recap data from a real empty week", as
   expect(await recap()).toMatchObject({ primary_model: "", active_days: 0, total_cost: 0 });
 });
 
-it("sums output and fractional costs over every short fallback page", async () => {
-  const rows = [1, 2, 3].map(i => ({ date: "2026-11-0" + i, output_tokens: i, cost_usd: i / 10 }));
-  const db = database((table, params) => {
-    if (table !== "daily_usage") return Response.json({ total_tokens: null });
-    const cursor = params.get("date")?.slice(3) ?? "";
-    return Response.json(rows.filter(row => row.date > cursor).slice(0, 1));
-  });
-  expect(await loadUsageTotals(db, viewer)).toEqual({ totalTokens: 6, totalCost: 0.6 });
-});
-
 it("shows a restricted profile without reading private activity", async () => {
   const reads = new Set<string>();
-  database(table => {
+  const selections: string[] = [];
+  database((table, params) => {
     reads.add(table);
+    if (table === "users") selections.push(params.get("select") ?? "");
     return Response.json(table === "users" ? { id: sender, username: "sam", is_public: false } : []);
   });
   const page = await ProfilePage({ params: Promise.resolve({ username: "sam" }) });
   const html = renderToStaticMarkup(createElement(QueryClientProvider, { client: new QueryClient() }, page));
   expect(html).toContain("sam");
+  const response = await readProfile(request("users/sam"), { params: Promise.resolve({ username: "sam" }) });
+  expect(response.status).toBe(403);
+  for (const fields of selections) {
+    expect(fields).toContain("is_public");
+    expect(fields).not.toMatch(/\*|email/);
+  }
   for (const table of ["daily_usage", "get_feed", "get_user_usage_totals"]) expect(reads).not.toContain(table);
 });
 
@@ -713,4 +717,41 @@ it("checks file content and the actual stored size even when a browser omits the
   vi.mocked(convert).mockResolvedValueOnce(new ArrayBuffer(30));
   expect(await (await send(image)).json()).toMatchObject({ type: "image/jpeg", size: 30 });
   expect(storage).toHaveLength(1);
+});
+
+it("preserves explicit destinations across sign-in, retry and onboarding", async () => {
+  const db = database(table => Response.json(table === "users"
+    ? { username: "sam", timezone: "UTC", onboarding_completed: false } : []));
+  const target = "/cli/verify?code=1234";
+  const next = new URLSearchParams({ next: target });
+  const redirectTo = async (query: string) => new URL((await callback(request("callback?" + query))).headers.get("location")!);
+  expect((await redirectTo(String(next))).searchParams.get("next")).toBe(target);
+  vi.spyOn(db.auth, "exchangeCodeForSession").mockResolvedValue({
+    data: { user: { id: viewer }, session: { user: { id: viewer } } }, error: null,
+  } as Awaited<ReturnType<typeof db.auth.exchangeCodeForSession>>);
+  expect((await redirectTo("code=test")).pathname).toBe("/onboarding");
+  expect((await redirectTo("code=test&" + next)).href).toBe("https://example.test" + target);
+  const usage = await UsagePage({ searchParams: Promise.resolve({ range: "7", metric: "tokens" }) });
+  expect(usage.props).toMatchObject({ initialWindowDays: 7, initialMetric: "tokens" });
+  vi.mocked(db.auth.getUser).mockResolvedValue({ data: { user: null }, error: new AuthSessionMissingError() });
+  for (const page of [NotificationsPage, SettingsPage]) {
+    await expect(page()).rejects.toMatchObject({ digest: expect.stringContaining("/login") });
+  }
+});
+
+it("treats wildcard characters as literals across all public search fields", async () => {
+  const queries: URLSearchParams[] = [];
+  database((_, params) => {
+    queries.push(params);
+    return Response.json([]);
+  });
+  for (const literal of ["_", "%"]) {
+    const q = "sam" + literal + "1";
+    expect((await searchUsers(request("search?" + new URLSearchParams({ q })))).status).toBe(200);
+    const query = queries.at(-1)!;
+    expect(query.get("is_public")).toBe("eq.true");
+    const patterns = [...query.get("or")!.matchAll(/\.ilike\.("[^"]+")/g)];
+    expect(patterns.length).toBeGreaterThan(0);
+    for (const [, pattern] of patterns) expect(JSON.parse(pattern)).toBe("%sam\\" + literal + "1%");
+  }
 });

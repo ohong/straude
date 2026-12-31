@@ -1,6 +1,8 @@
 // @vitest-environment node
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import sharp from "sharp";
+import { discoverFavicon } from "@/lib/favicons/discover";
+import * as network from "@/lib/favicons/public-fetch";
 import { prepareFavicon, MAX_OUTPUT_BYTES } from "@/lib/favicons/image";
 
 const svg = (content: string) => Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 100">${content}</svg>`);
@@ -85,4 +87,33 @@ describe("favicon normalization", () => {
       expect(await prepareFavicon(bytes)).toBeNull();
     }
   });
+});
+
+it("prefers declared vectors without extra requests and falls back after an unusable or oversized head", async () => {
+  const origin = new URL("https://example.test");
+  const vector = svg('<path d="M0 0h200v100H0z"/>');
+  const raster = await sharp(vector).png().toBuffer();
+  const icon = '<link rel="icon" href="/mark.svg">';
+  const reads: URL[] = [];
+  let html = icon + '<link rel="manifest" href="/app.json">';
+  const transport = vi.spyOn(network, "createPublicFetch").mockReturnValue(async url => {
+    reads.push(url);
+    if (url.origin !== origin.origin) return { url, bytes: raster, contentType: "image/png" };
+    if (url.pathname === "/") return { url, bytes: Buffer.from(html), contentType: "text/html" };
+    if (url.pathname === "/mark.svg") return { url, bytes: vector, contentType: "image/svg+xml" };
+    return null;
+  });
+  try {
+    expect((await discoverFavicon(origin))?.format).toBe("svg");
+    expect(reads.map(url => url.pathname)).not.toContain("/app.json");
+    for (const page of ['<link rel="icon" href="/favicon.ico">', "<meta>".repeat(3000) + icon]) {
+      reads.length = 0;
+      html = page;
+      expect((await discoverFavicon(origin))?.format).toBe("png");
+      expect(reads.filter(url => url.origin !== origin.origin)).toHaveLength(1);
+      expect(reads.map(url => url.pathname)).not.toContain("/mark.svg");
+    }
+  } finally {
+    transport.mockRestore();
+  }
 });

@@ -9,7 +9,7 @@ const sql = readdirSync(dir).filter(file => file.endsWith(".sql")).sort()
 
 // Check each replacement. A later repair cannot protect a database mid-upgrade.
 const functions = [...sql.matchAll(/create (?:or replace )?function (?:public\.)?(\w+)\s*\([^;]*?\bas (\$\w*\$)(.*?)\2/g)]
-  .map(([, name, , body]) => ({ name, body }));
+  .map(([statement, name, tag, body]) => ({ name, body, header: statement.slice(0, statement.indexOf(tag)) }));
 
 it("preserves profile provisioning whenever a signup trigger is redefined", () => {
   const triggers = [...sql.matchAll(/after insert on auth\.users [^;]*?execute (?:function|procedure) (?:public\.)?(\w+)\(/g)];
@@ -73,5 +73,63 @@ it("does not restore broad client access after column grants or lose the server'
   }
   for (const table of ["daily_usage", "device_usage", "posts"]) {
     for (const op of ["select", "insert", "update"]) expect(grants).toContain("service_role " + op + " " + table);
+  }
+});
+
+// The application calls the most recent definition, including replacements in later migrations.
+const latest = new Map(functions.map(fn => [fn.name, fn]));
+
+it("bounds paged feeds and isolates failures in batched account reads", () => {
+  const feeds = [...latest.values()].filter(fn => fn.header.includes("p_limit") && fn.header.includes("p_cursor") && /\bfrom (?:public\.)?posts\b/.test(fn.body));
+  expect(feeds.length).toBeGreaterThan(0);
+  for (const { name, body } of feeds) {
+    expect(body, name).not.toMatch(/\blimit\s+p_limit\b/);
+    expect(body, name).toMatch(/\bleast\s*\([^;]*\bp_limit\b/);
+  }
+  const batch = latest.get("calculate_streaks_batch")!;
+  expect(batch.header).toMatch(/\bset search_path\b/);
+  expect(batch.body).toMatch(/\bforeach\b.*?\bbegin\b.*?\bexception when\b.*?(?:42501|insufficient_privilege).*?\bend; return next\b/);
+});
+
+it("resolves user-local dates and handles invalid timezone values in the same block", () => {
+  const local = [...latest.values()].filter(fn => /\bselect [^;]*\btimezone\b[^;]*\bfrom (?:public\.)?users\b/.test(fn.body) && fn.body.includes("at time zone"));
+  expect(local.length).toBeGreaterThan(0);
+  for (const { name, body } of local) {
+    expect(body, name).toMatch(/\bbegin [^;]*at time zone [a-z_]\w*[^;]*; exception when [^;]+at time zone 'utc'/);
+  }
+});
+
+it("ranks verified public usage independently of onboarding and across day boundaries", () => {
+  const rankings = new Map([...sql.matchAll(/create (?:or replace )?view (?:public\.)?(leaderboard_\w+)\b([^;]+);/g)]
+    .map(([, name, query]) => [name, query]));
+  for (const [name, query] of rankings) {
+    expect(query, name).toMatch(/\bis_verified\b/);
+    expect(query, name).toMatch(/\bis_public\b/);
+    expect(query, name).not.toMatch(/\bonboarding_completed\b/);
+  }
+  const daily = rankings.get("leaderboard_daily")!;
+  expect(daily).not.toMatch(/\bdate\s*=\s*current_date\b/);
+  expect(daily).toMatch(/\bmax\s*\(\s*(?:\w+\.)?date\b/);
+});
+
+it("preserves recorded token buckets during both repair rollbacks and ordinary workspace uploads", () => {
+  const restores = [...sql.matchAll(/\bupdate (?:public\.)?(\w+_usage) (\w+) set ([^;]+?) where ([^;]+);/g)]
+    .filter(([, , , changes]) => changes.includes("previous_values"));
+  expect(restores.length).toBeGreaterThan(0);
+  for (const [, table, alias, changes, condition] of restores) {
+    for (const field of ["output_tokens", "cache_creation_tokens", "total_tokens"]) {
+      const assignment = changes.match(new RegExp("\\b" + field + "\\s*=\\s*coalesce\\((.*?)(?:\\) (?:from|where)|\\), \\w+ =)"))?.[1];
+      expect(assignment, table).toContain("'" + field + "'");
+      expect(assignment, table).toContain(alias + "." + field);
+    }
+    expect(condition, table).toMatch(/\bcollector_meta\b[^;]*(?:<>|!=|is distinct from)/);
+  }
+  const writers = [...latest.values()].filter(fn => /insert into (?:public\.)?workspace_usage_days\b/.test(fn.body));
+  expect(writers.length).toBeGreaterThan(0);
+  for (const { name, body } of writers) {
+    const guard = body.slice(0, body.search(/insert into (?:public\.)?workspace_usage_days\b/));
+    for (const field of ["input_tokens", "output_tokens", "cache_read_tokens", "cache_creation_tokens", "reasoning_output_tokens", "total_tokens"]) {
+      expect(guard, name).toMatch(new RegExp("'" + field + "'[^;]*?>=[^;]*?'" + field + "'"));
+    }
   }
 });

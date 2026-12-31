@@ -59,3 +59,23 @@ it("registers scheduled web jobs in the app project and points each to a route",
     expect(existsSync(path.join(root, "app", route, "route.ts")), route).toBe(true);
   }
 });
+
+it("keeps public reads open and applies session redirects only to page requests", async () => {
+  vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://db.example.test");
+  vi.stubEnv("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY", "fixture");
+  const { NextRequest } = await import("next/server");
+  const { proxy } = await import("@/proxy");
+  const { COOKIE_CONSENT_COOKIE, serializeCookieConsent } = await import("@/lib/cookie-consent");
+  const read = (path: string, cookie = "") => proxy(new NextRequest("https://example.test" + path, { headers: { cookie } }));
+  expect((await read("/post/abc")).status).toBe(200);
+  for (const path of ["/post/new", "/settings/import", "/notifications"]) {
+    const redirect = new URL((await read(path)).headers.get("location")!);
+    expect(redirect.pathname).toBe("/login");
+    expect(redirect.searchParams.get("next")).toBe(path);
+  }
+  expect((await read("/ingest/events")).status).toBe(204);
+  const consent = COOKIE_CONSENT_COOKIE + "=" + serializeCookieConsent("all");
+  const analytics = await read("/ingest/events", consent);
+  expect(analytics.status).toBe(200);
+  expect(analytics.headers.has("Server-Timing")).toBe(false);
+});
