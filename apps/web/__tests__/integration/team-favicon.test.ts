@@ -7,6 +7,7 @@ import { createClient } from "@/lib/supabase/server";
 import { resolveTeamFavicon } from "@/lib/team-favicon";
 import { DELETE, PATCH } from "@/app/api/users/me/route";
 import type { FaviconResponse } from "@/lib/favicons/public-fetch";
+import { insertUser, openTestDb } from "./db";
 
 const remote = vi.hoisted(() => ({ fetch: vi.fn<(url: URL) => Promise<FaviconResponse | null>>() }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: vi.fn() }));
@@ -28,10 +29,12 @@ beforeAll(async () => {
   db = getServiceClient();
   const email = `favicon-${id}@example.test`;
   const password = crypto.randomUUID();
-  const { error } = await db.auth.admin.createUser({ id, email, password, email_confirm: true });
-  expect(error).toBeNull();
-  const profile = await db.from("users").upsert({ id, username: `fav_${id.slice(0, 8)}`, timezone: "UTC", is_public: true, onboarding_completed: true });
-  expect(profile.error).toBeNull();
+  const client = await openTestDb();
+  try {
+    await insertUser(client, { id, email, password, username: `fav_${id.slice(0, 8)}` });
+  } finally {
+    await client.end();
+  }
   const member = createSupabaseClient(url.href, process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!, { auth: { persistSession: false, autoRefreshToken: false } });
   expect((await member.auth.signInWithPassword({ email, password })).error).toBeNull();
   vi.mocked(createClient).mockResolvedValue(member);

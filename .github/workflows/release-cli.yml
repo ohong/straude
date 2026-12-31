@@ -29,15 +29,11 @@ jobs:
         run: |
           node -e "const pkg = require('./packages/cli/package.json'); const expected = 'straude@' + pkg.version; if (process.env.GITHUB_REF_NAME !== expected) { throw new Error('Expected tag ' + expected + ', got ' + process.env.GITHUB_REF_NAME); }"
 
-      - name: Install dependencies
-        run: bun install --frozen-lockfile
+      - name: Install CLI dependencies
+        run: bun install --frozen-lockfile --filter straude
 
       - name: Typecheck CLI
         run: bun run typecheck
-        working-directory: packages/cli
-
-      - name: Test CLI
-        run: bun run test
         working-directory: packages/cli
 
       - name: Pack once
@@ -46,6 +42,11 @@ jobs:
           npm pack --json --pack-destination ../../artifacts
           cd ../../artifacts
           sha256sum ./*.tgz > SHA256SUMS
+        working-directory: packages/cli
+
+      # The test setup can reuse the bundle built by npm's prepack hook.
+      - name: Test CLI
+        run: bun run test
         working-directory: packages/cli
 
       - name: Upload exact package
