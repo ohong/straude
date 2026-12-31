@@ -246,7 +246,7 @@ try {
             usage_id: "usage-e2e",
             post_id: "post-e2e",
             post_url: "http://straude.test/post/post-e2e",
-            action: "created",
+            action: scenario ? "updated" : "created",
           },
         });
       const rejected = outcomes.filter(outcome => outcome.status === "permanent_error").length;
@@ -301,6 +301,8 @@ try {
   for (const scenario of scenarios.slice(1)) {
     await cp(homeDir, join(root, scenario.name), { recursive: true });
   }
+  // execFile uses pipes. Simulate terminal detection only for the dashboard cases.
+  const terminal = "data:text/javascript," + encodeURIComponent("process.stdin.isTTY = process.stdout.isTTY = true");
   const results = await Promise.allSettled(scenarios.map(async (scenario, index) => {
     const home = index === 0 ? homeDir : join(root, scenario.name);
     const token = `e2e-token-${scenario.name}`;
@@ -320,7 +322,7 @@ try {
     const startedAt = performance.now();
     const { stdout, stderr } = await execFileAsync(
       process.execPath,
-      [cli, ...scenario.args, "--debug"],
+      ["--import", terminal, cli, ...scenario.args, "--debug"],
       {
         cwd: installDir,
         env: {
@@ -447,6 +449,7 @@ try {
   await writeFile(configPath, originalConfig);
   rejectAuthentication = false;
   const recovered = await execFileAsync(process.execPath, [cli, ...recoveryArgs], { cwd: installDir, env: childEnvironment });
+  assert.equal(dashboardRequests, 0, "Background recovery must skip the dashboard");
   const recoveredHealth = JSON.parse(await readFile(healthPath, "utf8"));
   const recoveredStatus = await execFileAsync(process.execPath, [cli, "auto"], { cwd: installDir, env: childEnvironment });
   if (recoveredHealth.auth_required_at || !recoveredHealth.last_success_at
@@ -523,8 +526,10 @@ try {
       throw new Error("Installed CLI did not install its durable background hook.");
     }
     const submissionsBeforeHook = submitRequests;
+    const dashboardsBeforeHook = dashboardRequests;
     const hookResult = await execFileAsync("/bin/sh", ["-c", hook.command], { cwd: installDir, env: childEnvironment, maxBuffer: 10 * 1024 * 1024 });
     if (submitRequests !== submissionsBeforeHook + 1 || authInitRequests !== 0
+        || dashboardRequests !== dashboardsBeforeHook
         || !hookResult.stdout.includes("Synced 1 day")) {
       throw new Error("The installed background hook did not collect and submit usage without login.");
     }
