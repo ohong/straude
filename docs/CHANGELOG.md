@@ -4,9 +4,11 @@
 
 ### Release context
 
-Published CLI 0.3.0 includes private workspace sync and requires ccusage 20.0.26 or later. CLI 0.4.2 is published and requires Node.js `^20.20.0 || >=22.22.0`.
+Published CLI 0.3.0 includes private workspace sync and requires ccusage 20.0.26 or later. CLI 0.5.0 and 0.4.2 require Node.js `^20.20.0 || >=22.22.0`.
 
 ### Added
+
+- **CLI 0.5.0** supplements ccusage with local Antigravity, Gemini CLI and OpenCode usage. Sync includes this activity in personal totals, streaks, leaderboards and already connected workspaces. Models without a known price contribute tokens at $0 estimated value. Use a work-only device or OS account for workspace sync.
 
 - A [product design workflow](../.agents/skills/product-design/SKILL.md) for UI changes, a [shared component guide](../apps/web/components/ui/ui-skill.md) and web lint checks for token use, style overrides and copied controls.
 - **Personal weekly review.** Open the review from Usage to compare active days, estimated API value, tools, and models across the same elapsed weekdays. See received coverage and the latest personal usage receipt alongside the comparison.
