@@ -107,7 +107,7 @@ The optional integration suite resets the database. Use a disposable local stack
 - TypeScript strict; let `tsc` and `eslint` enforce the rest.
 - No `NEXT_PUBLIC_` prefix on server-only env vars.
 - Don't import Supabase admin / service-role clients in client components.
-- Only use colors from `apps/web/app/globals.css` `@theme` — accent is `#DF561F`.
+- Start UI work with the [web UI guide](apps/web/components/ui/ui-skill.md). Use [theme tokens](apps/web/components/ui/styles.css) for color and shared controls for form actions.
 - Next.js 16 uses `proxy.ts`, **not** `middleware.ts`. Don't create one.
 - Prefer editing existing files over adding new ones.
 

@@ -108,7 +108,7 @@ export function CompanySuggestionsInbox({
             key={item.value}
             type="button"
             onClick={() => setFilter(item.value)}
-            className="rounded-[4px] border px-2.5 py-1.5 text-xs font-medium"
+            className="rounded-(--radius-control) border px-2.5 py-1.5 text-xs font-medium"
             style={{
               borderColor: "var(--admin-border)",
               background: filter === item.value ? "var(--admin-pill-active-bg)" : "var(--admin-pill-bg)",
@@ -124,7 +124,7 @@ export function CompanySuggestionsInbox({
       </div>
 
       {error && (
-        <p className="mb-3 text-sm" style={{ color: "#C94A4A" }} role="alert">
+        <p className="mb-3 text-sm text-error" role="alert">
           {error}
         </p>
       )}
@@ -156,7 +156,7 @@ export function CompanySuggestionsInbox({
                     </span>
                     {row.is_hidden && (
                       <span
-                        className="rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide"
+                        className="rounded px-1.5 py-0.5 text-2xs font-semibold uppercase tracking-wide"
                         style={{
                           background: "var(--admin-pill-bg)",
                           color: "var(--admin-fg-secondary)",
@@ -174,7 +174,7 @@ export function CompanySuggestionsInbox({
                         void patchSuggestion(row.id, { status: e.target.value });
                       }}
                       disabled={isSaving}
-                      className="rounded-[4px] border px-2 py-1 text-xs"
+                      className="rounded-(--radius-control) border px-2 py-1 text-xs"
                       style={{
                         borderColor: "var(--admin-border)",
                         background: "var(--admin-card)",
@@ -195,7 +195,7 @@ export function CompanySuggestionsInbox({
                       onClick={() => {
                         void patchSuggestion(row.id, { is_hidden: !row.is_hidden });
                       }}
-                      className="rounded-[4px] border px-2 py-1 text-xs"
+                      className="rounded-(--radius-control) border px-2 py-1 text-xs"
                       style={{
                         borderColor: "var(--admin-border)",
                         color: "var(--admin-fg-secondary)",

@@ -8,6 +8,7 @@ Published CLI 0.3.0 includes private workspace sync and requires ccusage 20.0.26
 
 ### Added
 
+- A [product design workflow](../.agents/skills/product-design/SKILL.md) for UI changes, a [shared component guide](../apps/web/components/ui/ui-skill.md) and web lint checks for token use, style overrides and copied controls.
 - **Personal weekly review.** Open the review from Usage to compare active days, estimated API value, tools, and models across the same elapsed weekdays. See received coverage and the latest personal usage receipt alongside the comparison.
 - Public profile owners can open the GitHub card builder from the sharing panel.
 - **Deterministic static analysis and safety invariant checks.** Added `knip` (`bun run knip`) across all workspaces (replacing the apps/web-only `depcheck` wrapper in CI), enforced ESLint server-only component import boundaries and legacy Supabase key bans, extended `typecheck` to cover all `__tests__` suites across `@straude/shared`, `@straude/web`, and `packages/cli`, promoted `scripts/check-usage-migrations.mjs` into the fast `web-checks` CI job, and added zero-mock protocol/accounting/security/structural invariant tests (`packages/shared/__tests__/protocol-invariants.test.ts`, `apps/web/__tests__/runtime/safety-invariants.test.ts`, `packages/cli/__tests__/accounting-invariants.test.ts`).

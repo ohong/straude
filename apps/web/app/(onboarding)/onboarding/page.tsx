@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { BoltIcon } from "@/components/landing/icons";
 import { Check, ArrowRight, Copy } from "lucide-react";
-import { Button } from "@/components/ui/Button";
+import { Button, buttonStyles } from "@/components/ui/Button";
 import { trackActivationEvent } from "@/lib/analytics/client";
 import { BuildNote } from "@/components/app/onboarding/BuildNote";
 import { UsageAudience } from "@/components/app/onboarding/UsageAudience";
@@ -378,16 +378,16 @@ export default function OnboardingPage() {
           <div className="mt-6 space-y-3">
             <Link
               href="/usage"
-              className="inline-flex w-full items-center justify-center rounded-[4px] bg-accent px-4 py-3 text-sm font-semibold text-accent-foreground transition-[filter,background-color,color,transform] duration-150 hover:brightness-90 active:scale-[0.97] active:brightness-85 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+              className={buttonStyles({ size: "tall", className: "w-full" })}
             >
               View my usage
               <ArrowRight size={16} className="ml-1.5" aria-hidden="true" />
             </Link>
             <div className="flex flex-wrap items-center gap-3">
               {data?.latest_post_url && (
-                <Button type="button" variant="secondary" onClick={() => router.push(data.latest_post_url!)} className="flex-1 py-3">View synced post</Button>
+                <Button type="button" variant="secondary" onClick={() => router.push(data.latest_post_url!)} size="tall" className="flex-1">View synced post</Button>
               )}
-              <Button type="button" variant="secondary" onClick={() => router.push(username ? `/u/${username}` : "/feed")} className="flex-1 py-3">
+              <Button type="button" variant="secondary" onClick={() => router.push(username ? `/u/${username}` : "/feed")} size="tall" className="flex-1">
                 {username ? "View your profile" : "Go to your feed"}
               </Button>
             </div>
@@ -400,7 +400,7 @@ export default function OnboardingPage() {
 
       {sync.phase !== "success" && (
         <>
-          <Button type="button" onClick={() => router.push("/feed")} variant="secondary" className="mt-6 w-full py-3">Explore without syncing</Button>
+          <Button type="button" onClick={() => router.push("/feed")} variant="secondary" size="tall" className="mt-6 w-full">Explore without syncing</Button>
           <p className="mt-4 text-center text-pretty text-xs text-muted">Your handle and profile details are optional. Add them in Settings after your first sync.</p>
         </>
       )}

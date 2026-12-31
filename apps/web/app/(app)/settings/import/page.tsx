@@ -135,7 +135,7 @@ export default function ImportPage() {
             onChange={(e) => setJson(e.target.value)}
             placeholder='{"daily":[...]}'
             rows={12}
-            className="font-mono text-sm"
+            variant="code"
           />
 
           {error && <p role="alert" className="text-sm text-error">{error}</p>}
@@ -158,7 +158,7 @@ export default function ImportPage() {
             </div>
           )}
 
-          <Button type="submit" disabled={loading || !json.trim()} className="w-full py-3">
+          <Button type="submit" disabled={loading || !json.trim()} size="tall" className="w-full">
             {loading ? "Importing..." : "Import usage"}
           </Button>
         </form>

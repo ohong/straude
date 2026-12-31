@@ -1,0 +1,180 @@
+:root {
+  --radius-control: 4px;
+  --textarea-min-height: 100px;
+  --duration-control: 150ms;
+  --scale-pressed: 0.97;
+  --duration-panel: 200ms;
+  --motion-ticker: 30s linear infinite;
+  --motion-enter: 0.7s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  --motion-fade: 0.6s ease-out forwards;
+
+  --mobile-nav-height: 60px;
+  --app-shell-header-height: 56px;
+  --app-page-padding-x: 1rem;
+  --app-main-bottom-offset: calc(var(--mobile-nav-height) + env(safe-area-inset-bottom));
+  --app-left-panel-width: 0px;
+  --app-right-panel-width: 0px;
+  --app-messages-inbox-width: 320px;
+  --app-messages-bubble-max-width: 85%;
+  --app-messages-attachment-size: 80px;
+
+  --app-background: #ffffff;
+  --app-foreground: #111111;
+  --app-accent: #df561f;
+  --app-accent-foreground: #1a0500;
+  --app-secondary-blue: #7bd0e8;
+  --app-secondary-yellow: #fdffa4;
+  --app-border: #1b1b1b;
+  --app-muted: #686868;
+  --app-subtle: #f5f5f5;
+  --app-input: #ffffff;
+  --app-error: #c94a4a;
+  --app-highlight-row: rgba(223, 86, 31, 0.12);
+  --app-hover: rgba(223, 86, 31, 0.06);
+  --app-overlay: rgba(9, 9, 9, 0.48);
+
+  --landing-bg: #050505;
+  --landing-surface: #111111;
+  --landing-border: #222222;
+  --landing-text: #f0f0f0;
+  --landing-muted: #888888;
+  --landing-dim: #555555;
+  --landing-panel: rgba(255, 255, 255, 0.03);
+  --landing-hover: rgba(255, 255, 255, 0.05);
+}
+
+@media (min-width: 640px) {
+  :root {
+    --app-page-padding-x: 1.5rem;
+  }
+}
+
+@media (min-width: 880px) {
+  :root {
+    --app-messages-bubble-max-width: 72%;
+    --app-messages-attachment-size: 96px;
+  }
+}
+
+@media (min-width: 1024px) {
+  :root {
+    --app-main-bottom-offset: 0px;
+  }
+}
+
+@media (min-width: 1180px) {
+  :root {
+    --app-left-panel-width: 15rem;
+    --app-right-panel-width: 20rem;
+  }
+}
+
+html[data-theme="dark"] {
+  --app-background: #0a0a0a;
+  --app-foreground: #e0e0e0;
+  --app-secondary-yellow: #e0d97a;
+  --app-border: rgba(255, 255, 255, 0.10);
+  --app-muted: #888888;
+  --app-subtle: #111111;
+  --app-input: #111111;
+  --app-error: #ef7b7b;
+  --app-highlight-row: rgba(223, 86, 31, 0.18);
+  --app-hover: rgba(255, 255, 255, 0.04);
+  --app-overlay: rgba(0, 0, 0, 0.72);
+}
+
+@theme {
+  --spacing: 0.25rem;
+  --text-2xs: 10px;
+  --radius-stats-card: 28px;
+  --shadow-stats-card: 0 20px 80px rgba(92, 48, 21, 0.10);
+}
+
+@theme inline {
+  --color-rank-gold-start: #ffd700;
+  --color-rank-gold-end: #ffa500;
+  --color-rank-silver-start: #e8e8e8;
+  --color-rank-silver-end: #c0c0c0;
+  --color-rank-bronze-start: #dda15e;
+  --color-rank-bronze-end: #bc6c25;
+
+  --color-landing-backdrop: #0a0a0a;
+  --color-invite-text: #ededed;
+  --color-invite-muted: #999;
+  --color-prometheus-body: #ccc;
+  --color-prometheus-quote: #bbb;
+  --color-prometheus-muted: #aaa;
+  --color-stats-background: #f8efe5;
+  --color-stats-preview: #f6ede4;
+  --color-stats-label: #8b6b57;
+  --color-stats-heading: #1f1a16;
+  --color-stats-body: #705d4f;
+  --color-stats-border: #d9c3af;
+
+  --color-background: var(--app-background);
+  --color-foreground: var(--app-foreground);
+  --color-accent: var(--app-accent);
+  --color-accent-foreground: var(--app-accent-foreground);
+  --color-secondary-blue: var(--app-secondary-blue);
+  --color-secondary-yellow: var(--app-secondary-yellow);
+  --color-border: var(--app-border);
+  --color-muted: var(--app-muted);
+  --color-subtle: var(--app-subtle);
+  --color-input: var(--app-input);
+  --color-error: var(--app-error);
+  --color-highlight-row: var(--app-highlight-row);
+  --color-hover: var(--app-hover);
+  --color-overlay: var(--app-overlay);
+  --font-sans: var(--font-main);
+  --font-mono: var(--font-mono);
+  --color-landing-bg: var(--landing-bg);
+  --color-landing-surface: var(--landing-surface);
+  --color-landing-border: var(--landing-border);
+  --color-landing-text: var(--landing-text);
+  --color-landing-muted: var(--landing-muted);
+  --color-landing-dim: var(--landing-dim);
+  --color-landing-panel: var(--landing-panel);
+  --color-landing-hover: var(--landing-hover);
+}
+
+.admin-shell {
+  --admin-card-radius: 12px;
+  --admin-accent: var(--app-accent);
+  --admin-bg: #F5F5F5;
+  --admin-fg: var(--app-foreground);
+  --admin-fg-secondary: #555;
+  --admin-fg-muted: #999;
+  --admin-card: var(--app-input);
+  --admin-border: rgba(0, 0, 0, 0.07);
+  --admin-hover: rgba(0, 0, 0, 0.04);
+  --admin-grid: rgba(0, 0, 0, 0.06);
+  --admin-axis: #999;
+  --admin-tooltip-bg: #FFF;
+  --admin-tooltip-border: rgba(0, 0, 0, 0.12);
+  --admin-pill-bg: rgba(0, 0, 0, 0.05);
+  --admin-pill-active-bg: var(--admin-fg);
+  --admin-pill-active-fg: var(--app-background);
+  --admin-bar-track: rgba(0, 0, 0, 0.05);
+  --admin-gradient-fill-0: rgba(223, 86, 31, 0.2);
+  --admin-gradient-fill-1: rgba(223, 86, 31, 0);
+  --admin-growth-stroke: var(--admin-fg);
+  --admin-growth-fill-0: rgba(0, 0, 0, 0.08);
+  --admin-growth-fill-1: rgba(0, 0, 0, 0);
+}
+
+html[data-theme="dark"] .admin-shell {
+  --admin-bg: var(--app-background);
+  --admin-fg-secondary: #888;
+  --admin-fg-muted: #555;
+  --admin-border: rgba(255, 255, 255, 0.06);
+  --admin-hover: rgba(255, 255, 255, 0.04);
+  --admin-grid: rgba(255, 255, 255, 0.04);
+  --admin-axis: #555;
+  --admin-tooltip-bg: #1A1A1A;
+  --admin-tooltip-border: rgba(255, 255, 255, 0.08);
+  --admin-pill-bg: rgba(255, 255, 255, 0.06);
+  --admin-gradient-fill-0: rgba(223, 86, 31, 0.25);
+  --admin-bar-track: rgba(255, 255, 255, 0.05);
+  --admin-growth-fill-0: rgba(255, 255, 255, 0.06);
+  --admin-growth-fill-1: rgba(255, 255, 255, 0);
+}

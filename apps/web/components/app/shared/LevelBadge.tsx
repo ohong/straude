@@ -156,12 +156,7 @@ export function LevelBadge({ level, className }: LevelBadgeProps) {
           />
         }
       >
-        <Badge
-          variant="default"
-          className="cursor-pointer font-mono tabular-nums text-accent hover:bg-subtle"
-        >
-          L{level}
-        </Badge>
+        <Badge variant="level">L{level}</Badge>
       </Dialog.Trigger>
       <LevelDialogPopup level={level} />
     </Dialog.Root>

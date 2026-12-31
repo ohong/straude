@@ -4,6 +4,7 @@ import { useState, useRef, useEffect, useId } from "react";
 import { ChevronDown, X } from "lucide-react";
 import { COUNTRIES, countryFlag } from "@/lib/constants/regions";
 import { cn } from "@/lib/utils/cn";
+import { CountryList } from "./CountryList";
 
 interface CountryPickerProps {
   value: string;
@@ -117,7 +118,7 @@ export function CountryPicker({ value, onChange, id, name }: CountryPickerProps)
           }}
           onKeyDown={handleKeyDown}
           placeholder={"Search for a country\u2026"}
-          className="w-full rounded-[4px] border border-accent bg-input px-4 py-3 text-base text-foreground placeholder:text-muted outline-none ring-3 ring-accent/15"
+          className="w-full rounded-(--radius-control) border border-accent bg-input px-4 py-3 text-base text-foreground placeholder:text-muted outline-none ring-3 ring-accent/15"
           autoComplete="off"
         />
       ) : (
@@ -133,7 +134,7 @@ export function CountryPicker({ value, onChange, id, name }: CountryPickerProps)
             setOpen(true);
           }}
           className={cn(
-            "flex w-full items-center rounded-[4px] border border-border bg-input px-4 py-3 text-left text-base outline-none transition-[border-color,box-shadow] duration-150",
+            "flex w-full items-center rounded-(--radius-control) border border-border bg-input px-4 py-3 text-left text-base outline-none transition-[border-color,box-shadow] duration-(--duration-control)",
             "focus-visible:border-accent focus-visible:ring-3 focus-visible:ring-accent/15",
             selected ? "pr-12 text-foreground" : "text-muted",
           )}
@@ -158,37 +159,15 @@ export function CountryPicker({ value, onChange, id, name }: CountryPickerProps)
       )}
 
       {open && (
-        <ul
+        <CountryList
           ref={listRef}
-          id={listId}
-          role="listbox"
-          aria-label="Countries"
-          className="absolute left-0 right-0 top-full z-20 mt-1 max-h-60 overflow-y-auto rounded-[4px] border border-border bg-input shadow-sm"
-        >
-          {filtered.length === 0 ? (
-            <li className="px-4 py-3 text-sm text-muted">No countries found</li>
-          ) : (
-            filtered.map((c, i) => (
-              <li
-                key={c.code}
-                role="option"
-                aria-selected={c.code === value}
-                id={`${listId}-${i}`}
-                data-index={i}
-                onMouseDown={(event) => event.preventDefault()}
-                onClick={() => handleSelect(c.code)}
-                onPointerEnter={() => setHighlight(i)}
-                className={cn(
-                  "w-full cursor-pointer px-4 py-2 text-left text-sm",
-                  i === highlight && "bg-hover",
-                  c.code === value && "bg-highlight-row font-medium",
-                )}
-              >
-                {countryFlag(c.code)} {c.name}
-              </li>
-            ))
-          )}
-        </ul>
+          listId={listId}
+          countries={filtered}
+          value={value}
+          highlight={highlight}
+          onSelect={handleSelect}
+          onHighlight={setHighlight}
+        />
       )}
     </div>
   );

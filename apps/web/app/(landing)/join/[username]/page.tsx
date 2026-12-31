@@ -100,7 +100,7 @@ export default async function JoinPage({
   }
 
   return (
-    <div className="flex min-h-screen flex-col bg-[#0a0a0a] text-[#ededed]">
+    <div className="flex min-h-screen flex-col bg-landing-backdrop text-invite-text">
       <RefCookie username={username} />
       <HalftoneCanvas />
       <div className="relative z-10 flex min-h-screen flex-col">
@@ -123,13 +123,13 @@ export default async function JoinPage({
             >
               {headline}
             </h1>
-            <p className="mt-2 text-base text-[#999] sm:text-xl">{subline}</p>
+            <p className="mt-2 text-base text-invite-muted sm:text-xl">{subline}</p>
 
             {/* Stats row */}
             <div className="mt-8 flex justify-center gap-6 sm:mt-10 sm:gap-10">
               {streak > 0 && (
                 <div>
-                  <p className="text-[0.6rem] uppercase tracking-widest text-[#555] sm:text-[0.65rem]">
+                  <p className="text-[0.6rem] uppercase tracking-widest text-landing-dim sm:text-[0.65rem]">
                     Streak
                   </p>
                   <p className="mt-1 inline-flex items-center gap-1 font-mono text-base font-medium tabular-nums text-accent sm:text-lg">
@@ -139,7 +139,7 @@ export default async function JoinPage({
                 </div>
               )}
               <div>
-                <p className="text-[0.6rem] uppercase tracking-widest text-[#555] sm:text-[0.65rem]">
+                <p className="text-[0.6rem] uppercase tracking-widest text-landing-dim sm:text-[0.65rem]">
                   This Week
                 </p>
                 <p className="mt-1 font-mono text-base font-medium tabular-nums text-accent sm:text-lg">
@@ -147,7 +147,7 @@ export default async function JoinPage({
                 </p>
               </div>
               <div>
-                <p className="text-[0.6rem] uppercase tracking-widest text-[#555] sm:text-[0.65rem]">
+                <p className="text-[0.6rem] uppercase tracking-widest text-landing-dim sm:text-[0.65rem]">
                   {monthName}
                 </p>
                 <p className="mt-1 font-mono text-base font-medium tabular-nums text-accent sm:text-lg">
@@ -164,7 +164,7 @@ export default async function JoinPage({
               >
                 Claim Your Profile
               </Link>
-              <p className="mt-3 text-xs text-[#555] sm:text-sm">
+              <p className="mt-3 text-xs text-landing-dim sm:text-sm">
                 One command. See where you rank.
               </p>
             </div>

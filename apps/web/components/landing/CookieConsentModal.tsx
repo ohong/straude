@@ -56,7 +56,7 @@ export function CookieConsentModal() {
       <Dialog.Portal>
         <Dialog.Popup className="fixed inset-x-4 bottom-4 z-[100] mx-auto w-auto max-w-lg rounded-md border border-landing-border bg-landing-surface p-4 text-landing-text shadow-2xl sm:bottom-6 sm:p-5">
           <div className="flex gap-3">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[4px] border border-landing-border bg-landing-panel text-accent">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-(--radius-control) border border-landing-border bg-landing-panel text-accent">
               <ShieldCheck size={18} aria-hidden="true" />
             </div>
             <div className="min-w-0 flex-1">
@@ -72,8 +72,7 @@ export function CookieConsentModal() {
               <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:items-center">
                 <Button
                   type="button"
-                  size="md"
-                  className="w-full border border-accent bg-accent text-accent-foreground sm:w-auto"
+                  className="w-full sm:w-auto"
                   disabled={saving !== null}
                   onClick={() => savePreference("essential")}
                 >
@@ -81,9 +80,8 @@ export function CookieConsentModal() {
                 </Button>
                 <Button
                   type="button"
-                  variant="secondary"
-                  size="md"
-                  className="w-full border-landing-border bg-transparent text-landing-text hover:bg-landing-hover sm:w-auto"
+                  variant="landing-secondary"
+                  className="w-full sm:w-auto"
                   disabled={saving !== null}
                   onClick={() => savePreference("all")}
                 >
