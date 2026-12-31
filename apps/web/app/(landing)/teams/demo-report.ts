@@ -2,7 +2,7 @@ import { buildWorkspaceReport, type WorkspaceReportInput } from "@/lib/workspace
 
 export type Week = "previous" | "current";
 export const weeks = { previous: "Dec 7–13", current: "Dec 14–20" };
-export const weekdays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+const weekdays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
 // Each fictional work source reports daily USD estimates, Monday to Sunday.
 // A null day is missing. A zero is a real receipt and counts toward coverage.
