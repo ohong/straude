@@ -106,6 +106,8 @@ straude workspace status                              # Check the latest receipt
 ```
 
 Connecting disables previous automatic sync. Sharing starts the next UTC day.
+Already connected sources also share Antigravity, Gemini CLI, and OpenCode
+usage from the sharing start date. A receipt can be incomplete if logs are missing.
 Run `straude` to sync privately and check receipt with `straude workspace status`.
 Members can see contributed daily totals and source status. These syncs do
 not publish to personal profiles, feeds, recaps, or leaderboards. Run
@@ -161,14 +163,17 @@ ccusage daily --json --since YYYYMMDD --until YYYYMMDD --no-offline --by-agent -
 
 The unified report automatically detects and combines every source ccusage supports. Source and model IDs are preserved as generic strings, so later stable releases can add them without a Straude allowlist change.
 
-ccusage owns local path discovery, source-format parsing, deduplication, token accounting, model aliases, and per-model cost calculation. Straude validates the unified daily JSON, preserves each row's `metadata.agents`, and submits the aggregate token buckets, models, and model cost breakdown. The raw local logs and paths are never uploaded.
+Straude validates the daily JSON and supplements ccusage with read-only local
+collectors for Antigravity, Gemini CLI, and OpenCode. They use published API
+rates and preserve recorded OpenCode costs, including zero. When the price is
+unknown or the model is marked free, these collectors keep the tokens at $0.
+Straude submits daily totals by tool and model. Raw logs and paths stay local.
 
-Online LiteLLM pricing is required, so model prices can change independently of
-the installed collector code. Missing live pricing, a fallback to embedded
+ccusage requires online LiteLLM pricing. Missing live pricing, a fallback to embedded
 prices, or zero cost for first-party Claude Code or Codex models with tokens
 triggers retries within a 60-second recovery budget. If pricing does not
-recover, the CLI submits nothing. It excludes unpriced third-party models
-and their tokens while keeping priced usage.
+recover, the CLI submits nothing. For sources handled only by ccusage,
+Straude omits unpriced third-party models and their tokens.
 
 Each date has a SHA-256 hash of its canonical daily entry, including the date,
 sorted agent and model details, correction flag, and migration ID. Replaying

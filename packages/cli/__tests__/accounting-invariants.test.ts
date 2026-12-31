@@ -1,3 +1,6 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { parseAgentUsageComponent } from "@straude/shared/usage-protocol";
 import { toWireAgent } from "../src/lib/usage-agent.js";
@@ -6,8 +9,18 @@ import { assertSupportedNodeRuntime, CliArgumentError, parseCliArgs } from "../s
 import {
   CCUSAGE_MIN_VERSION,
   PricingUnavailableError,
+  mergeLocalUsage,
   parseCcusageOutput,
 } from "../src/lib/ccusage.js";
+import {
+  collectAntigravityUsage,
+  collectGeminiCliUsage,
+  collectLocalUsageAsync,
+  collectOpenCodeUsage,
+  detectLocalSources,
+  estimateLocalModelCostUsd,
+  formatDetectedSources,
+} from "../src/lib/local-collectors.js";
 
 function makeRawCcusage(models: Array<{
   agent: string;
@@ -251,4 +264,129 @@ it("shows the ranked cost alongside the separate weekly chart total", async () =
     expect(output).toContain("$5.00 this week");
     expect(output.split("\n").find(line => line.includes("#1"))).toContain(`$${cost ?? 5}.00`);
   }
+});
+
+describe("local Antigravity, Gemini CLI, and OpenCode collectors", () => {
+  it("collects synthetic fixtures conservatively without leaking prompt content or corrupting Claude/Codex", async () => {
+    const home = mkdtempSync(join(tmpdir(), "straude-local-collectors-"));
+    try {
+      const secretPrompt = "TOP_SECRET_PROMPT_DO_NOT_UPLOAD_987654";
+
+      // 1. Antigravity transcript fixture (both standard brain and T3 ACP brain, with duplicate step)
+      const agLogsDir = join(home, ".gemini", "antigravity", "brain", "conv-1", ".system_generated", "logs");
+      const t3LogsDir = join(home, ".t3", "userdata", "providers", "antigravity", "acct1", "antigravity-acp", "brain", "conv-2", ".system_generated", "logs");
+      mkdirSync(agLogsDir, { recursive: true });
+      mkdirSync(t3LogsDir, { recursive: true });
+      writeFileSync(join(agLogsDir, "transcript.jsonl"), [
+        JSON.stringify({ type: "USER_INPUT", step_index: 0, created_at: "2026-07-09T10:00:00Z", content: secretPrompt }),
+        JSON.stringify({ type: "PLANNER_RESPONSE", step_index: 1, created_at: "2026-07-09T10:01:00Z", model: "gemini-4-neon-high", input_tokens: 1000, cache_read_tokens: 500, output_tokens: 200, content: secretPrompt, thinking: secretPrompt }),
+        // Duplicate step_index must be deduplicated
+        JSON.stringify({ type: "PLANNER_RESPONSE", step_index: 1, created_at: "2026-07-09T10:01:00Z", model: "gemini-4-neon-high", input_tokens: 1000, cache_read_tokens: 500, output_tokens: 200 }),
+      ].join("\n"));
+      writeFileSync(join(t3LogsDir, "transcript.jsonl"), JSON.stringify({
+        type: "PLANNER_RESPONSE",
+        step_index: 2,
+        created_at: "2026-07-09T11:00:00Z",
+        model: "claude-sonnet-4-6-high",
+        input_tokens: 100_000,
+        cache_read_tokens: 50_000,
+        output_tokens: 10_000,
+        content: secretPrompt,
+      }) + "\n");
+
+      // 2. Gemini CLI fixture (cached input subset of input + thoughts)
+      const geminiChats = join(home, ".gemini", "tmp", "proj-a", "chats");
+      mkdirSync(geminiChats, { recursive: true });
+      writeFileSync(join(geminiChats, "session-1.json"), JSON.stringify({
+        sessionId: "gem-1",
+        messages: [
+          { id: "u1", type: "user", timestamp: "2026-07-09T12:00:00Z", content: secretPrompt },
+          { id: "m1", type: "gemini", model: "gemini-2.5-pro", timestamp: "2026-07-09T12:00:05Z", content: secretPrompt, tokens: { input: 1000, output: 100, cached: 200, thoughts: 50, total: 1150 } },
+        ],
+      }));
+
+      // 3. OpenCode legacy JSON fixture (recorded cost + uncatalogued free model)
+      const ocMessages = join(home, ".local", "share", "opencode", "storage", "message", "sess-1");
+      mkdirSync(ocMessages, { recursive: true });
+      writeFileSync(join(ocMessages, "msg-1.json"), JSON.stringify({
+        id: "msg-1",
+        role: "assistant",
+        content: secretPrompt,
+        model: { id: "mistral-5-flash" },
+        cost: 0.25,
+        tokens: { input: 2000, output: 500, reasoning: 0, cache: { read: 1000, write: 0 } },
+        time: { created: Date.parse("2026-07-09T13:00:00Z") },
+      }));
+      writeFileSync(join(ocMessages, "msg-2.json"), JSON.stringify({
+        id: "msg-2",
+        role: "assistant",
+        content: secretPrompt,
+        modelID: "deepseek-v4.1-flash-free",
+        cost: 0,
+        tokens: { input: 4000, output: 1000, reasoning: 0, cache: { read: 0, write: 0 } },
+        time: { created: Date.parse("2026-07-09T13:05:00Z") },
+      }));
+
+      const env: NodeJS.ProcessEnv = { HOME: home };
+      const opts = { sinceDate: "2026-07-09", untilDate: "2026-07-09", timezone: "UTC", env, homeDir: home };
+
+      // Source detection
+      const detected = detectLocalSources({ env, homeDir: home });
+      expect(formatDetectedSources(detected)).toBe("Antigravity, Gemini CLI, OpenCode");
+
+      // Conservative pricing checks
+      expect(estimateLocalModelCostUsd("gemini-4-neon-high", { inputTokens: 1_000_000, outputTokens: 100_000, reasoningOutputTokens: 0, cacheCreationTokens: 0, cacheReadTokens: 0 })).toBe(4.5);
+      expect(estimateLocalModelCostUsd("deepseek-v4.1-flash-free", { inputTokens: 1_000_000, outputTokens: 100_000, reasoningOutputTokens: 0, cacheCreationTokens: 0, cacheReadTokens: 0 })).toBe(0);
+      expect(estimateLocalModelCostUsd("gemini-2.5-pro", { inputTokens: 800, outputTokens: 100, reasoningOutputTokens: 50, cacheCreationTokens: 0, cacheReadTokens: 200 })).toBeGreaterThan(0);
+
+      // Individual collectors
+      const ag = collectAntigravityUsage(opts).get("2026-07-09")!;
+      expect(ag.totalTokens).toBe(161_700);
+      expect(ag.models).toEqual(["claude-sonnet-4-6-high", "gemini-4-neon-high"]);
+      expect(ag.modelBreakdown.find((m) => m.model === "gemini-4-neon-high")!.cost_usd).toBeCloseTo(0.006075, 9);
+      expect(ag.modelBreakdown.find((m) => m.model === "claude-sonnet-4-6-high")!.cost_usd).toBeCloseTo(0.465, 6);
+
+      const gem = collectGeminiCliUsage(opts).get("2026-07-09")!;
+      expect(gem).toMatchObject({ inputTokens: 800, outputTokens: 100, cacheReadTokens: 200, reasoningOutputTokens: 50, totalTokens: 1150 });
+
+      const oc = (await collectOpenCodeUsage(opts)).get("2026-07-09")!;
+      expect(oc.totalTokens).toBe(8500);
+      expect(oc.costUSD).toBeCloseTo(0.25, 10);
+
+      // Merge into Claude/Codex ccusage output: preserves Claude/Codex exactly,
+      // passes protocol v2 validation, and never leaks prompt text.
+      const baseCcusage = parseCcusageOutput(
+        makeRawCcusage([
+          { agent: "claude", model: "claude-opus-4-6", inputTokens: 1000, outputTokens: 500, costUSD: 1.5 },
+        ]),
+        { version: CCUSAGE_MIN_VERSION, pricingMode: "online" },
+      );
+      const local = await collectLocalUsageAsync(opts);
+      const merged = mergeLocalUsage(baseCcusage, local);
+      expect(merged.agents).toEqual(["antigravity", "claude", "gemini", "opencode"]);
+      expect(merged.collector.local_collectors).toEqual(["antigravity", "gemini", "opencode"]);
+
+      const day = merged.data[0]!;
+      expect(day.agentBreakdown.find((a) => a.agent === "claude")!.costUSD).toBeCloseTo(1.5, 10);
+      const wireAgents = day.agentBreakdown.map(toWireAgent);
+      for (const wire of wireAgents) {
+        expect(parseAgentUsageComponent(wire).ok).toBe(true);
+      }
+      expect(JSON.stringify(wireAgents)).not.toContain(secretPrompt);
+
+      // PushSummary renders detected sources when passed
+      const { renderToString } = await import("ink");
+      const { createElement } = await import("react");
+      const { PushSummary } = await import("../src/components/PushSummary.js");
+      const rendered = renderToString(createElement(PushSummary, {
+        dashboard: { username: "dev", streak: 1, level: 1, week_cost: 1.5, prev_week_cost: 0, daily: [], leaderboard: null },
+        detectedSources: ["Claude Code", "Antigravity", "OpenCode"],
+      }));
+      expect(rendered).toContain("SOURCES");
+      expect(rendered).toContain("Antigravity");
+      expect(rendered).toContain("OpenCode");
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
 });

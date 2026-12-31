@@ -114,7 +114,7 @@ export function WeeklyUsage({ week, sample, onToggle }: {
               {coverage[week].received_source_days} of {coverage[week].expected_source_days} source days received
             </summary>
             <p className="w-full leading-relaxed text-muted">
-              {weeks[week]}, 2026 (UTC). One source day is missing, so its usage is unknown. Anyone with a received day counts as a contributor, even if usage was zero. The report estimates usage at API prices and can omit unpriced models. Actual bills and time saved are unknown.
+              {weeks[week]}, 2026 (UTC). One source day is missing, so its usage is unknown. Anyone with a received day counts as a contributor, even if usage was zero. The figures use estimated API prices. Actual bills and time saved are unknown.
             </p>
           </details>
           <a href={`data:text/csv;charset=utf-8,${encodeURIComponent(workspaceReportCsv(report))}`}

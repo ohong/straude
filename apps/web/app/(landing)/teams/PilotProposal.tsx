@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "./Icon";
 
-const proposal = `Can we try Straude Teams for two weeks? We’ll use a free, private workspace to see how widely we use Claude Code and Codex. Everyone chooses whether to connect a work-only source. Prompts, code and existing personal history stay out of the workspace.
+const proposal = `Can we try Straude Teams for two weeks? We’ll use a free, private workspace to see how widely we use Claude Code and Codex. Each of us can opt in by connecting a work-only source. That shares usage from every supported tool on it. Prompts, code and existing personal history stay out of the workspace.
 
 After each full week, let’s check the data together and share one workflow that saved time. We’ll compare the time we saved with our real seat costs before we decide what to renew. We won’t rank teammates by usage.
 
