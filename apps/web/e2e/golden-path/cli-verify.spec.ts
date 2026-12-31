@@ -1,21 +1,27 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, type Page } from "@playwright/test";
 
 function verifyUrl(code: string) {
   return `/cli/verify?code=${encodeURIComponent(code)}&verify_secret=test-verify-secret`;
 }
 
+async function openSignedOutVerifyPage(page: Page, code: string) {
+  await page.goto(verifyUrl(code));
+  // This button appears after the profile request confirms the signed-out state.
+  const signIn = page.getByRole("button", { name: "Sign in to authorize" });
+  await expect(signIn).toBeVisible();
+  return signIn;
+}
+
 test.describe("CLI verify page", () => {
   test("page loads with authorization heading", async ({ page }) => {
-    await page.goto(verifyUrl("TEST1234"));
-    await page.waitForLoadState("networkidle");
+    await openSignedOutVerifyPage(page, "TEST1234");
 
     await expect(page.locator("h1")).toContainText("Authorize CLI");
   });
 
   test("displays the authorization code from URL", async ({ page }) => {
     const testCode = "ABCD1234";
-    await page.goto(verifyUrl(testCode));
-    await page.waitForLoadState("networkidle");
+    await openSignedOutVerifyPage(page, testCode);
 
     await expect(page.getByText(testCode)).toBeVisible();
     await expect(
@@ -26,11 +32,7 @@ test.describe("CLI verify page", () => {
   test("unauthenticated user can sign in to authorize", async ({
     page,
   }) => {
-    await page.goto(verifyUrl("TEST1234"));
-    await page.waitForLoadState("networkidle");
-
-    const signIn = page.getByRole("button", { name: "Sign in to authorize" });
-    await expect(signIn).toBeVisible();
+    const signIn = await openSignedOutVerifyPage(page, "TEST1234");
     await expect(signIn).toBeEnabled();
   });
 
@@ -57,7 +59,7 @@ test.describe("CLI verify page", () => {
     await page.waitForLoadState("domcontentloaded");
 
     await expect(
-      page.getByText("No authorization code provided")
+      page.getByText("Missing authorization code.")
     ).toBeVisible();
   });
 });
