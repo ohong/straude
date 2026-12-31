@@ -1,20 +1,40 @@
+import { CCUSAGE_MIN_VERSION } from "@straude/shared/usage-protocol";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { POST as upload } from "@/app/api/upload/route";
+import SettingsPage from "@/app/(app)/settings/page";
+import { getRecapData } from "@/lib/utils/recap";
+import { loadUsageTotals } from "@/lib/data/usage-totals";
 import ProfilePage from "@/app/(app)/u/[username]/page";
 import AdminPage from "@/app/admin/page";
 import { GET as modelUsage } from "@/app/api/admin/model-usage/route";
 import { loadReferralSpend } from "@/app/(landing)/join/[username]/spend";
 import { GET as dashboard } from "@/app/api/cli/dashboard/route";
 import { createCliToken } from "@/lib/api/cli-auth";
-import { PATCH as updateProfile } from "@/app/api/users/me/route";
+import { DELETE as deleteProfile, PATCH as updateProfile } from "@/app/api/users/me/route";
+import { GET as checkUsername } from "@/app/api/users/check-username/route";
+import { GET as usageStatus } from "@/app/api/usage/status/route";
+import { POST as submitUsage } from "@/app/api/usage/submit/route";
+import { GET as devices } from "@/app/api/usage/devices/route";
+import { GET as leaderboard } from "@/app/api/leaderboard/route";
+import { GET as feed } from "@/app/api/feed/route";
+import { POST as activation } from "@/app/api/analytics/activation/route";
+import { COOKIE_CONSENT_COOKIE, serializeCookieConsent } from "@/lib/cookie-consent";
+import { getAuthIdentity } from "@/lib/supabase/auth";
+import { enrichFeedPosts } from "@/lib/feed-enrichment";
+import { getOpenStatsForPage, refreshOpenStatsSnapshot } from "@/lib/open-stats";
+import { sendNotificationEmail } from "@/lib/email/send-comment-email";
+import { getResend } from "@/lib/email/resend";
+import { buildSignedMessageAttachments } from "@/lib/message-attachments";
+import type { FeedPostRow } from "@/types";
 import { PATCH as readNotifications } from "@/app/api/notifications/route";
 import { DELETE as removeKudos } from "@/app/api/posts/[id]/kudos/route";
 import { GET as postComments } from "@/app/api/posts/[id]/comments/route";
 import { DELETE as removeReaction } from "@/app/api/comments/[id]/reactions/route";
 import { after } from "@/lib/utils/after";
 import { checkAndAwardAchievements } from "@/lib/achievements";
-import { createClient as createSupabase } from "@supabase/supabase-js";
+import { AuthSessionMissingError, createClient as createSupabase } from "@supabase/supabase-js";
 import { NextRequest } from "next/server";
 import { afterEach, expect, it, vi } from "vitest";
 import { GET as workspaceDetail } from "@/app/api/workspaces/[id]/route";
@@ -28,6 +48,22 @@ import { getServiceClient } from "@/lib/supabase/service";
 import { mentionsToMarkdownLinks, parseMentions } from "@/lib/utils/mentions";
 import { buildHeatmapGrid } from "@/lib/share-assets/heatmap";
 
+// Model the cross-request lifetime of the Next data cache outside a Next server.
+vi.mock("next/cache", () => ({
+  unstable_cache: (load: (...args: unknown[]) => unknown) => {
+    const results = new Map<string, unknown>();
+    return (...args: unknown[]) => {
+      const key = JSON.stringify(args);
+      if (!results.has(key)) results.set(key, load(...args));
+      return results.get(key);
+    };
+  },
+}));
+vi.mock("next/navigation", async importOriginal => ({
+  ...await importOriginal<typeof import("next/navigation")>(),
+  useRouter: () => ({ refresh: vi.fn() }),
+}));
+vi.mock("heic-convert", () => ({ default: vi.fn() }));
 vi.mock("next/headers", () => ({
   cookies: async () => ({ getAll: () => [{ name: "sb-test-auth-token", value: "test" }] }),
 }));
@@ -35,6 +71,7 @@ vi.mock("@/lib/admin", () => ({ isAdmin: () => true }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: vi.fn() }));
 vi.mock("@/lib/supabase/service", () => ({ getServiceClient: vi.fn() }));
 vi.mock("@/lib/utils/after", () => ({ after: vi.fn() }));
+vi.mock("@/lib/email/resend", () => ({ getResend: vi.fn() }));
 
 const viewer = "00000000-0000-4000-8000-000000000001";
 const sender = "00000000-0000-4000-8000-000000000002";
@@ -56,11 +93,13 @@ function database(respond: (table: string, params: URLSearchParams, init?: Reque
   } as Awaited<ReturnType<typeof db.auth.getUser>>);
   vi.mocked(getServiceClient).mockReturnValue(db);
   vi.mocked(createClient).mockResolvedValue(db);
+  return db;
 }
 
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
   vi.restoreAllMocks();
   vi.clearAllMocks();
 });
@@ -134,6 +173,13 @@ it("allows reading, acknowledging and replying by ID only in an existing convers
   });
   const send = () => reply(request("api/messages", { recipientUsername: sender, content: "hello" }));
   expect((await send()).status).toBe(404);
+  const attachment = { name: "file.png", type: "image/png", size: 100, bucket: "dm-attachments" };
+  for (const [owner, status] of [[sender, 400], [viewer, 404]] as const) {
+    const response = await reply(request("api/messages", {
+      recipientUsername: sender, attachments: [{ ...attachment, path: owner + "/file.png" }],
+    }));
+    expect(response.status).toBe(status);
+  }
   expect(writes).toEqual([]);
   exists = true;
   const thread = await conversation(request("api/messages?with=" + sender));
@@ -156,6 +202,9 @@ it.each(["GET", "POST"] as const)("unsubscribes only from mentions via %s", asyn
   const response = await unsubscribe[method](request("api/unsubscribe?kind=mention&token=" + createUnsubscribeToken(viewer)));
   expect(response.status).toBe(200);
   expect(changes).toEqual([{ email_mention_notifications: false }]);
+  database(() => Response.json({ message: "write failed" }, { status: 400 }));
+  const failure = await unsubscribe[method](request("api/unsubscribe?token=" + createUnsubscribeToken(viewer)));
+  expect(failure.status).toBe(500);
 });
 
 it("distinguishes a failed login lookup from a missing code", async () => {
@@ -245,10 +294,15 @@ function countResponse(count: number) {
 it("shows the local New Year contribution and versions the card from the latest sync", async () => {
   vi.setSystemTime(new Date("2026-12-31T16:00:00Z"));
   const updated = new Date().toISOString();
+  const feeds: object[] = [];
   database((table, params, init) => {
+    if (table === "get_feed") feeds.push(JSON.parse(String(init?.body)));
+    if (table === "users" && params.has("referred_by") && !params.has("is_public")) {
+      return Response.json([{ username: "hidden_member", display_name: "Hidden member" }]);
+    }
     if (init?.method === "HEAD") return countResponse(0);
     if (table === "users" && params.has("username")) {
-      return Response.json({ id: viewer, username: "sam", timezone: "Asia/Tokyo", is_public: true });
+      return Response.json({ id: sender, username: "sam", timezone: "Asia/Tokyo", is_public: true });
     }
     if (table === "get_user_usage_totals") return Response.json({ total_tokens: 12, total_cost: 42 });
     if (table === "calculate_user_streak") return Response.json(1);
@@ -262,7 +316,12 @@ it("shows the local New Year contribution and versions the card from the latest 
     }
     return Response.json([]);
   });
-  const html = renderToStaticMarkup(await ProfilePage({ params: Promise.resolve({ username: "sam" }) }));
+  const html = renderToStaticMarkup(createElement(
+    QueryClientProvider, { client: new QueryClient() },
+    await ProfilePage({ params: Promise.resolve({ username: "sam" }) }),
+  ));
+  expect(feeds).toMatchObject([{ p_user_id: sender, p_type: "user" }]);
+  expect(html).not.toContain("hidden_member");
   expect(html).toContain("January 1, 2027 — $42");
   expect(html).toContain("/api/stats/sam/image?v=" + encodeURIComponent(updated));
 });
@@ -376,4 +435,282 @@ it.each([0.5, 2])("counts each crew row once with $%s beyond the first page", as
   });
   await checkAndAwardAchievements(viewer, "referral");
   expect(earned.includes("crew-spend-1k")).toBe(extra >= 1);
+});
+
+it("keeps profile writes scoped to the current active account and its actual sync state", async () => {
+  const writes: { params: URLSearchParams; body: object }[] = [];
+  database((table, params, init) => {
+    if (table === "check_rate_limit") return Response.json({ allowed: true });
+    if (table === "daily_usage") return Response.json([]);
+    if (table === "delete_straude_account") return Response.json(true);
+    if (init?.method === "PATCH") {
+      const body = JSON.parse(String(init.body));
+      writes.push({ params, body });
+      return Response.json({ id: viewer, ...body });
+    }
+    return Response.json(params.get("id") === "neq." + viewer ? [] : [{ id: viewer }]);
+  });
+  const patch = (fields: object) => updateProfile(request("users/me", fields));
+  expect((await patch({ onboarding_completed: true })).status).toBe(409);
+  for (const link of ["file:///local", "ftp://example.test"]) {
+    expect((await patch({ link })).status).toBe(400);
+  }
+  expect(writes).toHaveLength(0);
+  expect((await patch({ timezone: "", link: "https://example.test" })).status).toBe(200);
+  expect(writes).toHaveLength(1);
+  expect(writes[0].params.get("id")).toBe("eq." + viewer);
+  expect(writes[0].params.get("deleted_at")).toBe("is.null");
+  expect(writes[0].body).toMatchObject({ timezone: "UTC" });
+  expect(await (await checkUsername(request("users/check-username?username=sam"))).json()).toMatchObject({ available: true });
+  expect((await deleteProfile(request("users/me", {}))).status).toBe(400);
+  expect((await deleteProfile(request("users/me", { username: null }))).status).toBe(200);
+});
+
+it("revalidates browser and CLI identity, distinguishing revoked access from an outage", async () => {
+  vi.stubEnv("CLI_JWT_SECRET", "fixture");
+  const db = database(() => Response.json([]));
+  vi.spyOn(db.auth, "getClaims").mockResolvedValue({
+    data: { claims: { sub: viewer } }, error: null,
+  } as Awaited<ReturnType<typeof db.auth.getClaims>>);
+  vi.mocked(db.auth.getUser).mockResolvedValue({ data: { user: null }, error: new AuthSessionMissingError() });
+  expect(await getAuthIdentity()).toBeNull();
+
+  const authorization = "Bearer " + createCliToken(viewer, null);
+  const list = () => devices(new Request("https://example.test", { headers: { authorization } }));
+  const identity = vi.spyOn(db.auth.admin, "getUserById");
+  identity.mockRejectedValueOnce(new Error("offline"));
+  expect((await list()).status).toBe(503);
+  for (const [banned_until, status] of [["2999-01-01", 401], ["2000-01-01", 200]] as const) {
+    identity.mockResolvedValueOnce({
+      data: { user: { id: viewer, banned_until } }, error: null,
+    } as Awaited<ReturnType<typeof identity>>);
+    expect((await list()).status).toBe(status);
+  }
+});
+
+it("keeps comment and kudos previews independent of a busier neighbor and join shape", async () => {
+  const author = { username: "alex", avatar_url: null };
+  const posts = ["busy", "quiet"].map(id => ({ id })) as FeedPostRow[];
+  const db = database((_, params) => Response.json(posts.map(({ id }, index) => {
+    const user = index ? author : [author];
+    const comments = Array.from({ length: index ? 1 : 10 }, (_, i) => ({
+      id: String(i), user, post_id: id, content: id, created_at: new Date((10 - index) * 1000 - i).toISOString(),
+    }));
+    return { id, kudos: [{ user }], comments: comments.slice(0, Number(params.get("comments.limit"))) };
+  })));
+  const rows = await enrichFeedPosts({ posts, userId: null, userScopedClient: db });
+  expect(rows.map(row => row.recent_comments?.length)).toEqual([2, 1]);
+  for (const row of rows) {
+    expect(row.kudos_users).toEqual([author]);
+    expect(row.recent_comments?.[0]?.user).toEqual(author);
+  }
+});
+
+it("denies a private feed before fetching posts for a non-follower", async () => {
+  const reads: string[] = [];
+  database(table => {
+    reads.push(table);
+    return Response.json(table === "users" ? [{ id: sender, is_public: false }] : []);
+  });
+  expect((await feed(request("feed?type=user&user_id=" + sender))).status).toBe(403);
+  expect(reads).toEqual(["users", "follows"]);
+});
+
+it("round trips tied leaderboard pages and keeps off-page rank in the requested region", async () => {
+  const ids = ["a", "b", "c", "d"];
+  const pages: number[] = [];
+  database((table, params, init) => {
+    if (!table.startsWith("leaderboard")) return Response.json([]);
+    if (init?.method === "HEAD") return countResponse(params.get("region") === "eq.EU" ? ids.length : 99);
+    if (params.has("user_id")) return Response.json([{ total_cost: 1 }]);
+    const offset = Number(params.get("offset"));
+    pages.push(offset);
+    return Response.json(ids.slice(offset, offset + 2).map(user_id => ({ user_id, total_cost: 1 })));
+  });
+  const load = (cursor: string) => leaderboard(request("leaderboard?region=EU&limit=2&cursor=" + cursor));
+  for (const cursor of ["offset--1", "offset-1.5", "offset-Infinity"]) {
+    expect((await load(cursor)).status).toBe(400);
+  }
+  const first = await (await load("")).json();
+  const second = await (await load(first.next_cursor)).json();
+  expect(pages).toEqual([0, 2]);
+  expect(first.user_rank).toBe(ids.length + 1);
+  expect([...first.entries, ...second.entries].map(row => row.user_id)).toEqual(ids);
+  ids.shift();
+  const refreshed = await (await load("")).json();
+  expect(refreshed.entries).toMatchObject(ids.slice(0, 2).map(user_id => ({ user_id })));
+});
+
+it("reports recent output on totals failure and schedules analytics only with consent", async () => {
+  database(table => {
+    if (table === "get_user_usage_totals") return Response.json({ message: "offline" }, { status: 400 });
+    if (table === "posts") return Response.json([]);
+    return Response.json([{ id: sender, created_at: new Date().toISOString(), output_tokens: 13, total_tokens: 51 }]);
+  });
+  for (const preference of ["essential", "all"] as const) {
+    const headers = { cookie: COOKIE_CONSENT_COOKIE + "=" + serializeCookieConsent(preference) };
+    const response = await usageStatus(new Request("https://example.test", { headers }));
+    expect(await response.json()).toMatchObject({ has_usage: true, total_tokens: 13 });
+    expect(after).toHaveBeenCalledTimes(preference === "all" ? 1 : 0);
+  }
+});
+
+it("charges activation against a stable account quota only after consent", async () => {
+  vi.stubGlobal("fetch", vi.fn());
+  const subjects: string[] = [];
+  database((_, __, init) => {
+    subjects.push(JSON.parse(String(init?.body)).p_subject);
+    return Response.json({ allowed: false, retry_after_seconds: 9 });
+  });
+  const send = (cookie: string) => activation(new Request("https://example.test", {
+    method: "POST", headers: { cookie }, body: JSON.stringify({ event: "signup_started" }),
+  }));
+  expect((await send("")).status).toBe(204);
+  const denied = await send(COOKIE_CONSENT_COOKIE + "=" + serializeCookieConsent("all"));
+  expect(denied.status).toBe(429);
+  expect(subjects).toEqual([viewer]);
+});
+
+it("keeps corrections source-specific and never treats a successful upload as analytics consent", async () => {
+  vi.stubEnv("CLI_JWT_SECRET", "fixture");
+  vi.stubEnv("STRAUDE_USAGE_V1_CUTOFF", undefined);
+  vi.stubEnv("POSTHOG_API_KEY", "fixture");
+  const capture = vi.fn(async () => new Response());
+  vi.stubGlobal("fetch", capture);
+  const date = new Date().toISOString().slice(0, 10);
+  const corrections: boolean[] = [];
+  const db = database((table, _, init) => {
+    if (table === "check_rate_limit") return Response.json({ allowed: true });
+    if (table !== "submit_usage_day_v2") return Response.json([]);
+    const { p_entry } = JSON.parse(String(init?.body));
+    corrections.push(p_entry.authoritative_correction === true);
+    return Response.json({ date, status: "unchanged", result: {
+      usage_id: "usage", post_id: "post", action: "updated",
+    } });
+  });
+  vi.spyOn(db.auth.admin, "getUserById").mockResolvedValue({
+    data: { user: { id: viewer } }, error: null,
+  } as Awaited<ReturnType<typeof db.auth.admin.getUserById>>);
+  for (const models of [["gpt-5"], ["gpt-5", "claude-sonnet-4"]]) {
+    const response = await submitUsage(new NextRequest("https://example.test/api/usage/submit", {
+      method: "POST", headers: { authorization: "Bearer " + createCliToken(viewer, null) },
+      body: JSON.stringify({
+        device_id: sender, source: "cli", collector: { codex: "ccusage-codex-v20", ccusage_version: CCUSAGE_MIN_VERSION },
+        entries: [{ date, data: {
+          date, models, inputTokens: 10, outputTokens: 20, totalTokens: 30,
+          cacheReadTokens: 0, cacheCreationTokens: 0, costUSD: 1,
+        } }],
+      }),
+    }));
+    expect(response.status).toBe(200);
+  }
+  expect(corrections).toEqual([true, false]);
+  expect(after).toHaveBeenCalledTimes(2);
+  for (const [task] of vi.mocked(after).mock.calls) await task();
+  expect(capture).not.toHaveBeenCalled();
+});
+
+it("counts each real usage row once across short pages and degrades safely on snapshot failure", async () => {
+  const rows = [viewer, "a0000000-0000-4000-8000-000000000001", sender].map((user_id, i) => ({
+    user_id, date: "2026-09-01", cost_usd: 2 ** i, total_tokens: 10, session_count: 1,
+  }));
+  let written: unknown;
+  database((table, params, init) => {
+    if (table === "daily_usage") {
+      const offset = Number(params.get("offset"));
+      return Response.json(rows.slice(offset, offset + 1), { headers: {
+        "content-range": offset + "-" + offset + "/" + rows.length,
+      } });
+    }
+    if (table === "admin_growth_metrics") return Response.json([]);
+    if (init?.method === "POST") {
+      written = JSON.parse(String(init.body)).stats;
+      return new Response(null, { status: 201 });
+    }
+    return Response.json({ message: "unavailable" }, { status: 400 });
+  });
+  const stats = await refreshOpenStatsSnapshot();
+  expect(stats).toMatchObject({ totalSpend: 5, totalTokens: 20, daysLogged: 2 });
+  expect(written).toMatchObject({ totalSpend: stats.totalSpend });
+  expect((await getOpenStatsForPage()).fetchedAt).toBeFalsy();
+});
+
+it.each(["comment", "mention", "post_mention"] as const)("surfaces rejected %s mail with provider deduplication", async type => {
+  vi.stubEnv("UNSUBSCRIBE_SECRET", "fixture");
+  const send = vi.fn().mockResolvedValue({ error: { message: "rejected" } });
+  vi.mocked(getResend).mockReturnValue({ emails: { send } } as unknown as ReturnType<typeof getResend>);
+  const idempotencyKey = type + "/" + viewer;
+  await expect(sendNotificationEmail({
+    type, idempotencyKey, actorUsername: "alex", recipientUserId: viewer, recipientEmail: "user@example.test",
+    postId: sender, postTitle: null, content: "test",
+  })).rejects.toThrow("rejected");
+  expect(send).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ idempotencyKey }));
+});
+
+it("returns only signed links to the sender's private attachments", async () => {
+  const path = sender + "/photo.png";
+  const file = { name: "photo.png", bucket: "dm-attachments", size: 24, type: "image/png", path };
+  database(() => Response.json([{ path, signedURL: "/photo.png?token=fixture", error: null }]));
+  const signed = await buildSignedMessageAttachments([file, { ...file, path: viewer + "/photo.png" }], sender);
+  expect(signed).toHaveLength(1);
+  expect(new URL(signed[0].url).searchParams.get("token")).toBe("fixture");
+});
+
+it("distinguishes unavailable profile and recap data from a real empty week", async () => {
+  let offline = true;
+  const db = database(() => offline
+    ? Response.json({ message: "unavailable" }, { status: 400 })
+    : Response.json([]));
+  const recap = () => getRecapData(db, viewer, "alex", true, "week");
+  expect(renderToStaticMarkup(await SettingsPage())).toContain('role="alert"');
+  await expect(recap()).rejects.toThrow();
+  offline = false;
+  expect(await recap()).toMatchObject({ primary_model: "", active_days: 0, total_cost: 0 });
+});
+
+it("sums output and fractional costs over every short fallback page", async () => {
+  const rows = [1, 2, 3].map(i => ({ date: "2026-11-0" + i, output_tokens: i, cost_usd: i / 10 }));
+  const db = database((table, params) => {
+    if (table !== "daily_usage") return Response.json({ total_tokens: null });
+    const cursor = params.get("date")?.slice(3) ?? "";
+    return Response.json(rows.filter(row => row.date > cursor).slice(0, 1));
+  });
+  expect(await loadUsageTotals(db, viewer)).toEqual({ totalTokens: 6, totalCost: 0.6 });
+});
+
+it("shows a restricted profile without reading private activity", async () => {
+  const reads = new Set<string>();
+  database(table => {
+    reads.add(table);
+    return Response.json(table === "users" ? { id: sender, username: "sam", is_public: false } : []);
+  });
+  const page = await ProfilePage({ params: Promise.resolve({ username: "sam" }) });
+  const html = renderToStaticMarkup(createElement(QueryClientProvider, { client: new QueryClient() }, page));
+  expect(html).toContain("sam");
+  for (const table of ["daily_usage", "get_feed", "get_user_usage_totals"]) expect(reads).not.toContain(table);
+});
+
+it("checks file content and the actual stored size even when a browser omits the media type", async () => {
+  const { default: convert } = await import("heic-convert");
+  const storage: string[] = [];
+  database(table => {
+    if (table === "check_rate_limit") return Response.json({ allowed: true });
+    storage.push(table);
+    return Response.json({ Key: table });
+  });
+  const send = (file: File) => {
+    const form = new FormData();
+    form.set("file", file);
+    const req = new NextRequest("https://example.test/api/upload?bucket=avatars", { method: "POST" });
+    vi.spyOn(req, "formData").mockResolvedValue(form);
+    return upload(req);
+  };
+  const image = new File(["0000ftypheic"], "picture.HEIC");
+  expect((await send(new File(["invalid"], "photo.png", { type: "image/png" }))).status).toBe(400);
+  vi.mocked(convert).mockResolvedValueOnce(new ArrayBuffer(5 * 1024 * 1024 + 1));
+  expect((await send(image)).status).toBe(400);
+  expect(storage).toHaveLength(0);
+  vi.mocked(convert).mockResolvedValueOnce(new ArrayBuffer(30));
+  expect(await (await send(image)).json()).toMatchObject({ type: "image/jpeg", size: 30 });
+  expect(storage).toHaveLength(1);
 });

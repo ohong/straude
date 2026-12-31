@@ -60,3 +60,26 @@ it("waits for enough feed cards before restoring and saving a deep scroll positi
     vi.unstubAllGlobals();
   }
 });
+
+it("recovers from a failed first read and refreshes pending posts even outside the personal tab", async () => {
+  const main = document.createElement("main");
+  document.body.append(main);
+  const root = createRoot(main);
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.stubGlobal("fetch", async () => Response.json({
+    posts: [], pending_posts: [{ id: "pending", created_at: "2026-01-02" }],
+  }));
+  try {
+    await act(async () => root.render(<FeedList initialPosts={null} userId="viewer" />));
+    const retry = main.querySelector<HTMLButtonElement>('[role="alert"] button');
+    expect(retry).toBeTruthy();
+    await act(async () => retry!.click());
+    await act(async () => new Promise<void>(resolve => requestAnimationFrame(() => resolve())));
+    expect(main.querySelector('[role="alert"]')).toBeNull();
+    expect(main.querySelector('a[href*="/post/pending"]')).toBeTruthy();
+  } finally {
+    act(() => root.unmount());
+    main.remove();
+    vi.unstubAllGlobals();
+  }
+});
