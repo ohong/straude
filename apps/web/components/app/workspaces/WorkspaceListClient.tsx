@@ -7,11 +7,13 @@ import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 
-type Workspace = { id: string; name: string; role: string };
+import type { WorkspaceSummary } from "@/lib/workspaces";
 
-export function WorkspaceListClient() {
+type Workspace = WorkspaceSummary;
+
+export function WorkspaceListClient({ initialWorkspaces }: { initialWorkspaces?: Workspace[] } = {}) {
   const router = useRouter();
-  const [workspaces, setWorkspaces] = useState<Workspace[] | null>(null);
+  const [workspaces, setWorkspaces] = useState<Workspace[] | null>(initialWorkspaces ?? null);
   const [name, setName] = useState("");
   const [attempt, setAttempt] = useState(0);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -20,18 +22,19 @@ export function WorkspaceListClient() {
   const ready = useHydrated();
 
   useEffect(() => {
+    if (attempt === 0 && initialWorkspaces !== undefined) return;
     const controller = new AbortController();
-    const { signal } = controller;
+    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(15_000)]);
     void fetch("/api/workspaces", { cache: "no-store", signal }).then(async response => {
       const payload = await response.json();
       if (!response.ok) throw new Error(payload.error ?? "Could not load workspaces.");
-      if (signal.aborted) return;
+      if (controller.signal.aborted) return;
       setWorkspaces(payload.workspaces);
     }).catch(cause => {
-      if (!signal.aborted) setLoadError(cause instanceof Error ? cause.message : "Could not load workspaces.");
+      if (!controller.signal.aborted) setLoadError(cause instanceof Error ? cause.message : "Could not load workspaces.");
     });
     return () => controller.abort();
-  }, [attempt]);
+  }, [attempt, initialWorkspaces]);
 
   async function create(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -39,7 +42,10 @@ export function WorkspaceListClient() {
     setCreateError(null);
     try {
       const response = await fetch("/api/workspaces", {
-        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: name.trim() }),
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: name.trim() }),
+        signal: AbortSignal.timeout(15_000),
       });
       const payload = await response.json();
       if (!response.ok) throw new Error(payload.error ?? "Could not create workspace.");

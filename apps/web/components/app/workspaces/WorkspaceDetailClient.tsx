@@ -1,16 +1,16 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import WeeklyWorkspaceReport from "@/components/app/WeeklyWorkspaceReport";
+import type { WorkspaceReport } from "@/lib/workspace-report";
+import type { WorkspaceDetail, WorkspaceSource } from "@/lib/workspaces";
 import { SharingDisclosure } from "./SharingDisclosure";
 
-type Source = { id: string; user_id: string; name: string; start_date: string; first_sync_at: string | null; last_received_at: string | null; latest_usage_date: string | null; revoked_at: string | null };
-type Member = { user_id: string; role: string; joined_at: string; removed_at: string | null; email: string | null; display_name: string | null };
-type Invite = { id: string; email: string | null; created_at: string; expires_at: string; accepted_at: string | null; revoked_at: string | null };
-type Detail = { workspace: { id: string; name: string }; role: string; members: Member[]; invites: Invite[]; sources: Source[] };
+type Source = WorkspaceSource;
+type Detail = WorkspaceDetail;
 
 function receivedAt(value: string | null) {
   return value ? `${new Date(value).toISOString().replace("T", " ").slice(0, 16)} UTC` : "No data received";
@@ -27,17 +27,40 @@ function sourceStatus(source: Source, checkedAt: number) {
   return "First sync confirmed";
 }
 
-export function WorkspaceDetailClient({ workspaceId }: { workspaceId: string }) {
-  const [detail, setDetail] = useState<Detail | null>(null);
+export function WorkspaceDetailClient({
+  workspaceId,
+  initialDetail,
+  initialReport,
+  initialLoadedAt,
+}: {
+  workspaceId: string;
+  initialDetail?: Detail;
+  initialReport?: WorkspaceReport;
+  initialLoadedAt?: number;
+}) {
+  const [detail, setDetail] = useState<Detail | null>(initialDetail ?? null);
   const [email, setEmail] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [invitation, setInvitation] = useState<{ url: string; email: string } | null>(null);
   const [copied, setCopied] = useState(false);
-  const [loadedAt, setLoadedAt] = useState(0);
+  const [loadedAt, setLoadedAt] = useState(initialLoadedAt ?? 0);
+
+  const sourcesByUser = useMemo(() => {
+    const map = new Map<string, Source[]>();
+    if (!detail) return map;
+    for (const source of detail.sources) {
+      const list = map.get(source.user_id);
+      if (list) list.push(source);
+      else map.set(source.user_id, [source]);
+    }
+    return map;
+  }, [detail]);
 
   const load = useCallback((signal?: AbortSignal) => {
-    return fetch(`/api/workspaces/${workspaceId}`, { cache: "no-store", signal }).then(async response => {
+    const timeoutSignal = AbortSignal.timeout(15_000);
+    const fetchSignal = signal ? AbortSignal.any([signal, timeoutSignal]) : timeoutSignal;
+    return fetch(`/api/workspaces/${workspaceId}`, { cache: "no-store", signal: fetchSignal }).then(async response => {
       const payload = await response.json();
       if (signal?.aborted) return;
       if (!response.ok) {
@@ -52,10 +75,11 @@ export function WorkspaceDetailClient({ workspaceId }: { workspaceId: string }) 
   }, [workspaceId]);
 
   useEffect(() => {
+    if (initialDetail !== undefined) return;
     const controller = new AbortController();
     void load(controller.signal);
     return () => controller.abort();
-  }, [load]);
+  }, [load, initialDetail]);
 
   async function refresh() {
     setBusy(true);
@@ -68,7 +92,12 @@ export function WorkspaceDetailClient({ workspaceId }: { workspaceId: string }) 
     setBusy(true);
     setError(null);
     try {
-      const response = await fetch(`/api/workspaces/${workspaceId}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+      const response = await fetch(`/api/workspaces/${workspaceId}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(15_000),
+      });
       const payload = await response.json();
       if (!response.ok) throw new Error(payload.error ?? "Could not save this change.");
       if (body.action === "invite") {
@@ -100,7 +129,7 @@ export function WorkspaceDetailClient({ workspaceId }: { workspaceId: string }) 
           <div className="min-w-0"><p className="text-xs font-semibold uppercase tracking-widest text-muted">Private workspace · {detail.role}</p><h1 className="mt-2 break-words text-3xl font-semibold">{detail.workspace.name}</h1><p className="mt-3 text-sm text-muted">Team contributions are separate from your <Link href="/recap" className="text-accent underline">personal recap</Link>.</p></div>
           <Button variant="secondary" disabled={busy} onClick={() => void refresh()}>{busy ? "Checking…" : "Refresh setup status"}</Button>
         </header>
-        <WeeklyWorkspaceReport workspaceId={workspaceId} />
+        <WeeklyWorkspaceReport workspaceId={workspaceId} initialReport={initialReport} />
         <section aria-labelledby="setup-heading" className="space-y-5 border-t border-border pt-8">
           <div><h2 id="setup-heading" className="text-2xl font-semibold">Connect your work-only source</h2><p className="mt-2 text-sm text-muted">Use the workspace-capable pilot CLI supplied by your workspace administrator. The commands below use that installed build. Connecting does not collect usage; collection begins with a later sync.</p></div>
           <SharingDisclosure />
@@ -116,7 +145,7 @@ export function WorkspaceDetailClient({ workspaceId }: { workspaceId: string }) 
           <div><h2 id="members-heading" className="text-2xl font-semibold">Members and setup</h2><p className="mt-2 text-sm text-muted">A received zero-usage day is data. “No data received” means collection is unconfirmed. Last checked {receivedAt(new Date(loadedAt).toISOString())}.</p></div>
           <ul className="space-y-3">
             {detail.members.map((member) => {
-              const sources = detail.sources.filter((source) => source.user_id === member.user_id);
+              const sources = sourcesByUser.get(member.user_id) ?? [];
               const label = member.display_name || member.email || "Workspace member";
               return <li key={member.user_id} className="rounded border border-border p-5"><div className="flex flex-wrap items-start justify-between gap-3"><div className="min-w-0"><h3 className="break-words font-semibold">{label}</h3><p className="mt-1 break-all text-sm text-muted">{member.email && member.email + " · "}{member.role} · {member.removed_at ? "Removed" : `Joined ${member.joined_at.slice(0, 10)}`}</p></div>{detail.role === "owner" && member.role !== "owner" && !member.removed_at && <Button variant="secondary" size="sm" disabled={busy} onClick={() => void act({ action: "remove", user_id: member.user_id })} aria-label={`Remove ${label}`}>Remove access</Button>}</div>{sources.length === 0 ? <p className="mt-3 text-sm text-muted">No source connected · No data received</p> : <ul className="mt-4 space-y-3">{sources.map((source) => <li key={source.id} className="border-l-2 border-border pl-3 text-sm"><p className="break-words font-medium">{source.name} · {sourceStatus(source, loadedAt)}</p><p className="mt-1 text-muted">Sharing from {source.start_date} UTC · Last received: {receivedAt(source.last_received_at)}</p><p className="mt-1 text-muted">{source.latest_usage_date ? `Data through ${source.latest_usage_date} (UTC)` : "No usage dates received"}</p></li>)}</ul>}</li>;
             })}
