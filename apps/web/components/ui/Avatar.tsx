@@ -30,7 +30,6 @@ export function Avatar({ src, alt = "", size = "md", fallback, className }: Avat
     const imgClass = cn("rounded-full object-cover shrink-0", className);
     const imgStyle = { width: px, height: px };
 
-    // SVGs break under Next.js Image optimization — use plain <img>
     if (isSvg) {
       return (
         // eslint-disable-next-line @next/next/no-img-element

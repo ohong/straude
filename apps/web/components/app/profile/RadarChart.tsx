@@ -39,9 +39,6 @@ const AXIS_INFO: { name: string; description: string }[] = [
   },
 ];
 
-/* ── Coordinate system ────────────────────────────────────────────────
-   The viewBox is wider than the pentagon to give labels breathing room.
-   All geometry is computed from these constants so nothing clips. */
 const RADIUS = 100;
 const LABEL_OFFSET = 18;
 const H_PAD = 85;
@@ -97,7 +94,6 @@ function RadarSvg({ data }: { data: RadarData }) {
       aria-label="Radar chart showing profile percentiles across five dimensions"
       className="block h-full w-full"
     >
-      {/* Grid pentagons */}
       {GRID_LEVELS.map((level) => (
         <polygon
           key={level}
@@ -109,7 +105,6 @@ function RadarSvg({ data }: { data: RadarData }) {
         />
       ))}
 
-      {/* Axis lines */}
       {AXES.map((_, i) => {
         const p = point(i, 100);
         return (
@@ -126,7 +121,6 @@ function RadarSvg({ data }: { data: RadarData }) {
         );
       })}
 
-      {/* Data polygon */}
       <polygon
         points={poly(values)}
         fill="var(--app-accent)"
@@ -136,7 +130,6 @@ function RadarSvg({ data }: { data: RadarData }) {
         strokeLinejoin="round"
       />
 
-      {/* Data vertex dots */}
       {values.map((v, i) => {
         const p = point(i, v);
         return (
@@ -150,7 +143,6 @@ function RadarSvg({ data }: { data: RadarData }) {
         );
       })}
 
-      {/* Labels — also act as hover targets */}
       {LABELS.map((label, i) => {
         const pos = labelPositions[i]!;
         return (
@@ -173,7 +165,6 @@ function RadarSvg({ data }: { data: RadarData }) {
         );
       })}
 
-      {/* Percentile tooltip */}
       {hovered !== null && (() => {
         const i = hovered;
         const value = values[i]!;
@@ -212,7 +203,6 @@ function RadarSvg({ data }: { data: RadarData }) {
         );
       })()}
 
-      {/* Invisible hit areas at axis endpoints for easier hover */}
       {AXES.map((_, i) => {
         const p = point(i, 100);
         return (

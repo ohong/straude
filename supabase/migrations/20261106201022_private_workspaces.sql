@@ -1,4 +1,3 @@
--- Private work usage never enters the community usage/post tables.
 CREATE TABLE public.workspaces (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   name text NOT NULL CHECK (length(name) BETWEEN 1 AND 100),
@@ -62,8 +61,6 @@ REVOKE ALL ON public.workspaces, public.workspace_members, public.workspace_invi
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.workspaces, public.workspace_members,
   public.workspace_invites, public.workspace_sources, public.workspace_usage_days TO service_role;
 
--- The trusted server supplies actor identity after checking Auth/CLI credentials.
--- One workspace lock serializes membership removal, invite revocation and sync.
 CREATE OR REPLACE FUNCTION public.workspace_action(p_actor uuid, p_action text, p_workspace uuid DEFAULT NULL, p_input jsonb DEFAULT '{}')
 RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path = '' AS $$
 DECLARE
@@ -143,8 +140,6 @@ BEGIN
     IF p_input->'work_only' IS DISTINCT FROM 'true'::jsonb THEN
       RAISE EXCEPTION 'A work-only source must be explicitly confirmed' USING ERRCODE='22023';
     END IF;
-    -- Protect the durable installation and the device identity used by older CLIs.
-    -- Expand known aliases so two workspaces cannot adopt the same canonical source.
     SELECT array_agg(DISTINCT candidate) INTO identities FROM (
       SELECT unnest(ARRAY[(p_input->>'installation_id')::uuid,(p_input->>'previous_device_id')::uuid]) AS candidate
       UNION SELECT alias.canonical_device_id FROM public.usage_installation_aliases alias
@@ -191,8 +186,6 @@ BEGIN
       IF day IS NULL OR day < s.start_date OR day > today OR day < today-30 THEN
         RAISE EXCEPTION 'Date outside this source sharing window' USING ERRCODE='22023';
       END IF;
-      -- Missing or rotated collector logs must not erase already received work.
-      -- Corrections that reduce counters require an explicit future correction flow.
       IF EXISTS (
         SELECT 1 FROM public.workspace_usage_days previous,
           LATERAL jsonb_array_elements(previous.agents) old_agent
@@ -238,10 +231,6 @@ $$;
 REVOKE ALL ON FUNCTION public.workspace_action(uuid,text,uuid,jsonb) FROM PUBLIC,anon,authenticated;
 GRANT EXECUTE ON FUNCTION public.workspace_action(uuid,text,uuid,jsonb) TO service_role;
 
--- A stale CLI/public outbox cannot publish any designated source snapshot.
--- Legacy senders aggregate in local time, so a pre-start date may contain work
--- after UTC consent. Preserve stored personal history but block every public
--- insert/update for these identities, including after source revocation.
 CREATE OR REPLACE FUNCTION public.guard_private_work_source() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
 BEGIN

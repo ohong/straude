@@ -5,7 +5,7 @@ import { rateLimit } from "@/lib/rate-limit";
 import { getServiceClient } from "@/lib/supabase/service";
 
 function generateCode(): string {
-  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // no I/O/0/1 for readability
+  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
   let part1 = "";
   let part2 = "";
   const bytes = randomBytes(8);

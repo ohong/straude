@@ -9,8 +9,6 @@ import { formatCurrency } from "@/lib/utils/format";
 const STORAGE_KEY = "straude_nudge_dismissed";
 
 function formatDate(dateStr: string) {
-  // Date-only strings (YYYY-MM-DD) are parsed as UTC midnight, which shifts
-  // back a day in western timezones. Appending T12:00:00 forces local-time parsing.
   const d = dateStr.length === 10 ? new Date(dateStr + "T12:00:00") : new Date(dateStr);
   return d.toLocaleDateString("en-US", {
     month: "short",
@@ -20,7 +18,6 @@ function formatDate(dateStr: string) {
 
 function primaryModel(models: string[] | undefined): string {
   if (!models?.length) return "Claude";
-  // Show first model, cleaned up
   return models[0].replace("claude-", "Claude ").replace(/-\d{8}$/, "");
 }
 
@@ -44,7 +41,6 @@ export function PendingPostsNudge({ posts }: { posts: Post[] }) {
   );
   const [loaded, setLoaded] = useState(false);
 
-  // Load persisted dismissed IDs from localStorage on mount
   useEffect(() => {
     const timer = window.setTimeout(() => {
       setDismissedPostIds(loadDismissed());

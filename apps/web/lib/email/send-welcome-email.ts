@@ -8,13 +8,6 @@ interface SendWelcomeEmailParams {
   username: string | null;
 }
 
-/**
- * Send a transactional welcome email after onboarding completion.
- *
- * This always sends regardless of the user's email_notifications preference
- * (it's transactional, not marketing). Uses an idempotency key based on
- * userId to prevent duplicates if onboarding is re-submitted.
- */
 export async function sendWelcomeEmail({
   userId,
   email,

@@ -1,21 +1,3 @@
--- Fix: streak inconsistency across profile, recap, and sidebar (issue #100).
---
--- After the harden_users_public_columns migration restricted column-level
--- SELECT on public.users to a sanitized public subset, calculate_user_streak
--- (which reads users.timezone) started failing with "permission denied for
--- table users" whenever it was called by the authenticated/anon roles.
---
--- The profile page bypassed the failure because it calls the RPC via the
--- service-role client, but the sidebar and recap surfaces use the regular
--- server client (authenticated role) and silently fell back to 0 — producing
--- the inconsistency reported in the issue.
---
--- Promote the function to SECURITY DEFINER (with a fixed search_path) so it
--- can read users.timezone regardless of caller, then re-grant EXECUTE to the
--- API roles. The function's only inputs are user_id and freeze_days, neither
--- of which expand the data the caller can already see — every surface that
--- already calls it accepts an arbitrary user_id.
-
 CREATE OR REPLACE FUNCTION public.calculate_user_streak(
   p_user_id UUID,
   p_freeze_days INTEGER DEFAULT 0

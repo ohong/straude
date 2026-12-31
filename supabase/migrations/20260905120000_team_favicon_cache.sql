@@ -1,4 +1,3 @@
--- Service-only metadata persists both formats and short-lived misses across workers.
 CREATE TABLE public.team_favicon_cache (
   domain text PRIMARY KEY,
   object_path text,

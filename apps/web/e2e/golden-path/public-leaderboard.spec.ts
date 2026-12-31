@@ -38,15 +38,11 @@ test.describe("Public leaderboard", () => {
     await expect(page.locator('button:has-text("Europe")')).toBeVisible();
     await expect(page.locator('button:has-text("Asia")')).toBeVisible();
 
-    // Click a region and check URL
     await page.locator('button:has-text("Europe")').click();
     await expect(page).toHaveURL(/region=europe/);
 
-    // Click Global to clear region param
     await page.locator('button:has-text("Global")').click();
-    // Wait for navigation to complete
     await page.waitForLoadState("domcontentloaded");
-    // Global should not have region= in URL (or only period=)
     await expect(page).not.toHaveURL(/region=/);
   });
 

@@ -1,5 +1,3 @@
--- Unified feed RPC: sorts by session date (daily_usage.date) instead of
--- posts.created_at so that backfilled sessions appear in correct order.
 CREATE OR REPLACE FUNCTION public.get_feed(
   p_type              text,
   p_user_id           uuid        DEFAULT NULL,

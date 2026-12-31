@@ -193,8 +193,6 @@ export function resolvePushDateRange(args: {
   }
 
   if (args.shouldRunCollectorUpgrade) {
-    // Re-submit the whole backfill window; the server lets a newer collector
-    // replace rows from an older one.
     return {
       ok: true,
       since: dateFromInput(addCalendarDays(today, -MAX_BACKFILL_DAYS + 1)),
@@ -502,7 +500,6 @@ async function submitBatch(
         const status = terminal.get(entry.date)?.status;
         const skipped = skippedDates.has(entry.date);
         if (status !== "committed" && status !== "unchanged" && !skipped) return true;
-        // Compare usage alone after replay, even if migration authority has expired.
         batch.settled_hashes ??= {};
         batch.settled_hashes[entry.date] = entry.authoritative_correction
           ? usageHash({ ...entry, authoritative_correction: false, migration_id: undefined })
@@ -627,7 +624,6 @@ async function submitBatch(
 }
 
 function isMigration(batch: PendingUsageBatch): boolean {
-  // Only the final split has migration_pending, but every part must settle.
   return batch.migration_pending || batch.range_mode === "migration" || batch.range_mode === "first_sync";
 }
 
@@ -875,7 +871,6 @@ export async function pushCommand(
   }
 
   try {
-    // Enrollment holds this same lease; never replay a public outbox after it.
     if (loadWorkspaceSource()) {
       console.error("This installation is now private. Run `straude` again to sync its workspace.");
       return CLI_EXIT.TEMPORARY;
@@ -944,7 +939,6 @@ export async function pushCommand(
     const settledHashes: Record<string, string> = {};
     function finishPart(part: PendingUsageBatch, parts: PendingUsageBatch[]) {
       Object.assign(settledHashes, part.settled_hashes);
-      // A pre-existing watermark cannot prove that this split's earlier requests committed.
       const complete = !part.after_request_id && !part.requested_dates.some(date =>
         oversized.has(date) && (!part.watermark_date || date <= part.watermark_date));
       if (complete) updatedConfig = advanceCompletedBatch(part);
@@ -953,7 +947,6 @@ export async function pushCommand(
       });
     }
     const backlog = options.dryRun ? [] : loadPendingBatches();
-    // A retry must never extend correction authority to newly collected days.
     let migrationThrough = config.usage_protocol_v2_migration_through;
     function pinMigration(batch: PendingUsageBatch) {
       if (!migrationPending || migrationThrough || !isMigration(batch)) return;
@@ -1002,7 +995,6 @@ export async function pushCommand(
       }
     }
 
-    // An indivisible day must not pin every later automatic scan to the same week.
     const blocked = requestedDates.some(date => oversized.has(date));
     if (blocked && resolution.mode === "incremental") {
       requestedDates = [...new Set([...requestedDates, ...listCalendarDates(since, localDateToCalendarDate(today))])].sort();
@@ -1090,8 +1082,6 @@ export async function pushCommand(
         },
         requested_dates: requestedDates,
         ...(automaticWatermarkDate ? { watermark_date: automaticWatermarkDate } : {}),
-        // Reuse the established automatic mode on disk so older CLIs can
-        // preserve and replay a pending upgrade batch after a downgrade.
         range_mode: resolution.mode === "collector_upgrade" ? "incremental" : resolution.mode,
         migration_pending: isMigrationBatch,
         created_at: new Date().toISOString(),
@@ -1125,8 +1115,6 @@ export async function pushCommand(
       migration_pending: isMigrationBatch,
       created_at: new Date().toISOString(),
     };
-    // A smaller correction can only supersede saved usage after acceptance.
-    // Never append an unsendable snapshot that cannot replace the prior one.
     if (oversized.size) {
       request.entries = request.entries.filter(entry => {
         const saved = oversized.get(entry.date);
@@ -1147,9 +1135,6 @@ export async function pushCommand(
     if (savedQueuedDates.length) lease.acknowledgeQueuedDates(savedQueuedDates);
     pinMigration(batch);
     if (resolution.mode === "collector_upgrade" || resolution.mode === "first_sync") {
-      // The batch is durable in the outbox now, so it retries without
-      // recollecting. A date the server rejects for good would not change with
-      // the same collector, so don't repeat the full window on every push.
       recordPushedCcusageVersion(batch.account_key, collected.version);
     }
 

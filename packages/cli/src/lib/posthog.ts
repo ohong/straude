@@ -2,16 +2,12 @@ import { homedir } from "node:os";
 import type { EventMessage, PostHog } from "posthog-node";
 import { CLI_VERSION } from "../config.js";
 
-// Public PostHog project key (write-only, designed for client-side embedding).
-// Same key as the web bundle's NEXT_PUBLIC_POSTHOG_KEY so CLI events and web
-// events show up under the same users when a session is identified.
 const PUBLIC_KEY = "phc_mTjaDJWefPyBXvVuugNXJVKbzc5MRE8uQ22hZJ8kcfYo";
 const PUBLIC_HOST = "https://us.i.posthog.com";
 
 const optedOut =
   truthyEnv(process.env.STRAUDE_TELEMETRY_DISABLED) ||
   truthyEnv(process.env.DO_NOT_TRACK) ||
-  // Never send events from test runs.
   Boolean(process.env.VITEST) ||
   process.env.NODE_ENV === "test";
 
@@ -19,7 +15,6 @@ const apiKey =
   optedOut ? undefined : process.env.POSTHOG_API_KEY ?? PUBLIC_KEY;
 const host = process.env.POSTHOG_HOST ?? PUBLIC_HOST;
 
-// No-op stub used when telemetry is disabled
 const noop = new Proxy({} as PostHog, {
   get: () => () => Promise.resolve(),
 });
@@ -31,11 +26,6 @@ function escapeRegex(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-/**
- * Recursively replace the user's home directory in any string with `~` so
- * stack traces, error messages, and other free-form payload don't leak the
- * absolute path of the user's machine.
- */
 function scrubHome(value: unknown): unknown {
   if (typeof value === "string") {
     return HOME_RE ? value.replace(HOME_RE, "~") : value;
@@ -56,7 +46,6 @@ function beforeSend(event: EventMessage | null): EventMessage | null {
   if (event.properties) {
     event.properties = scrubHome(event.properties) as Record<string, unknown>;
   }
-  // Stamp every event with the CLI version so we can attribute regressions.
   event.properties = {
     cli_version: CLI_VERSION,
     ...(event.properties ?? {}),
@@ -80,9 +69,6 @@ export function createLazyPostHog(
           host: hostUrl,
           flushAt: 1,
           flushInterval: 0,
-          // Raw exception messages and stacks can contain paths, hostnames, or
-          // collector stderr. telemetry.ts sends allowlisted diagnostics and a
-          // fresh sanitized Error for Error Tracking, plus a one-way fingerprint.
           enableExceptionAutocapture: false,
           before_send: beforeSend,
         }),
@@ -116,7 +102,6 @@ export function createLazyPostHog(
         (client[method] as (...params: Parameters<PostHog[K]>) => unknown)(...args);
       })
       .catch(() => {
-        // Telemetry must never surface an unhandled rejection.
       });
   };
 
@@ -142,9 +127,6 @@ export function createLazyPostHog(
   } as unknown as PostHog;
 }
 
-// For short-lived CLI processes: load the SDK lazily on first event and flush
-// immediately after every event so non-telemetry runs (e.g. --version, --help,
-// opted-out runs) never pay the posthog-node import cost.
 export const posthog: PostHog = apiKey
   ? createLazyPostHog(apiKey, host)
   : noop;

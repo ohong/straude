@@ -21,12 +21,10 @@ export async function GET(request: NextRequest) {
     : 20;
   const type = searchParams.get("type") ?? "global";
 
-  // Unauthenticated users can only access global and user (profile) feeds
   if (!user && type !== "global" && type !== "user") {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  // Parse composite cursor: "date|created_at"
   let cursorDate: string | null = null;
   let cursorCreatedAt: string | null = null;
   if (cursor) {
@@ -35,13 +33,10 @@ export async function GET(request: NextRequest) {
       cursorDate = cursor.slice(0, sep);
       cursorCreatedAt = cursor.slice(sep + 1);
     } else {
-      // Legacy cursor format (plain created_at)
       cursorCreatedAt = cursor;
     }
   }
 
-  // When viewing a profile, the client sends the profile owner's ID so
-  // pagination continues fetching that user's posts instead of the viewer's.
   const profileUserId = searchParams.get("user_id");
   const effectiveUserId =
     type === "user" ? (profileUserId ?? user?.id ?? null) : (user?.id ?? null);

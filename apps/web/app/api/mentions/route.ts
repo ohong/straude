@@ -13,7 +13,6 @@ export async function GET(request: NextRequest) {
 
   const q = (request.nextUrl.searchParams.get("q") ?? "").toLowerCase().replace(/[,()\\]/g, "");
 
-  // Step 1: get IDs of users the current user follows
   const { data: follows } = await supabase
     .from("follows")
     .select("following_id")
@@ -25,7 +24,6 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ users: [] });
   }
 
-  // Step 2: filter followed users by search term
   let query = supabase
     .from("users")
     .select("id, username, display_name, avatar_url")

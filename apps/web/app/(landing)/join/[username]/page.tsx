@@ -72,7 +72,6 @@ export default async function JoinPage({
     redirect("/signup");
   }
 
-  // Fetch stats in parallel
   const [{ monthName, monthlySpend, weeklySpend, totalSpend }, streakResult] =
     await Promise.all([
       loadReferralSpend(referrer.id, referrer.timezone),
@@ -84,7 +83,6 @@ export default async function JoinPage({
 
   const streak = (streakResult?.data as number) ?? 0;
 
-  // Choose competitive headline
   let headline: string;
   let subline: string;
 
@@ -125,7 +123,6 @@ export default async function JoinPage({
             </h1>
             <p className="mt-2 text-base text-[#999] sm:text-xl">{subline}</p>
 
-            {/* Stats row */}
             <div className="mt-8 flex justify-center gap-6 sm:mt-10 sm:gap-10">
               {streak > 0 && (
                 <div>
@@ -156,7 +153,6 @@ export default async function JoinPage({
               </div>
             </div>
 
-            {/* CTA */}
             <div className="mt-8 sm:mt-10">
               <Link
                 href="/signup"

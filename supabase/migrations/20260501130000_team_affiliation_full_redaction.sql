@@ -1,14 +1,3 @@
--- Re-state the public.users sanitized SELECT list (now including the team
--- affiliation columns added in 20260501120000_add_team_affiliation.sql) and
--- update get_feed to surface the same redacted shape.
---
--- The standing convention (enforced by __tests__/unit/migration-safety.test.ts)
--- is that the LATEST users-grant migration enumerates the full sanitized
--- column list, and the LATEST get_feed redefinition uses jsonb_build_object
--- to allow-list user fields. Lazy partial grants (just adding the new
--- columns) bypass the full-list invariant and would let future maintainers
--- accidentally regress the redaction guarantee.
-
 REVOKE ALL ON public.users FROM anon;
 GRANT SELECT (
   id,

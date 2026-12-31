@@ -14,14 +14,6 @@ export async function openTestDb(): Promise<Client> {
   return client;
 }
 
-/**
- * Truncate application data, then delete only @example.test Auth users.
- * Supabase-managed tables must not be truncated.
- *
- * `RESTART IDENTITY CASCADE` resets serial sequences and drops dependent
- * rows in tables we don't list explicitly, so adding a new test table
- * usually doesn't require updating this list.
- */
 const TRUNCATE_TABLES = [
   "usage_corrections_ledger",
   "usage_device_reconciliation_decisions",
@@ -36,7 +28,6 @@ const TRUNCATE_TABLES = [
   "users",
 ];
 
-// All users in a test or setup hook share one creation window.
 const authDeadlines = new WeakMap<Client, number>();
 
 export async function cleanDb(client: Client): Promise<void> {
@@ -59,7 +50,6 @@ export async function cleanDb(client: Client): Promise<void> {
   );
 }
 
-// GoTrue initializes Auth fields that direct SQL inserts can leave invalid.
 async function createAuthUser(client: Client, id: string, email: string, username: string, password?: string) {
   const started = Date.now();
   const expiresAt = authDeadlines.get(client) ?? started + 28_000;
@@ -69,7 +59,6 @@ async function createAuthUser(client: Client, id: string, email: string, usernam
   const attributes = { id, email, password, email_confirm: true, user_metadata: { user_name: username } };
 
   for (let attempt = 1; ; attempt++) {
-    // Leave time to reconcile a lost response and create the remaining users.
     const signal = AbortSignal.any([deadline, AbortSignal.timeout(12_000)]);
     const { admin } = getServiceClient(signal).auth;
     const { error } = await admin.createUser(attributes);
@@ -77,8 +66,6 @@ async function createAuthUser(client: Client, id: string, email: string, usernam
     const retryable = isAuthRetryableFetchError(error);
     if (!retryable && attempt === 1) throw error;
 
-    // A timed-out write can commit even between our lookup and a failed retry.
-    // Allow one short final read after the HTTP deadline.
     const lookup = {
       text: `SELECT 1 FROM auth.users
              WHERE id = $1 AND email = $2 AND email_confirmed_at IS NOT NULL`,
@@ -101,7 +88,6 @@ async function createAuthUser(client: Client, id: string, email: string, usernam
   }
 }
 
-/** Create a real Auth user and application profile. Returns the user UUID. */
 export async function insertUser(
   client: Client,
   overrides: Partial<{

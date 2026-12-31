@@ -29,18 +29,15 @@ function timeAgo(dateStr: string, usageDate?: string | null) {
   const createdAt = new Date(dateStr);
 
   if (usageDate) {
-    // Compare usage date to today's local date (not UTC)
     const d = new Date();
     const todayStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
     if (usageDate === todayStr) {
-      // Today's session — use created_at for hour precision
       const mins = Math.floor((now - createdAt.getTime()) / 60000);
       if (mins < 1) return "just now";
       if (mins < 60) return `${mins}m ago`;
       const hrs = Math.floor(mins / 60);
       return `${hrs}h ago`;
     }
-    // Older session — anchor to the usage date
     const anchor = new Date(usageDate + "T12:00:00");
     const days = (Date.parse(todayStr) - Date.parse(usageDate)) / 86400000;
     if (days < 1) return "today";
@@ -48,7 +45,6 @@ function timeAgo(dateStr: string, usageDate?: string | null) {
     return anchor.toLocaleDateString("en-US", { month: "short", day: "numeric" });
   }
 
-  // No usage date — fall back to created_at
   const mins = Math.floor((now - createdAt.getTime()) / 60000);
   if (mins < 1) return "just now";
   if (mins < 60) return `${mins}m ago`;
@@ -63,31 +59,25 @@ function formatModels(
   models: string[] | undefined,
   breakdown: ModelBreakdownEntry[] | null | undefined,
 ): string | null {
-  // With model_breakdown data: show cost percentages when costs are known
   if (breakdown && breakdown.length > 0) {
     const totalCost = breakdown.reduce((sum, e) => sum + e.cost_usd, 0);
 
-    // Deduplicate by pretty name, summing costs
     const byCostMap = new Map<string, number>();
     for (const entry of breakdown) {
       const name = prettifyModel(entry.model);
       byCostMap.set(name, (byCostMap.get(name) ?? 0) + entry.cost_usd);
     }
 
-    // No pricing data (e.g. non-Claude/GPT models ccusage doesn't price yet) —
-    // fall back to listing model names so the user still sees what they ran.
     if (totalCost <= 0) {
       return [...byCostMap.keys()].join(", ") || null;
     }
 
-    // Sort by cost descending
     const sorted = [...byCostMap.entries()].sort((a, b) => b[1] - a[1]);
 
     const percentages = sorted
       .map(([name, cost]) => ({ name, pct: Math.round((cost / totalCost) * 100) }))
       .filter((entry) => entry.pct > 0);
 
-    // If tiny slices all round to 0%, fall back to the top model label
     if (percentages.length === 0) return sorted[0]?.[0] ?? null;
 
     return percentages
@@ -95,7 +85,6 @@ function formatModels(
       .join(", ");
   }
 
-  // Legacy fallback: pick highest-tier model
   if (!models || models.length === 0) return null;
   if (models.some((m) => m.includes("fable"))) return "Claude Fable";
   if (models.some((m) => m.includes("opus"))) return "Claude Opus";
@@ -104,11 +93,6 @@ function formatModels(
   return prettifyModel(models[0]!);
 }
 
-/**
- * True when a session reports real token usage but ccusage couldn't price it
- * (non-Claude/GPT models route through Claude Code without pricing data yet).
- * We surface "Pricing soon" instead of a misleading $0.00.
- */
 function isUnpricedSession(usage: {
   is_verified: boolean;
   cost_usd: number;
@@ -266,7 +250,6 @@ export function ActivityCard({ post, userId, hideShareMenu }: { post: Post; user
 
   return (
     <article className="border-b border-border px-4 py-5 sm:p-6">
-      {/* Header */}
       <div className="flex items-center gap-3">
         <ProfileLink username={user?.username}>
           <Avatar
@@ -340,7 +323,6 @@ export function ActivityCard({ post, userId, hideShareMenu }: { post: Post; user
         )}
       </div>
 
-      {/* Body — clickable card, but not an <a> to avoid nesting with @mention links */}
       <div
         className="mt-4 cursor-pointer rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-background"
         role="link"
@@ -375,12 +357,10 @@ export function ActivityCard({ post, userId, hideShareMenu }: { post: Post; user
           </div>
         )}
 
-        {/* Images */}
         {post.images && post.images.length > 0 && (
           <ImageGrid images={post.images} onImageClick={setLightboxIndex} />
         )}
 
-        {/* Stats grid */}
         {usage && (
           <div className={cn("mt-4 grid gap-4", usage.is_verified ? "grid-cols-3" : "grid-cols-2")}>
             {usage.is_verified ? (
@@ -429,7 +409,6 @@ export function ActivityCard({ post, userId, hideShareMenu }: { post: Post; user
         )}
       </div>
 
-      {/* Actions */}
       <div className="mt-4 flex items-center gap-6 border-t border-dashed border-muted/30 pt-4">
         <button
           type="button"
@@ -475,7 +454,6 @@ export function ActivityCard({ post, userId, hideShareMenu }: { post: Post; user
 
       {kudosError && <p role="alert" className="text-sm text-error">Couldn’t update kudos. Try again.</p>}
 
-      {/* Lightbox */}
       {lightboxIndex !== null && post.images && (
         <ImageLightbox
           images={post.images}
@@ -484,7 +462,6 @@ export function ActivityCard({ post, userId, hideShareMenu }: { post: Post; user
         />
       )}
 
-      {/* Inline comments preview */}
       {recentComments.length > 0 && (
         <div className="mt-4 space-y-3">
           {recentComments.slice(0, 2).map((c) => (

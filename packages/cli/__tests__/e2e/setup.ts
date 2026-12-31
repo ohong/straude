@@ -34,9 +34,6 @@ function outputMtimeMs(path: string): number {
 }
 
 export default function setup() {
-  // Every worker must launch the binary from this checkout, including filtered runs.
-  // Skip rebuilding @straude/shared or the CLI bundle when dist outputs are already newer
-  // than all inputs (e.g., repeated vitest runs or immediately after turbo ^build).
   const cliDir = fileURLToPath(new URL("../../", import.meta.url));
   const sharedDir = join(cliDir, "..", "shared");
   const sharedDistEntry = join(sharedDir, "dist", "index.js");

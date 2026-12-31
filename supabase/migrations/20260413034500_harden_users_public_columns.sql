@@ -1,7 +1,3 @@
--- Restrict publishable-key reads from public.users to a sanitized public
--- profile subset, and ensure get_feed returns the same redacted user shape
--- even though it runs as SECURITY DEFINER.
-
 REVOKE ALL ON public.users FROM anon;
 GRANT SELECT (
   id,

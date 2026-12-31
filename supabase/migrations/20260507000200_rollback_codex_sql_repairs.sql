@@ -1,13 +1,3 @@
--- Roll back the abandoned direct SQL Codex repair passes.
---
--- Some environments briefly ran the 2026-05-06/07 repair migrations before we
--- decided that historical Codex usage must only be healed by a user re-pushing
--- from the fixed CLI. Those migrations lowered costs heuristically and, worse,
--- produced impossible token buckets such as input_tokens = 0 with huge
--- total_tokens. If the audit table exists, restore affected rows to the values
--- captured before the first repair pass. Fresh environments where the repair
--- migrations are now no-ops simply skip this file.
-
 DO $rollback$
 DECLARE
   v_fixed_codex_collector text := 'straude-codex-native-last-token-usage';
@@ -107,9 +97,6 @@ BEGIN
     AND COALESCE(du.collector_meta->>'codex', '') <> v_fixed_codex_collector;
   GET DIAGNOSTICS v_restored_device = ROW_COUNT;
 
-  -- Auto-generated post titles include the old cost. Keep user-authored titles
-  -- intact, but regenerate titles that still match the auto-title shape so the
-  -- visible card does not contradict the restored usage row.
   FOR v_uid IN
     SELECT DISTINCT user_id FROM _codex_repair_daily_restore
   LOOP

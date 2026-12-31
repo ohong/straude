@@ -41,9 +41,6 @@ describe("bundled ccusage GPT-5.6 pricing", () => {
       totalTokens: 440_000,
     });
 
-    // Every member of the GPT-5.6 family must resolve to a LiteLLM price.
-    // The dollar amounts themselves are owned upstream and change without
-    // notice, so assert that each model is priced rather than pinning rates.
     const expectedModels = ["gpt-5.6", "gpt-5.6-luna", "gpt-5.6-sol", "gpt-5.6-terra"];
     expect([...day.models].sort()).toEqual(expectedModels);
     expect(day.modelBreakdown).toHaveLength(expectedModels.length);

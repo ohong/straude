@@ -52,8 +52,6 @@ function readLocalEnv(): LocalEnv {
   const publishableKey = value("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY");
   const secretKey = value("SUPABASE_SECRET_KEY");
 
-  // CI often supplies placeholder values so unrelated browser tests can run.
-  // Do not turn those placeholders into a live Supabase call.
   const isPlaceholder = (candidate: string) =>
     /(?:placeholder|dummy|changeme|replace[_ -]?me|your[_ -]?key|example(?:\.com)?|^test(?:[-_]|$))/i.test(candidate);
 
@@ -178,8 +176,6 @@ async function createLocalUser(withUsage = false): Promise<LocalUser> {
 }
 
 async function deleteLocalUser(user: LocalUser): Promise<void> {
-  // The auth FK cascades to public.users and its usage/post rows. This targets
-  // only the unique user created by the current test.
   const { error } = await adminClient().auth.admin.deleteUser(user.id);
   if (error) throw new Error(`Could not clean local E2E user ${user.id}: ${error.message}`);
 }
@@ -256,9 +252,6 @@ test.describe("first-sync onboarding", () => {
     test.skip(Boolean(env.skipReason), env.skipReason);
   });
 
-  // Signup, device authorization and usage acceptance are covered by the
-  // installed native collector in packaged-cli-first-sync.spec.ts. The cases
-  // below deliberately isolate UI states using local fixture rows.
 
   test("invited builders explicitly join and contribute a build day", { tag: "@core" }, async ({ browser, page }, testInfo) => {
     const owner = await createLocalUser(true);
@@ -346,9 +339,7 @@ test.describe("first-sync onboarding", () => {
       await expect(page.getByText("234", { exact: true })).toBeVisible();
       expect((await patchResponse).status()).toBe(200);
 
-      // The acquisition survey is the last onboarding step; its answer is stored.
       await expect(page.getByText("How did you find Straude?")).toBeVisible();
-      // The radio input is visually hidden; users click its label.
       const github = page.getByRole("radio", { name: "GitHub" });
       await page.locator("label").filter({ has: github }).click();
       await expect(github).toBeChecked();

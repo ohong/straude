@@ -50,7 +50,6 @@ export default function SearchClient({
     timerRef.current = setTimeout(async () => {
       setLoading(true);
       const params = new URLSearchParams({ q: value });
-      // URL-only updates avoid a second server search beside the API request.
       window.history.replaceState(null, "", `/search?${params.toString()}`);
 
       const controller = new AbortController();

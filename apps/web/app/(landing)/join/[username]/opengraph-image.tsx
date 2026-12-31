@@ -27,8 +27,6 @@ export default async function Image({
   if (!referrer || !referrer.is_public) {
     return fallbackImage(fonts);
   }
-  // Allowlisted, format-sniffed data URI: satori can't decode webp/avif and
-  // throws mid-render, which would 500 the whole card.
   const safeAvatarUrl = await loadSafeOgAvatar(referrer.avatar_url);
 
   const [{ monthName, monthlySpend, weeklySpend, totalSpend }, streakResult] =
@@ -75,7 +73,6 @@ export default async function Image({
           position: "relative",
         }}
       >
-        {/* Halftone-style dot pattern background */}
         <div
           style={{
             position: "absolute",
@@ -90,7 +87,6 @@ export default async function Image({
           }}
         />
 
-        {/* Content */}
         <div
           style={{
             display: "flex",
@@ -99,7 +95,6 @@ export default async function Image({
             position: "relative",
           }}
         >
-          {/* Avatar */}
           {safeAvatarUrl ? (
             <img
               src={safeAvatarUrl}
@@ -131,7 +126,6 @@ export default async function Image({
             </div>
           )}
 
-          {/* Headline */}
           <div
             style={{
               fontSize: 48,
@@ -147,7 +141,6 @@ export default async function Image({
             {headline}
           </div>
 
-          {/* Subline */}
           <div
             style={{
               fontSize: 28,
@@ -159,7 +152,6 @@ export default async function Image({
             {subline}
           </div>
 
-          {/* Stats row */}
           <div
             style={{
               display: "flex",
@@ -201,7 +193,6 @@ export default async function Image({
             ))}
           </div>
 
-          {/* CTA button */}
           <div
             style={{
               marginTop: 36,
@@ -216,7 +207,6 @@ export default async function Image({
             Claim Your Profile
           </div>
 
-          {/* Tagline */}
           <div
             style={{
               fontSize: 16,
@@ -229,7 +219,6 @@ export default async function Image({
           </div>
         </div>
 
-        {/* Domain */}
         <div
           style={{
             position: "absolute",

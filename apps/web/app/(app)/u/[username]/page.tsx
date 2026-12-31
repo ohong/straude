@@ -115,8 +115,6 @@ export default async function ProfilePage({
     );
   }
 
-  // Run ALL independent queries in a single parallel batch.
-  // Everything here only depends on profile.id (available from phase 1).
   const today = todayInTimezone(profile.timezone, new Date());
   const currentYear = Number(today.slice(0, 4));
   const yearStart = `${currentYear}-01-01`;
@@ -225,7 +223,6 @@ export default async function ProfilePage({
 
   return (
     <>
-      {/* Profile header */}
       <div className="border-b border-border px-4 py-5 sm:p-6">
         <div className="flex items-start gap-4 sm:gap-5">
           <Avatar src={profile.avatar_url} alt={profile.username ?? ""} size="lg" fallback={profile.username ?? "?"} />
@@ -343,7 +340,6 @@ export default async function ProfilePage({
           </div>
         ) : (
           <>
-            {/* Stats row */}
             <div className="mt-6 grid grid-cols-2 gap-4 sm:grid-cols-4">
               <div>
                 <p className="text-[0.7rem] uppercase tracking-widest text-muted">Streak</p>
@@ -375,7 +371,6 @@ export default async function ProfilePage({
               )}
             </div>
 
-            {/* Achievement badges */}
             {achievements && (achievements.length > 0 || isOwn) && (
               <div className="mt-6">
                 <p className="mb-2 text-[0.7rem] uppercase tracking-widest text-muted">Achievements</p>
@@ -390,7 +385,6 @@ export default async function ProfilePage({
         <GuestSignupCta surface="profile" ctaLocation="profile_after_stats" />
       )}
 
-      {/* Contribution graph */}
       {hasUsage && (
       <div className="border-b border-border px-4 py-5 sm:p-6">
         <p className="mb-3 text-xs font-semibold uppercase tracking-widest text-muted">
@@ -417,7 +411,6 @@ export default async function ProfilePage({
       </div>
       )}
 
-      {/* Posts */}
       <div>
         <div className="border-b border-border px-4 py-3 sm:px-6">
           <p className="text-xs font-semibold uppercase tracking-widest text-muted">

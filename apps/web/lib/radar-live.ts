@@ -3,10 +3,6 @@ import { getServiceClient } from "@/lib/supabase/service";
 import { fromMicrodollars, toMicrodollars } from "@/lib/usage-view";
 import type { RadarScores } from "@/lib/radar";
 
-/**
- * Percentile rank (0–100) for a value within a sorted-ascending array.
- * Uses binary search (lower bound) in O(log n) to count elements strictly < value.
- */
 function percentileRank(sortedValues: number[], value: number, total: number): number {
   if (total === 0) return 0;
   let lo = 0;
@@ -19,11 +15,6 @@ function percentileRank(sortedValues: number[], value: number, total: number): n
   return Math.min(100, Math.max(0, Math.round((lo / total) * 100)));
 }
 
-// ---------------------------------------------------------------------------
-// Simple in-memory cache for the expensive global distributions.
-// Pre-computes per-user metrics and sorted arrays once per 5-minute window so
-// cached profile views score in O(log U) with zero per-request array sorts.
-// ---------------------------------------------------------------------------
 type UserMetrics = {
   output: number;
   intensity: number;
@@ -221,11 +212,6 @@ async function getDistributions(): Promise<CachedDistributions> {
   return _inFlight;
 }
 
-/**
- * Compute radar scores for a given user. Uses a cached global distribution
- * so only the first call in a 5-minute window hits the database, and cached
- * lookups run in O(log U) via binary search over pre-sorted arrays.
- */
 export async function computeLiveRadarScores(userId: string): Promise<RadarScores> {
   const dist = await getDistributions();
   const {

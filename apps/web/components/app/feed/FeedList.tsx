@@ -64,7 +64,6 @@ export function FeedList({
   feedType?: FeedType;
   showTabs?: boolean;
   pendingPosts?: Post[];
-  /** When viewing another user's profile, pass their ID so pagination fetches their posts. */
   profileUserId?: string;
 }) {
   const [feedType, setFeedType] = useState<FeedType>(initialFeedType);
@@ -87,7 +86,6 @@ export function FeedList({
     feedTypeRef.current = feedType;
   }, [cursor, feedType]);
 
-  // Close dropdown on outside click or Escape
   useEffect(() => {
     function handleClick(e: MouseEvent) {
       if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node))
@@ -193,7 +191,6 @@ export function FeedList({
       setCursor(null);
       setError(null);
 
-      // Update URL without full page reload
       const url = newType === "global" ? "/feed" : `/feed?tab=${newType}`;
       if (!retry) window.history.replaceState(null, "", url);
 
@@ -224,7 +221,6 @@ export function FeedList({
 
   return (
     <div>
-      {/* Sync command + feed type dropdown in one row (logged-in only) */}
       {userId && (
         <div className="flex flex-wrap items-center gap-3 border-b border-border px-[var(--app-page-padding-x)] py-3">
           <SyncCommandHint />

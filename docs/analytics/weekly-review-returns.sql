@@ -1,4 +1,3 @@
--- Run in the Straude PostHog SQL editor. The first observed sync starts week one.
 WITH
     first_syncs AS (
         SELECT distinct_id AS account, min(toTimeZone(timestamp, 'UTC')) AS synced_at

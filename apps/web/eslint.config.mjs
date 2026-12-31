@@ -12,8 +12,6 @@ const eslintConfig = defineConfig([
     },
   },
   {
-    // Enforce server-only import boundary: client/UI components must never import privileged server modules
-    // via either `@/` alias or relative paths.
     files: ["components/**/*.{ts,tsx}"],
     rules: {
       "no-restricted-imports": [
@@ -48,8 +46,6 @@ const eslintConfig = defineConfig([
     },
   },
   {
-    // Ban legacy Supabase env var names across dot access, bracket access, and destructuring
-    // (use publishable + secret keys instead).
     files: ["**/*.{ts,tsx,js,mjs}"],
     ignores: ["scripts/local-supabase-status.mjs"],
     rules: {
@@ -86,9 +82,7 @@ const eslintConfig = defineConfig([
       "jsx-a11y/alt-text": "off",
     },
   },
-  // Override default ignores of eslint-config-next.
   globalIgnores([
-    // Default ignores of eslint-config-next:
     ".next/**",
     "out/**",
     "build/**",

@@ -8,18 +8,6 @@ import {
 } from "../src/lib/api.js";
 import type { StraudeConfig } from "../src/lib/auth.js";
 
-/**
- * Integration tests against a real local http.Server. The previous version of
- * this file stubbed `globalThis.fetch` with a vi.fn() — that meant every test
- * passed through a fake that didn't actually serialize headers, parse the
- * response body, or honor `res.headers.get`. With a real server, every byte
- * the production code writes and reads is exercised.
- *
- * We isolate sync health and mock `auth.updateConfig`, because the real implementation
- * writes to `~/.straude/config.json` and we don't want test runs touching the
- * user's actual config. That mock is captured-and-asserted, not faked-and-
- * forgotten.
- */
 
 vi.mock("../src/lib/sync-health.js", () => ({ recordSyncHealth: vi.fn() }));
 
@@ -117,8 +105,6 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  // Make sure no test accidentally left a planned response unconsumed —
-  // a leak there would silently affect the next test.
   expect(plan).toHaveLength(0);
 });
 

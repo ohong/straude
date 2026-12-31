@@ -1,4 +1,3 @@
--- Replace the existing function to add p_freeze_days parameter with default 0
 CREATE OR REPLACE FUNCTION public.calculate_user_streak(p_user_id uuid, p_freeze_days integer DEFAULT 0)
 RETURNS integer
 LANGUAGE plpgsql
@@ -20,7 +19,6 @@ BEGIN
     RETURN 0;
   END IF;
 
-  -- Grace period: 2 days (timezone buffer) + freeze days
   IF latest_date < CURRENT_DATE - grace THEN
     RETURN 0;
   END IF;

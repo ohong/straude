@@ -25,7 +25,6 @@ export default async function NewPostPage() {
     redirect("/login");
   }
 
-  // Fetch recent unedited posts (no custom title, no description, no images)
   const { data: posts, error } = await supabase
     .from("posts")
     .select(
@@ -51,7 +50,6 @@ export default async function NewPostPage() {
       </header>
 
       <div className="mx-auto max-w-xl space-y-10 px-6 py-8">
-        {/* Section 1: Recent unedited posts */}
         {unedited.length > 0 && (
           <section>
             <h4 className="text-sm font-semibold uppercase tracking-wider text-muted">
@@ -100,7 +98,6 @@ export default async function NewPostPage() {
           </section>
         )}
 
-        {/* Section 2: Sync new data */}
         <section>
           <h4 className="text-sm font-semibold uppercase tracking-wider text-muted">
             Sync new data
@@ -114,7 +111,6 @@ export default async function NewPostPage() {
           </div>
         </section>
 
-        {/* Section 3: Manual import */}
         <section>
           <h4 className="text-sm font-semibold uppercase tracking-wider text-muted">
             Or import manually

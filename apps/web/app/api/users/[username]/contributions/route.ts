@@ -25,10 +25,9 @@ export async function GET(_request: NextRequest, context: RouteContext) {
   const { profile } = access;
   const db = getServiceClient();
 
-  // Last 52 weeks of data
   const today = new Date();
   const startDate = new Date(today);
-  startDate.setDate(startDate.getDate() - 364); // 52 weeks
+  startDate.setDate(startDate.getDate() - 364);
   const startStr = startDate.toISOString().split("T")[0];
 
   const [{ data: usage }, { data: posts }, { data: streakData }] = await Promise.all([

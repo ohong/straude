@@ -31,7 +31,6 @@ describe("createLazyPostHog", () => {
   it("loads the client, delivers capture, and flushes when _shutdown runs on the same tick", async () => {
     const { client, mock, calls } = createFakeClient();
     const loadClient = vi.fn(async () => {
-      // Simulate async dynamic import("posthog-node")
       await Promise.resolve();
       return client;
     });

@@ -31,12 +31,10 @@ export function readSyncHealth(config: StraudeConfig): SyncHealth | null {
       ...(isTimestamp(health.auth_required_at) ? { auth_required_at: health.auth_required_at } : {}),
     };
   } catch {
-    // Diagnostic state must not prevent syncing or recovery.
     return null;
   }
 }
 
-/** Call under the sync lease. Never persist credentials, payloads, or error text. */
 export function recordSyncHealth(config: StraudeConfig, outcome: "success" | "auth_required"): void {
   const temporary = `${HEALTH_FILE}.${process.pid}.${randomUUID()}.tmp`;
   try {
@@ -54,8 +52,7 @@ export function recordSyncHealth(config: StraudeConfig, outcome: "success" | "au
     writeFileSync(temporary, JSON.stringify(health) + "\n", { mode: 0o600 });
     renameSync(temporary, HEALTH_FILE);
   } catch {
-    // An advisory write cannot turn an accepted submission into a failed sync.
   } finally {
-    try { unlinkSync(temporary); } catch { /* Rename normally removes it. */ }
+    try { unlinkSync(temporary); } catch {}
   }
 }

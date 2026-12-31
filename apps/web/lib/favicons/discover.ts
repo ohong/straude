@@ -65,7 +65,6 @@ function htmlCandidates(response: FaviconResponse): { icons: Candidate[]; manife
   try {
     const source = response.bytes.toString("utf8");
     const deadline = performance.now() + 100;
-    // Chunking permits deadline checks even inside a large unfinished tag.
     for (let offset = 0; offset < source.length && !stopped; offset += 1024) {
       if (performance.now() >= deadline) { parser.stop(); break; }
       parser.write(source.slice(offset, offset + 1024));
@@ -80,7 +79,6 @@ function htmlCandidates(response: FaviconResponse): { icons: Candidate[]; manife
   for (const link of links) {
     const rel = (link.rel ?? "").toLowerCase().split(/\s+/);
     const media = (link.media ?? "").trim().toLowerCase();
-    // Prefer the default/light icon for the shared, theme-independent cache.
     const item = candidate({
       raw: link.href, base, type: link.type ?? "", sizes: link.sizes ?? "",
       media: !media || media === "all" || media === "screen" ? 0 : media === "(prefers-color-scheme: light)" ? 1 : 2,
@@ -224,7 +222,6 @@ async function discoverDirect(origin: URL, fetch: FaviconFetch, cancel: () => vo
   if (declaredIcon) return declaredIcon;
   if (rootIcon) return rootIcon;
 
-  // Probe conventional manifests before accepting their competing PNG fallback.
   const conventional = await pairs(["/favicon.png", "/manifest.webmanifest", "/manifest.json", "/app.webmanifest"], async (path) => {
     const response = await get(new URL(path, origin), path === "/favicon.png" ? MAX_ICON_BYTES : DOCUMENT_BYTES);
     return { path, response };

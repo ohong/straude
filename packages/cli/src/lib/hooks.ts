@@ -115,21 +115,18 @@ function writeSettings(content: string | Buffer, mode: number): void {
         closeSync(directory);
       }
     } catch {
-      // Windows and some filesystems do not support fsync on directories.
     }
   } finally {
     if (fd !== undefined) {
       try {
         closeSync(fd);
       } catch {
-        // Preserve the original write failure.
       }
     }
     try {
       unlinkSync(temporary);
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
-        // A cleanup failure must not hide a successful atomic rename.
       }
     }
   }

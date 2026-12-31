@@ -1,11 +1,6 @@
 export const USAGE_PROTOCOL_VERSION = 2 as const;
 export const MAX_USAGE_ENTRIES_V2 = 32;
 export const MAX_USAGE_AGENTS_PER_DAY_V2 = 64;
-/**
- * Oldest ccusage release whose token counts and pricing Straude trusts.
- * Older releases inflated Codex (fork/subagent replay) and Claude (copied
- * cross-session requests) usage. Enforced by the CLI and by the server.
- */
 export const CCUSAGE_MIN_VERSION = "20.0.26";
 export const USAGE_CONTENT_HASH_PATTERN = /^[a-f0-9]{64}$/;
 
@@ -792,7 +787,6 @@ export interface StableSemver {
   patch: number;
 }
 
-/** Parses `x.y.z` with optional `+build` metadata. Prereleases are rejected. */
 export function parseStableSemver(version: string): StableSemver | undefined {
   const match = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/
     .exec(version);
@@ -817,7 +811,6 @@ export function compareStableSemver(a: StableSemver, b: StableSemver): number {
   return a.patch - b.patch;
 }
 
-/** True when `version` is a stable semver at or above CCUSAGE_MIN_VERSION. */
 export function isSupportedCcusageVersion(version: unknown): boolean {
   if (typeof version !== "string") return false;
   const parsed = parseStableSemver(version);

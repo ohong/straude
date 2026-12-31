@@ -23,8 +23,6 @@ export async function getProfileAccessContext<TProfile extends ProfileShape>(
   const authPromise = getAuthIdentity();
   const userClientPromise = createClient();
 
-  // The follow lookup can filter through the target username, so it does not
-  // need to wait for the profile query to return its id.
   const followPromise = Promise.all([authPromise, userClientPromise]).then(
     async ([authUser, supabase]) => {
       if (!authUser) return null;
@@ -40,7 +38,6 @@ export async function getProfileAccessContext<TProfile extends ProfileShape>(
     },
   );
 
-  // Auth, target profile, and follow status are one parallel request wave.
   const [authUser, { data: rawProfile, error: profileError }, follow] =
     await Promise.all([
       authPromise,

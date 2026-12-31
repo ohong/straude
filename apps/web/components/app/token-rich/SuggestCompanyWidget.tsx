@@ -28,7 +28,6 @@ export function SuggestCompanyWidget({ isLoggedIn, children }: SuggestCompanyWid
     setError(null);
   }, []);
 
-  // Flash timeout
   useEffect(() => {
     if (!flash) return;
     const id = window.setTimeout(() => setFlash(null), 4500);
@@ -69,7 +68,6 @@ export function SuggestCompanyWidget({ isLoggedIn, children }: SuggestCompanyWid
     }
   }
 
-  // Clone children to pass onSuggest callback
   const childrenWithProps = isValidElement(children)
     ? cloneElement(children, { onSuggest: openModal } as Record<string, unknown>)
     : children;

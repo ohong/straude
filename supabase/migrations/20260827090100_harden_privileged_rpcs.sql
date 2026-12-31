@@ -1,7 +1,3 @@
--- SECURITY DEFINER functions execute with their owner privileges. PostgreSQL
--- grants EXECUTE to PUBLIC by default, so every privileged RPC must either
--- authorize its caller internally or revoke PUBLIC explicitly.
-
 CREATE OR REPLACE FUNCTION public.increment_streak_freezes(
   p_user_id uuid,
   p_max integer DEFAULT 7
@@ -33,9 +29,6 @@ REVOKE ALL ON FUNCTION public.increment_streak_freezes(uuid, integer)
 GRANT EXECUTE ON FUNCTION public.increment_streak_freezes(uuid, integer)
   TO service_role;
 
--- A historical one-argument overload bypasses the authorization below and
--- also makes PostgREST resolution ambiguous with the defaulted second
--- argument. All callers remain compatible with this two-argument function.
 DROP FUNCTION IF EXISTS public.calculate_user_streak(uuid);
 
 CREATE OR REPLACE FUNCTION public.calculate_user_streak(
@@ -322,9 +315,6 @@ REVOKE ALL ON FUNCTION public.get_feed(text, uuid, int, date, timestamptz)
 GRANT EXECUTE ON FUNCTION public.get_feed(text, uuid, int, date, timestamptz)
   TO anon, authenticated, service_role;
 
--- The application no longer calls the legacy following-feed RPC. Its latest
--- definition returns to_jsonb(users.*), so leave it available only to trusted
--- server code until it can be removed.
 REVOKE ALL ON FUNCTION public.get_following_feed(uuid, int, timestamptz)
   FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.get_following_feed(uuid, int, timestamptz)

@@ -121,7 +121,6 @@ function attributeWeek(days: PersonalReviewDay[], agents: PersonalReviewAgent[],
     ));
     for (const { name, costMicro } of models) {
       if (compare && LEGACY_UNATTRIBUTED_MODELS.has(name)) continue;
-      // Legacy submissions list model names with a zero cost when no per-model cost is known.
       if (hasLegacyRemainder && costMicro === 0) continue;
       const attributed = Math.min(costMicro, modelBudget);
       modelBudget -= attributed;
@@ -219,7 +218,6 @@ async function readWeekAgents(db: SupabaseClient, userId: string, start: string,
     }
 
     const lastDate = rows[rows.length - 1]!.date;
-    // Read boundary groups again so each cursor can advance within its own group.
     agents.push(...rows.filter((row) => row.date !== lastDate));
     const dateQuery = () => query().eq("date", lastDate);
     let devicePage = await dateQuery();
@@ -303,7 +301,6 @@ async function readFreshness(db: SupabaseClient, userId: string): Promise<Person
   };
 }
 
-/** Call only with a verified, authenticated user's ID; attribution and receipts are service-only. */
 export async function loadPersonalWeeklyReview(
   db: SupabaseClient, userId: string, options?: { compare: boolean },
 ): Promise<PersonalWeeklyReview | null> {

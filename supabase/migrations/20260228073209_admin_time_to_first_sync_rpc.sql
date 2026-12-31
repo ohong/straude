@@ -1,5 +1,3 @@
-
--- Time to first sync: distribution of how long until users first push data
 CREATE OR REPLACE FUNCTION admin_time_to_first_sync()
 RETURNS TABLE (
   bucket text,

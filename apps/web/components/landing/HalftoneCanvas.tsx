@@ -83,7 +83,6 @@ export function HalftoneCanvas() {
     const ctx = cvs.getContext("webgl");
     if (!ctx) return;
 
-    // Rebind to non-null consts so the render closure doesn't need assertions
     const canvas = cvs;
     const gl = ctx;
 
@@ -109,7 +108,6 @@ export function HalftoneCanvas() {
       gl.STATIC_DRAW
     );
 
-    // Track dimensions via ResizeObserver instead of reading window size every frame
     let dw = canvas.clientWidth;
     let dh = canvas.clientHeight;
     const ro = new ResizeObserver(([entry]) => {
@@ -118,7 +116,6 @@ export function HalftoneCanvas() {
     });
     ro.observe(canvas);
 
-    // Respect prefers-reduced-motion: render a single static frame instead of animating
     const motionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
     let reducedMotion = motionQuery.matches;
     function onMotionChange(e: MediaQueryListEvent) {

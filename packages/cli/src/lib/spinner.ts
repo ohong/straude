@@ -1,9 +1,3 @@
-/**
- * Lightweight terminal spinner with rotating messages.
- * Inspired by the Claude Code loading sequence — fun, varied messages
- * that make the wait feel intentional rather than broken.
- */
-
 const SCAN_MESSAGES = [
   "Scanning session logs",
   "Crunching tokens",
@@ -58,7 +52,7 @@ export class Spinner {
     activeSpinners.add(this);
     this.paused = false;
 
-    process.stderr.write("\x1B[?25l"); // hide cursor
+    process.stderr.write("\x1B[?25l");
 
     this.interval = setInterval(() => {
       this.frameIndex = (this.frameIndex + 1) % FRAMES.length;

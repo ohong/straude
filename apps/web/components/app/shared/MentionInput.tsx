@@ -60,7 +60,6 @@ export function MentionInput({
         setSuggestions(data.users ?? []);
         setActiveIndex(0);
       } catch {
-        // Aborted or offline.
       }
     }, 200);
     return () => {
@@ -96,7 +95,6 @@ export function MentionInput({
     const before = value.slice(0, cursorPos);
     const after = value.slice(cursorPos);
 
-    // Find the @ that started this mention
     const atMatch = before.match(/(?:^|[^a-zA-Z0-9_-])@([a-zA-Z0-9_-]{0,39})$/);
     if (!atMatch) return;
 
@@ -106,9 +104,8 @@ export function MentionInput({
     onChange(newValue);
     closeSuggestions();
 
-    // Restore focus
     requestAnimationFrame(() => {
-      const newCursorPos = atStart + user.username.length + 2; // @username + space
+      const newCursorPos = atStart + user.username.length + 2;
       el.focus();
       el.setSelectionRange(newCursorPos, newCursorPos);
     });
@@ -140,7 +137,6 @@ export function MentionInput({
       }
     }
 
-    // Submit on Enter (single-line) or Cmd/Ctrl+Enter (multiline)
     if (e.key === "Enter" && onSubmit) {
       if (!multiline && !e.shiftKey) {
         e.preventDefault();
@@ -194,7 +190,7 @@ export function MentionInput({
               tabIndex={-1}
               aria-selected={i === activeIndex}
               onMouseDown={(e) => {
-                e.preventDefault(); // prevent blur
+                e.preventDefault();
                 selectUser(user);
               }}
               className={`flex w-full items-center gap-2.5 px-3 py-2 text-left text-sm ${

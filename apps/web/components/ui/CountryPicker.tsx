@@ -36,7 +36,6 @@ export function CountryPicker({ value, onChange, id, name }: CountryPickerProps)
     return idx >= 0 ? idx : 0;
   }
 
-  // Close on click outside
   useEffect(() => {
     if (!open) return;
     function handleMouseDown(e: MouseEvent) {
@@ -49,7 +48,6 @@ export function CountryPicker({ value, onChange, id, name }: CountryPickerProps)
     return () => document.removeEventListener("mousedown", handleMouseDown);
   }, [open]);
 
-  // Focus search input when opened
   useEffect(() => {
     if (open) inputRef.current?.focus();
     else if (restoreFocus.current) {
@@ -58,7 +56,6 @@ export function CountryPicker({ value, onChange, id, name }: CountryPickerProps)
     }
   }, [open]);
 
-  // Scroll highlighted item into view
   useEffect(() => {
     if (!open || !listRef.current) return;
     const el = listRef.current.querySelector(`[data-index="${highlight}"]`);

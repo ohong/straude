@@ -143,7 +143,6 @@ function normalizeOpenStats(
   if (!value || typeof value !== "object") return null;
 
   const record = value as Record<string, unknown>;
-  // The durable row is authoritative. Never give missing data a new capture time.
   const fetchedAt = options?.fallbackFetchedAt ||
     (typeof record.fetchedAt === "string" ? record.fetchedAt : "");
   if (!fetchedAt || !Number.isFinite(Date.parse(fetchedAt))) return null;
@@ -163,7 +162,6 @@ function normalizeOpenStats(
     avgStreak: normalizeNumber(record.avgStreak),
     totalStreaks: normalizeNumber(record.totalStreaks),
     concentration: normalizeConcentrationRows(record.concentration),
-    // Historical snapshots used rank buckets (people), despite percentage labels.
     concentrationBasis: record.concentrationBasis === "percentiles" ? "percentiles" : "users",
     cumulativePct:
       record.cumulativePct && typeof record.cumulativePct === "object"
@@ -256,7 +254,6 @@ function buildOpenStats(params: {
   let totalStreaks = 0;
 
   for (const [, dates] of datesByUser) {
-    // ISO YYYY-MM-DD strings sort identically to timestamps without Date allocations.
     const sorted = [...new Set(dates)].sort((a, b) => (a < b ? 1 : a > b ? -1 : 0));
 
     let streak = 1;
@@ -286,7 +283,6 @@ function buildOpenStats(params: {
   const avgWeeklySpend =
     trackedUsers > 0 ? totalSpend / trackedUsers / weeksOfData : 0;
 
-  // Disjoint percentile buckets; their cumulative percentages describe top 1/5/10%.
   const rankedSpend = [...spendByUser.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
   const concentration: ConcentrationRow[] = [];
   let previousEnd = 0;
@@ -359,8 +355,6 @@ async function fetchLiveOpenStats(db: OpenStatsDb): Promise<OpenStats> {
   let offset = 0;
   let expectedCount: number | null = null;
 
-  // A large range does not override PostgREST's row cap. Advance by the actual
-  // returned length, with a unique ordering, so smaller server caps work too.
   for (;;) {
     const result = await db.from("daily_usage")
       .select("session_count, total_tokens, cost_usd, user_id, date, model_breakdown", { count: "exact" })
@@ -392,8 +386,6 @@ async function fetchLiveOpenStats(db: OpenStatsDb): Promise<OpenStats> {
     throw new Error("open stats daily_usage query returned no rows");
   }
 
-  // This count uses the same seed exclusion; usage metrics all derive from the
-  // paginated cohort instead of mixing independently capped RPC totals.
   const growthResult = await db.rpc("admin_growth_metrics");
   throwIfSupabaseError("open stats growth metrics query failed", growthResult.error);
   return buildOpenStats({
@@ -468,7 +460,6 @@ export async function refreshOpenStatsSnapshot(
 ): Promise<OpenStats> {
   const liveStats = await fetchLiveOpenStats(db);
 
-  // A refresh succeeds only when public readers can retrieve the new snapshot.
   await persistOpenStatsSnapshot(db, liveStats);
 
   return liveStats;
@@ -481,14 +472,9 @@ export async function getOpenStatsForPage(
     const snapshot = await readLatestOpenStatsSnapshot(db);
     if (snapshot) return snapshot;
   } catch (snapshotError) {
-    // TODO(observability): forward to PostHog server-side capture once a
-    // helper exists (context: "open-stats:snapshot-read").
     logOpenStatsError("open stats snapshot read failed:", snapshotError);
   }
 
-  // Public pages must not run live aggregation during render.
-  // Return a coherent placeholder until the scheduled/admin refresh writes a
-  // new durable snapshot.
   return createPlaceholderOpenStats();
 }
 

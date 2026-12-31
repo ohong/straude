@@ -12,7 +12,6 @@ function isPublicAddress(address: string): boolean {
   const ip = ipaddr.process(address);
   if (ip.toString() === "168.63.129.16") return false;
   if (ip.range() !== "unicast") return false;
-  // IPv6 destinations must be globally allocated, excluding transition ranges.
   return ip.kind() === "ipv4" || ip.match(ipaddr.parse("2000::"), 3);
 }
 
@@ -61,7 +60,6 @@ export function createPublicFetch(signal: AbortSignal, maxTotalBytes = 12 * 1024
             agent: false,
             signal,
             family: address.family,
-            // Keep Host and TLS SNI on the URL hostname; DNS cannot change the connection target.
             lookup: (_hostname, _options, callback) => callback(null, address.address, address.family),
             maxHeaderSize: 16_384,
             headers: { Accept: "*/*", "Accept-Encoding": "identity", "User-Agent": "Straude-Favicon/1.0" },

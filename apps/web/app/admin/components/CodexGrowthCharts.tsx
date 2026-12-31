@@ -81,14 +81,10 @@ function filterByRange<T>(data: T[], range: string) {
   return data.slice(-r.days);
 }
 
-// ---------------------------------------------------------------------------
-// Chart A: Codex % Share (Area)
-// ---------------------------------------------------------------------------
 function CodexShareChart({ data }: { data: ModelUsageRow[] }) {
   const t = useChartTheme();
   const [range, setRange] = useState("30d");
 
-  // 7-day rolling average to smooth daily noise
   const smoothed = useMemo(() => {
     const window = 7;
     return data.map((row, i) => {
@@ -167,9 +163,6 @@ function CodexShareChart({ data }: { data: ModelUsageRow[] }) {
   );
 }
 
-// ---------------------------------------------------------------------------
-// Chart B: Side-by-Side Bars
-// ---------------------------------------------------------------------------
 function DualBarsChart({ data }: { data: ModelUsageRow[] }) {
   const t = useChartTheme();
   const [range, setRange] = useState("30d");
@@ -238,9 +231,6 @@ function DualBarsChart({ data }: { data: ModelUsageRow[] }) {
   );
 }
 
-// ---------------------------------------------------------------------------
-// Chart D: Indexed Growth (base 100)
-// ---------------------------------------------------------------------------
 function IndexedGrowthChart({ data }: { data: ModelUsageRow[] }) {
   const t = useChartTheme();
   const [range, setRange] = useState("all");
@@ -248,7 +238,6 @@ function IndexedGrowthChart({ data }: { data: ModelUsageRow[] }) {
   const indexed = useMemo(() => {
     if (data.length === 0) return [];
 
-    // Use cumulative spend to smooth, then index to 100
     const cumRows = data.reduce<Array<{ date: string; claude: number; codex: number }>>(
       (rows, row) => {
         const previous = rows[rows.length - 1] ?? { claude: 0, codex: 0 };
@@ -262,7 +251,6 @@ function IndexedGrowthChart({ data }: { data: ModelUsageRow[] }) {
       [],
     );
 
-    // Find first row where both have non-zero values for the base
     const baseRow = cumRows.find((r) => r.claude > 0 && r.codex > 0);
     if (!baseRow) return cumRows.map((r) => ({ date: r.date, claude: 100, codex: 100 }));
 
@@ -351,9 +339,6 @@ function IndexedGrowthChart({ data }: { data: ModelUsageRow[] }) {
   );
 }
 
-// ---------------------------------------------------------------------------
-// Export: 2x2 grid of all 4 options
-// ---------------------------------------------------------------------------
 export function CodexGrowthCharts() {
   const { data, error } = useModelUsageData();
 

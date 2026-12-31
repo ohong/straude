@@ -1,12 +1,7 @@
--- Straude v1 Database Schema
--- Initial migration: Core tables
-
--- Country to region mapping
 CREATE TABLE countries_to_regions (
   country_code TEXT PRIMARY KEY,
   region TEXT NOT NULL CHECK (region IN ('north_america', 'south_america', 'europe', 'asia', 'africa', 'oceania'))
 );
--- Users (synced from Clerk via webhook)
 CREATE TABLE users (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   clerk_id TEXT UNIQUE NOT NULL,
@@ -24,7 +19,6 @@ CREATE TABLE users (
   created_at TIMESTAMPTZ DEFAULT NOW() NOT NULL,
   updated_at TIMESTAMPTZ DEFAULT NOW() NOT NULL
 );
--- Usage data (daily aggregates)
 CREATE TABLE daily_usage (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   user_id UUID REFERENCES users(id) ON DELETE CASCADE NOT NULL,
@@ -41,7 +35,6 @@ CREATE TABLE daily_usage (
   created_at TIMESTAMPTZ DEFAULT NOW() NOT NULL,
   UNIQUE(user_id, date)
 );
--- Posts (user-facing content layer on top of daily_usage)
 CREATE TABLE posts (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   user_id UUID REFERENCES users(id) ON DELETE CASCADE NOT NULL,
@@ -51,7 +44,6 @@ CREATE TABLE posts (
   created_at TIMESTAMPTZ DEFAULT NOW() NOT NULL,
   updated_at TIMESTAMPTZ DEFAULT NOW() NOT NULL
 );
--- Follows
 CREATE TABLE follows (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   follower_id UUID REFERENCES users(id) ON DELETE CASCADE NOT NULL,
@@ -60,7 +52,6 @@ CREATE TABLE follows (
   UNIQUE(follower_id, following_id),
   CHECK (follower_id != following_id)
 );
--- Likes
 CREATE TABLE likes (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   user_id UUID REFERENCES users(id) ON DELETE CASCADE NOT NULL,
@@ -68,7 +59,6 @@ CREATE TABLE likes (
   created_at TIMESTAMPTZ DEFAULT NOW() NOT NULL,
   UNIQUE(user_id, post_id)
 );
--- Comments
 CREATE TABLE comments (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   user_id UUID REFERENCES users(id) ON DELETE CASCADE NOT NULL,
@@ -77,7 +67,6 @@ CREATE TABLE comments (
   created_at TIMESTAMPTZ DEFAULT NOW() NOT NULL,
   updated_at TIMESTAMPTZ DEFAULT NOW() NOT NULL
 );
--- CLI auth codes (for device flow)
 CREATE TABLE cli_auth_codes (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   code TEXT UNIQUE NOT NULL,
@@ -86,7 +75,6 @@ CREATE TABLE cli_auth_codes (
   expires_at TIMESTAMPTZ NOT NULL,
   created_at TIMESTAMPTZ DEFAULT NOW() NOT NULL
 );
--- Indexes for performance
 CREATE INDEX idx_users_clerk_id ON users(clerk_id);
 CREATE INDEX idx_users_username ON users(username);
 CREATE INDEX idx_daily_usage_user_date ON daily_usage(user_id, date DESC);
@@ -99,7 +87,6 @@ CREATE INDEX idx_likes_post ON likes(post_id);
 CREATE INDEX idx_likes_user ON likes(user_id);
 CREATE INDEX idx_comments_post ON comments(post_id, created_at ASC);
 CREATE INDEX idx_cli_auth_codes_code ON cli_auth_codes(code);
--- Updated_at trigger function
 CREATE OR REPLACE FUNCTION update_updated_at_column()
 RETURNS TRIGGER AS $$
 BEGIN
@@ -107,28 +94,23 @@ BEGIN
   RETURN NEW;
 END;
 $$ language 'plpgsql';
--- Apply updated_at triggers
 CREATE TRIGGER update_users_updated_at BEFORE UPDATE ON users
   FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
 CREATE TRIGGER update_posts_updated_at BEFORE UPDATE ON posts
   FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
 CREATE TRIGGER update_comments_updated_at BEFORE UPDATE ON comments
   FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
--- Seed countries_to_regions
 INSERT INTO countries_to_regions (country_code, region) VALUES
-  -- North America
   ('US', 'north_america'), ('CA', 'north_america'), ('MX', 'north_america'),
   ('GT', 'north_america'), ('BZ', 'north_america'), ('HN', 'north_america'),
   ('SV', 'north_america'), ('NI', 'north_america'), ('CR', 'north_america'),
   ('PA', 'north_america'), ('CU', 'north_america'), ('JM', 'north_america'),
   ('HT', 'north_america'), ('DO', 'north_america'), ('PR', 'north_america'),
   ('TT', 'north_america'), ('BB', 'north_america'), ('BS', 'north_america'),
-  -- South America
   ('BR', 'south_america'), ('AR', 'south_america'), ('CL', 'south_america'),
   ('CO', 'south_america'), ('PE', 'south_america'), ('VE', 'south_america'),
   ('EC', 'south_america'), ('BO', 'south_america'), ('PY', 'south_america'),
   ('UY', 'south_america'), ('GY', 'south_america'), ('SR', 'south_america'),
-  -- Europe
   ('GB', 'europe'), ('DE', 'europe'), ('FR', 'europe'), ('ES', 'europe'),
   ('IT', 'europe'), ('NL', 'europe'), ('BE', 'europe'), ('PT', 'europe'),
   ('PL', 'europe'), ('SE', 'europe'), ('NO', 'europe'), ('DK', 'europe'),
@@ -139,7 +121,6 @@ INSERT INTO countries_to_regions (country_code, region) VALUES
   ('EE', 'europe'), ('LU', 'europe'), ('MT', 'europe'), ('CY', 'europe'),
   ('IS', 'europe'), ('AL', 'europe'), ('MK', 'europe'), ('ME', 'europe'),
   ('BA', 'europe'), ('MD', 'europe'), ('BY', 'europe'), ('RU', 'europe'),
-  -- Asia
   ('CN', 'asia'), ('JP', 'asia'), ('KR', 'asia'), ('IN', 'asia'),
   ('ID', 'asia'), ('TH', 'asia'), ('VN', 'asia'), ('PH', 'asia'),
   ('MY', 'asia'), ('SG', 'asia'), ('TW', 'asia'), ('HK', 'asia'),
@@ -150,7 +131,6 @@ INSERT INTO countries_to_regions (country_code, region) VALUES
   ('TR', 'asia'), ('IR', 'asia'), ('IQ', 'asia'), ('JO', 'asia'),
   ('LB', 'asia'), ('KW', 'asia'), ('QA', 'asia'), ('BH', 'asia'),
   ('OM', 'asia'), ('YE', 'asia'), ('AF', 'asia'),
-  -- Africa
   ('NG', 'africa'), ('ZA', 'africa'), ('EG', 'africa'), ('KE', 'africa'),
   ('ET', 'africa'), ('TZ', 'africa'), ('UG', 'africa'), ('GH', 'africa'),
   ('MA', 'africa'), ('DZ', 'africa'), ('TN', 'africa'), ('LY', 'africa'),
@@ -164,7 +144,6 @@ INSERT INTO countries_to_regions (country_code, region) VALUES
   ('ER', 'africa'), ('DJ', 'africa'), ('KM', 'africa'), ('MU', 'africa'),
   ('SC', 'africa'), ('SS', 'africa'), ('BW', 'africa'), ('NA', 'africa'),
   ('SZ', 'africa'), ('LS', 'africa'),
-  -- Oceania
   ('AU', 'oceania'), ('NZ', 'oceania'), ('FJ', 'oceania'), ('PG', 'oceania'),
   ('NC', 'oceania'), ('VU', 'oceania'), ('WS', 'oceania'), ('TO', 'oceania'),
   ('FM', 'oceania'), ('PW', 'oceania'), ('MH', 'oceania'), ('KI', 'oceania'),

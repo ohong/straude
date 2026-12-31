@@ -44,7 +44,6 @@ export function Sidebar({
 
   return (
     <div className="flex h-full flex-col">
-      {/* Profile header */}
       <div className="border-b border-border p-6">
         <Link href={profileHref} aria-label={username ? "View profile" : "Set up profile"} className="block">
           <Avatar
@@ -67,7 +66,6 @@ export function Sidebar({
         )}
       </div>
 
-      {/* Stats row — stacked for readability */}
       <div className="grid grid-cols-3 border-b border-border py-4">
         <Link href={username ? `/u/${username}/follows?tab=following` : profileHref} className="flex flex-col items-center gap-1 px-2">
           <span className="text-base font-semibold">{followingCount}</span>
@@ -89,7 +87,6 @@ export function Sidebar({
         </Link>
       </div>
 
-      {/* Streak */}
       <div className="flex items-center gap-2 border-b border-border px-6 py-4 text-sm">
         <Flame size={16} className={streak > 0 ? "text-accent" : undefined} aria-hidden="true" />
         {streak > 0 ? `${streak} day streak` : "No active streak"}
@@ -100,7 +97,6 @@ export function Sidebar({
         )}
       </div>
 
-      {/* Latest Activities — clickable */}
       {latestPosts.length > 0 && (
         <div className="border-b border-border">
           <p className="px-6 pt-4 pb-2 text-xs font-semibold uppercase tracking-widest text-muted">
@@ -119,7 +115,6 @@ export function Sidebar({
         </div>
       )}
 
-      {/* Referral CTA */}
       {isPublic && username && (
         <div className="border-b border-border p-6">
           <p className="mb-1 text-xs font-semibold uppercase tracking-widest text-muted">
@@ -132,7 +127,6 @@ export function Sidebar({
         </div>
       )}
 
-      {/* All-time stats — above log out */}
       <div className="mt-auto border-t border-border p-6">
         <p className="mb-1 text-xs font-semibold uppercase tracking-widest text-muted">
           All Time

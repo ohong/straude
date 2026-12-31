@@ -103,7 +103,6 @@ test("private workspace browser journey, CLI enrollment, report accuracy and rev
     const personal = { user_id: member.id, date: monday, cost_usd: 77, input_tokens: 7700, output_tokens: 0, cache_creation_tokens: 0, cache_read_tokens: 0, total_tokens: 7700, models: ["personal-model"], session_count: 1, is_verified: true, raw_hash: `personal-${member.id}` };
     expect((await admin.from("daily_usage").insert(personal)).error).toBeNull();
 
-    // A private account without completed public onboarding can create a workspace by keyboard.
     await ownerPage.goto("/recap");
     await expect(ownerPage.getByRole("heading", { name: "Personal recap", exact: true })).toBeVisible();
     const listLoaded = ownerPage.waitForResponse(response => response.url().endsWith("/api/workspaces") && response.request().method() === "GET");
@@ -127,7 +126,6 @@ test("private workspace browser journey, CLI enrollment, report accuracy and rev
     const invitation = ownerPage.getByLabel("Invitation link", { exact: true });
     await expect(invitation).toBeVisible();
     const invitationUrl = await invitation.inputValue();
-    // An invitation binds to the actual invited account, never a domain or badge.
     expect((await outsider.context.request.post("/api/workspaces/join", { data: { token: invitationUrl.split("/").at(-1) } })).status()).toBe(403);
     await memberPage.goto(invitationUrl);
     await expect(memberPage.getByRole("button", { name: "Accept invitation" })).toBeDisabled();
@@ -146,7 +144,6 @@ test("private workspace browser journey, CLI enrollment, report accuracy and rev
     const neverSource = await source(unsynced, workspace, "Example never synced source");
     const ownerSource = await source(owner, workspace, "Example zero usage source");
 
-    // Use the real device authorization API before launching the built CLI.
     const init = await json(await member.context.request.post("/api/auth/cli/init"));
     const verification = new URL(init.verify_url);
     await json(await member.context.request.post("/api/auth/cli/verify", { data: { code: init.code, verify_secret: verification.searchParams.get("verify_secret") } }));
@@ -156,7 +153,6 @@ test("private workspace browser journey, CLI enrollment, report accuracy and rev
     await mkdir(configDir, { recursive: true });
     const legacyDeviceId = randomUUID();
     await writeFile(join(configDir, "config.json"), JSON.stringify({ token: authorization.token, username: member.username, api_url: baseURL, device_id: legacyDeviceId, device_name: "Example work-only source" }));
-    // Keep the host's HOME and CODEX_HOME untouched; enrollment only needs Node's home API.
     const preload = join(cliDirectory, "fixture-home.cjs");
     await writeFile(preload, `require('node:os').homedir = () => ${JSON.stringify(cliDirectory)}; require('node:module').syncBuiltinESMExports();`);
     const cliEnv: NodeJS.ProcessEnv = {
@@ -191,9 +187,6 @@ test("private workspace browser journey, CLI enrollment, report accuracy and rev
     await sync(member, workspace, memberSource, [{ date: today, agents: [agent(100, 1000)] }], 400);
     await cli(["push", "--date", today, "--non-interactive"], false);
 
-    // An older client can label post-consent UTC usage with the previous local
-    // date. Block public writes for enrolled identities even before start_date,
-    // including the legacy config identity, while preserving stored personal history.
     const timezone = "America/Vancouver";
     const localToday = new Intl.DateTimeFormat("en-CA", { timeZone: timezone }).format(new Date());
     for (const installationId of [marker.installation_id, legacyDeviceId]) {
@@ -219,8 +212,6 @@ test("private workspace browser journey, CLI enrollment, report accuracy and rev
     expect((await admin.from("daily_usage").select("cost_usd,total_tokens").eq("user_id", member.id)).data).toEqual([{ cost_usd: 77, total_tokens: 7700 }]);
     expect((await admin.from("posts").select("id").eq("user_id", member.id)).data).toEqual([]);
 
-    // Fixture-only enrollment in the past lets a real collector exercise a week boundary.
-    // Production source creation never accepts a historical start date.
     expect((await admin.from("workspace_sources").update({ start_date: nativeDay }).in("id", [memberSource.id, ownerSource.id, neverSource.id])).error).toBeNull();
     await writeFile(markerPath, JSON.stringify({ ...marker, start_date: nativeDay }));
     await sync(member, workspace, memberSource, [{ date: nativeDay, agents: [agent(1, 100)] }]);
@@ -234,7 +225,6 @@ test("private workspace browser journey, CLI enrollment, report accuracy and rev
     expect((await admin.from("workspace_usage_days").select("agents").eq("source_id", memberSource.id).eq("date", nativeDay).single()).data).toEqual(actualDay.data);
     expect((await admin.from("workspace_sources").select("last_received_at").eq("id", memberSource.id).single()).data).toEqual(receipt);
 
-    // Separate known snapshots make the week-boundary arithmetic independent of live prices.
     const knownDays = [{ date: previousMonday, agents: [agent(2, 200)] }, { date: monday, agents: [agent(5, 500)] }, ...(today === monday ? [] : [{ date: today, agents: [] }])];
     await sync(member, workspace, memberSource, knownDays);
     await sync(member, workspace, memberSource, knownDays);
@@ -288,7 +278,6 @@ test("private workspace browser journey, CLI enrollment, report accuracy and rev
     await writeFile(join(evidenceDirectory, "weekly-report.csv"), csv);
     await writeFile(join(evidenceDirectory, "built-cli-transcript.txt"), transcript.join("\n\n").replaceAll(workspace, "example-workspace").replaceAll(cliDirectory, "<temporary-work-source>"));
   } finally {
-    // Delete only this test's workspaces/accounts; never reset a shared test database.
     for (const workspace of workspaces) expect((await admin.from("workspaces").delete().eq("id", workspace)).error).toBeNull();
     for (const person of actors) {
       await person.context.close();
@@ -312,10 +301,6 @@ test("built CLI collects native work usage and retries against the real private 
   const fixtureDirectory = await mkdtemp(join(tmpdir(), "straude-native-work-"));
   let workspace: string | undefined;
   try {
-    // Package managers may extract the native binary without execute bits. Its
-    // official launcher repairs those bits, which must happen before the
-    // dependency tree is mounted read-only in the isolated collector container.
-    // --version never reads usage logs.
     const cliRequire = createRequire(resolve(process.cwd(), "../../packages/cli/package.json"));
     await exec(process.execPath, [cliRequire.resolve("ccusage/src/cli.js"), "--version"]);
     expect((await admin.auth.admin.createUser({ id, email: `native-${id}@example.test`, email_confirm: true })).error).toBeNull();
@@ -330,8 +315,6 @@ test("built CLI collects native work usage and retries against the real private 
     await writeFile(join(fixtureDirectory, ".codex/sessions/example.jsonl"), log.replaceAll("2026-07-09", today) + "\n");
     const transcript: string[] = [];
     async function cli(args: string[]) {
-      // The container's default home is a disposable bind mount. Neither the host's
-      // HOME/CODEX_HOME nor any developer usage stores are passed to the collector.
       const output = await exec("docker", ["run", "--rm", "--network=host",
         "--mount", `type=bind,source=${resolve(process.cwd(), "../..")},target=/app,readonly`,
         "--mount", `type=bind,source=${fixtureDirectory},target=/root`,

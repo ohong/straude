@@ -59,7 +59,6 @@ export function NotificationsList() {
 
   return (
     <div>
-      {/* Type filter tabs — matches leaderboard period tabs */}
       <div className="flex items-center justify-between border-b border-border">
         <div className="flex flex-1 justify-center-safe overflow-x-auto">
           {NOTIFICATION_TYPES.map(({ value, label }) => (
@@ -91,7 +90,6 @@ export function NotificationsList() {
 
       {markRead.isError && <p role="alert" className="p-4 text-sm text-error">Could not mark notifications read. Try again.</p>}
 
-      {/* Notification list — matches search result items */}
       {isPending && notifications.length === 0 ? (
         <div>
           {Array.from({ length: 6 }).map((_, i) => (
@@ -169,7 +167,6 @@ export function NotificationsList() {
         </p>
       )}
 
-      {/* Infinite scroll sentinel */}
       <div ref={sentinelRef} className="h-px" />
     </div>
   );

@@ -1,8 +1,5 @@
-
--- Enable pg_cron extension
 CREATE EXTENSION IF NOT EXISTS pg_cron;
 
--- Leaderboard materialized views
 CREATE MATERIALIZED VIEW IF NOT EXISTS leaderboard_daily AS
 SELECT
   u.id as user_id,
@@ -74,13 +71,11 @@ GROUP BY u.id, u.username, u.avatar_url, u.country, u.region;
 
 CREATE UNIQUE INDEX IF NOT EXISTS leaderboard_all_time_user_id ON leaderboard_all_time (user_id);
 
--- Cron jobs to refresh materialized views every 15 minutes
 SELECT cron.schedule('refresh-leaderboard-daily', '*/15 * * * *', 'REFRESH MATERIALIZED VIEW CONCURRENTLY leaderboard_daily');
 SELECT cron.schedule('refresh-leaderboard-weekly', '*/15 * * * *', 'REFRESH MATERIALIZED VIEW CONCURRENTLY leaderboard_weekly');
 SELECT cron.schedule('refresh-leaderboard-monthly', '*/15 * * * *', 'REFRESH MATERIALIZED VIEW CONCURRENTLY leaderboard_monthly');
 SELECT cron.schedule('refresh-leaderboard-all-time', '*/15 * * * *', 'REFRESH MATERIALIZED VIEW CONCURRENTLY leaderboard_all_time');
 
--- Cron job to expire old CLI auth codes (every 5 minutes)
 SELECT cron.schedule('expire-cli-auth-codes', '*/5 * * * *', $$
   UPDATE cli_auth_codes SET status = 'expired' WHERE status = 'pending' AND expires_at < NOW()
 $$);

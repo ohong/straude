@@ -13,8 +13,6 @@ export default defineConfig({
   outDir: "dist",
   clean: true,
   splitting: true,
-  // Kept out of the npm package by the package.json files allowlist. Release
-  // automation stores it as a CI artifact for stack analysis.
   sourcemap: true,
   shims: false,
   dts: false,

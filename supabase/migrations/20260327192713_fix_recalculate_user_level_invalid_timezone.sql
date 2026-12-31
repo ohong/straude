@@ -1,4 +1,3 @@
-
 CREATE OR REPLACE FUNCTION public.recalculate_user_level(p_user_id uuid)
 RETURNS public.user_levels
 LANGUAGE plpgsql
@@ -22,7 +21,6 @@ BEGIN
     user_tz := 'UTC';
   END IF;
 
-  -- Gracefully handle invalid timezone values by falling back to UTC
   BEGIN
     user_today := (now() AT TIME ZONE user_tz)::date;
   EXCEPTION WHEN OTHERS THEN

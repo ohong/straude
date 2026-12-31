@@ -71,7 +71,6 @@ export default async function AdminPage() {
     .toISOString()
     .slice(0, 10);
 
-  // Count parent users with matching usage, excluding the seed UUID prefix.
   const countActive = (start: string) => supabase
     .from("users")
     .select("id,daily_usage!inner()", { count: "exact", head: true })
@@ -147,7 +146,6 @@ export default async function AdminPage() {
   const unactivated = totalUsers - activated;
   const inactive = wau === null || funnelRes.error ? null : activated - wau;
 
-  // WoW spend growth: compare last 7 days vs prior 7 days
   const now = nowDate.getTime();
   const thisWeekSpend = spendData
     .filter((r: { date: string; daily_total: number }) => {
@@ -191,7 +189,6 @@ export default async function AdminPage() {
         </p>
       )}
 
-      {/* Stat cards */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
         <StatCard label="Total Spend" value={spendRes.error ? "Unavailable" : `$${spendFormatted}`} />
         <StatCard label="Total Users" value={funnelRes.error ? "Unavailable" : String(totalUsers)} />
@@ -203,7 +200,6 @@ export default async function AdminPage() {
         />
       </div>
 
-      {/* Activation leaks */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
         <StatCard label="Unactivated" value={funnelRes.error ? "Unavailable" : String(unactivated)} />
         <StatCard label="Inactive 7d" value={inactive === null ? "Unavailable" : String(inactive)} />
@@ -217,40 +213,32 @@ export default async function AdminPage() {
         />
       </div>
 
-      {/* North Star chart */}
       {spendRes.error ? unavailable("Spend history") : <NorthStarChart data={spendData} />}
 
-      {/* Model usage section */}
       <div className="space-y-3">
         <ModelUsageChart />
         <ModelShareChart />
         <CodexGrowthCharts />
       </div>
 
-      {/* User Signups */}
       {growthRes.error ? unavailable("Signups") : <UserSignupsChart data={growthData} />}
 
-      {/* Funnel + Growth side by side */}
       <div className="grid gap-3 lg:grid-cols-2">
         {funnelRes.error ? unavailable("Activation funnel") : <ActivationFunnel data={funnelData} />}
         {growthRes.error ? unavailable("User growth") : <GrowthMetrics data={growthData} />}
       </div>
 
-      {/* Cohort Retention — loads client-side */}
       <CohortRetention />
 
-      {/* Usage Value Concentration + Time to First Sync — load client-side */}
       <div className="grid gap-3 lg:grid-cols-2">
         <UsageValueConcentration />
         <TimeToFirstSync />
       </div>
 
-      {/* Users by Country */}
       <UsersByCountry />
 
       {companySuggestionsRes.error ? unavailable("Company suggestions") : <CompanySuggestionsInbox initialSuggestions={companySuggestionRows} />}
 
-      {/* Top users table */}
       {usersRes.error ? unavailable("Top users") : <TopUsersTable users={topUsers} />}
     </div>
   );

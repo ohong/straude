@@ -13,7 +13,6 @@ const MAX_DATE_RETRIES = 3;
 
 type AgentDailyRow = AgentDailyRecord & { device_id: string };
 
-/** Call only with a verified, authenticated user's ID; agent rows are service-only. */
 export async function loadUsageView(
   db: SupabaseClient,
   userId: string,
@@ -52,7 +51,6 @@ export async function loadUsageView(
     }
 
     const lastDate = rows[rows.length - 1]!.date;
-    // Re-read a page's boundary group so a sync replacement cannot mix two snapshots.
     if (rows[0]!.date !== lastDate) {
       for (const row of rows) {
         if (row.date < lastDate) addRow(row);
@@ -63,7 +61,6 @@ export async function loadUsageView(
 
     const dateQuery = () => query().eq("date", lastDate);
     for (let attempt = 1; attempt <= MAX_DATE_RETRIES; attempt += 1) {
-      // Usage writes update the day version in the same transaction as the agent rows.
       const before = await readDayVersion(lastDate);
       const dayByKey = new Map<string, AgentDailyRow>();
       const addDayRow = (row: AgentDailyRow) => dayByKey.set(rowKey(row), row);
@@ -114,7 +111,6 @@ export async function loadUsageView(
 
   const records = [...byKey.values()];
 
-  // A device ahead of the profile timezone can already hold tomorrow's date.
   const latest = records.reduce((max, record) => (record.date > max ? record.date : max), today);
   return { end: latest, rows: buildUsageViewRows(records) };
 }

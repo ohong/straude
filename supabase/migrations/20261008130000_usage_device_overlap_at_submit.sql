@@ -1,14 +1,3 @@
--- Device dedupe at submit time.
---
--- One machine can appear as two installations (reset config, reinstall, a
--- ccusage data directory synced elsewhere). Both push the same ccusage data, so
--- the per-device sum counts it twice. Hostname quarantine already holds the
--- second installation back, but only the manual repair batch computed overlap,
--- and it required cost_usd and collector to match exactly: a pricing refresh or
--- collector bump broke the proof. ccusage owns tokens and pricing, so token
--- counts alone decide whether two devices hold the same day.
-
--- Ordered per-agent token counts for one device-day, NULL when it has no rows.
 CREATE OR REPLACE FUNCTION public.usage_device_day_token_fingerprint(
   p_user_id UUID,
   p_date DATE,
@@ -38,7 +27,6 @@ AS $function$
     AND rows.device_id = p_device_id;
 $function$;
 
--- The same fingerprint for an incoming submit entry.
 CREATE OR REPLACE FUNCTION public.usage_entry_token_fingerprint(p_entry JSONB)
 RETURNS JSONB
 LANGUAGE sql
@@ -61,11 +49,6 @@ AS $function$
   FROM jsonb_array_elements(p_entry -> 'agents') AS agent;
 $function$;
 
--- Compare an incoming date with the other device of a candidate pair, store the
--- evidence on the candidate and act on it. Returns the candidate's resulting
--- status: 'merged' means the pair is one identity now, 'ambiguous' and
--- 'proof_merge' keep the incoming device blocked, and 'kept_separate' means the
--- user's decision stands.
 CREATE OR REPLACE FUNCTION public.apply_usage_device_overlap_evidence(
   p_user_id UUID,
   p_candidate_id UUID,
@@ -129,8 +112,6 @@ BEGIN
     IS NOT DISTINCT FROM public.usage_entry_token_fingerprint(p_entry);
 
   IF v_candidate.status = 'kept_separate' THEN
-    -- A user's decision is never merged automatically. Identical data
-    -- submitted after it is new evidence, so the pair goes back to review.
     IF NOT v_identical THEN
       RETURN 'kept_separate';
     END IF;
@@ -184,8 +165,6 @@ BEGIN
       );
       RETURN 'merged';
     EXCEPTION
-      -- Stored rows on a date this candidate has not seen can still diverge.
-      -- Leave the pair for review instead of failing the submit.
       WHEN SQLSTATE '23000' OR SQLSTATE 'P0002' THEN
         UPDATE public.usage_device_reconciliation_candidates
         SET status = 'ambiguous'
@@ -207,8 +186,6 @@ GRANT EXECUTE ON FUNCTION public.usage_device_day_token_fingerprint(UUID, DATE, 
 GRANT EXECUTE ON FUNCTION public.usage_entry_token_fingerprint(JSONB) TO service_role;
 GRANT EXECUTE ON FUNCTION public.apply_usage_device_overlap_evidence(UUID, UUID, UUID[], DATE, JSONB) TO service_role;
 
--- Merging compares token counts only. The canonical device keeps its own prices
--- and collector, and the duplicate rows are dropped so the day counts once.
 CREATE OR REPLACE FUNCTION public.resolve_usage_device_candidate(
   p_user_id UUID,
   p_candidate_id UUID,
@@ -227,8 +204,6 @@ DECLARE
   v_decision_id UUID;
   v_owned_batch BOOLEAN := false;
 BEGIN
-  -- Reconciliation can nest discovery and resolution. Take one maintenance
-  -- lock before row locks to avoid inversions; ordinary syncs do not take it.
   PERFORM pg_catalog.pg_advisory_xact_lock(
     pg_catalog.hashtextextended('usage-reconciliation', 0)
   );
@@ -281,9 +256,6 @@ BEGIN
     ELSE v_candidate.device_id_a
   END;
 
-  -- Pending candidates quarantine both devices from new submissions. Lock the
-  -- existing rows before checking proof, and reject before changing any alias
-  -- or ledger: one identity cannot retain divergent copies of the same date.
   PERFORM 1 FROM public.usage_agent_daily
   WHERE user_id = p_user_id AND device_id IN (v_canonical, v_other)
   ORDER BY date, device_id, agent FOR UPDATE;
@@ -291,8 +263,6 @@ BEGIN
   WHERE user_id = p_user_id AND device_id IN (v_canonical, v_other)
   ORDER BY date, device_id FOR UPDATE;
 
-  -- Token counts decide whether two devices hold the same usage. Prices and
-  -- collector metadata may differ between installations of the same data.
   IF EXISTS (
     SELECT 1
     FROM public.device_usage AS canonical
@@ -636,7 +606,6 @@ BEGIN
 END;
 $function$;
 
--- Expose divergent days so `straude devices` can show real evidence.
 DROP FUNCTION public.list_usage_device_candidates(UUID);
 CREATE FUNCTION public.list_usage_device_candidates(p_user_id UUID)
 RETURNS TABLE (
@@ -671,8 +640,6 @@ $function$;
 REVOKE ALL ON FUNCTION public.list_usage_device_candidates(UUID) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.list_usage_device_candidates(UUID) TO service_role;
 
--- Submit: record token-only overlap evidence while a pair is quarantined, merge
--- on proof, and reopen a kept-separate pair when identical data arrives later.
 CREATE OR REPLACE FUNCTION public.submit_usage_day_v2(
   p_user_id UUID,
   p_request_id TEXT,
@@ -791,8 +758,6 @@ BEGIN
     );
   END IF;
 
-  -- A pending candidate blocks the device until it is merged or resolved. Each
-  -- blocked date adds token-only evidence; proof merges the pair in place.
   LOOP
     SELECT candidate.id
     INTO v_reconciliation_candidate_id
@@ -945,8 +910,6 @@ BEGIN
           v_canonical_device_id, v_possible_duplicate_device_id
         );
       IF v_reconciliation_candidate_id IS NOT NULL THEN
-        -- Token-identical overlap proves a duplicate. It merges a pending pair
-        -- and reopens a pair the user kept separate.
         v_candidate_status := public.apply_usage_device_overlap_evidence(
           p_user_id,
           v_reconciliation_candidate_id,
@@ -982,8 +945,6 @@ BEGIN
   FOR UPDATE;
   v_action := CASE WHEN FOUND THEN 'updated' ELSE 'created' END;
 
-  -- Decide the whole date before writing any agent. A skipped component must
-  -- never be reported as committed or seal the CLI's contiguous watermark.
   FOR v_agent IN
     SELECT value FROM jsonb_array_elements(p_entry -> 'agents')
   LOOP
@@ -1002,8 +963,6 @@ BEGIN
     END IF;
 
     IF v_agent ->> 'agent' = 'legacy-unpartitioned' THEN
-      -- The old server can write after the migration backfill. Compare its
-      -- current device total, so a stale legacy retry cannot erase those writes.
       SELECT cost_usd, input_tokens, output_tokens, reasoning_output_tokens,
         cache_creation_tokens, cache_read_tokens, total_tokens,
         (
@@ -1030,13 +989,8 @@ BEGIN
     IF FOUND AND NOT (
       v_authoritative
       OR (v_legacy_authoritative AND v_agent ->> 'agent' = 'legacy-unpartitioned')
-      -- Trusted complete source snapshots may reprice or redistribute tokens.
-      -- Total tokens measures snapshot progress; prices and categories do not.
       OR (v_trusted_partitioned_snapshot
         AND (v_agent ->> 'total_tokens')::BIGINT >= v_existing_agent.total_tokens)
-      -- A newer ccusage collector is the source of truth for rows an older one
-      -- wrote, even when the corrected snapshot is smaller. An unparseable or
-      -- missing stored version counts as older.
       OR (v_trusted_partitioned_snapshot
         AND COALESCE(
           public.usage_collector_version(v_existing_collector ->> 'version'),

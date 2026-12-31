@@ -107,7 +107,6 @@ export default function CardClient({
         </div>
       )}
 
-      {/* Theme toggle */}
       <div className="flex flex-col gap-3">
         <div className="text-xs font-semibold text-muted uppercase tracking-wider">
           Theme
@@ -129,7 +128,6 @@ export default function CardClient({
         </div>
       </div>
 
-      {/* Preview */}
       <div className="flex flex-col gap-3">
         <div className="text-xs font-semibold text-muted uppercase tracking-wider">
           Preview
@@ -158,7 +156,6 @@ export default function CardClient({
         </div>
       </div>
 
-      {/* Embed snippets */}
       <div className="flex flex-col gap-5">
         <div className="text-xs font-semibold text-muted uppercase tracking-wider">
           Embed in your README

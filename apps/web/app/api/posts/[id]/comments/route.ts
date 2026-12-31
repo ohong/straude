@@ -11,10 +11,6 @@ import { rateLimit } from "@/lib/rate-limit";
 
 type RouteContext = { params: Promise<{ id: string }> };
 
-/**
- * Look up a user's email preference and send a notification email.
- * Never throws.
- */
 async function fireNotificationEmail(opts: {
   recipientUserId: string;
   actorUsername: string;
@@ -145,9 +141,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
 
-  // Defer notifications and achievements after the response is sent
   after(async () => {
-    // Insert comment notification (skip self-comment)
     if (post && post.user_id !== user.id) {
       const { error } = await db.from("notifications").insert({
         user_id: post.user_id,
@@ -172,7 +166,6 @@ export async function POST(request: NextRequest, context: RouteContext) {
       });
     }
 
-    // Mention notifications (de-dup: skip self and post owner)
     const mentionedUsernames = parseMentions(content);
     if (mentionedUsernames.length > 0) {
       const toNotify = await mentionRecipients(post.user_id, user.id, mentionedUsernames);
@@ -190,7 +183,6 @@ export async function POST(request: NextRequest, context: RouteContext) {
         if (error) {
           console.error("[mentions] insert failed", error);
         } else {
-          // Fire mention emails (one per mentioned user)
           const actorUsername =
             (comment.user as Record<string, unknown>)?.username as string ??
             "Someone";
@@ -211,7 +203,6 @@ export async function POST(request: NextRequest, context: RouteContext) {
       }
     }
 
-    // Award comment achievements
     await checkAndAwardAchievements(user.id, "comment").catch((err) => console.error("[achievements] award failed", err));
     if (post && post.user_id !== user.id) {
       await checkAndAwardAchievements(post.user_id, "comment").catch((err) => console.error("[achievements] award failed", err));

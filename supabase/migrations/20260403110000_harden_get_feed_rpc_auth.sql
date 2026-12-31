@@ -1,6 +1,3 @@
--- Harden feed RPC authorization checks.
--- SECURITY DEFINER is required to join related rows, so we enforce caller identity
--- for private feed types before running the query.
 CREATE OR REPLACE FUNCTION public.get_feed(
   p_type              text,
   p_user_id           uuid        DEFAULT NULL,

@@ -25,7 +25,6 @@ export async function workspaceRpc(
   return data as Record<string, unknown>;
 }
 export async function workspaceBody(request: Request): Promise<Record<string, unknown>> {
-  // Bound stream consumption even if Content-Length is absent or forged.
   if (!request.body) throw new WorkspaceError('JSON body required');
   const reader = request.body.getReader();
   const decoder = new TextDecoder();

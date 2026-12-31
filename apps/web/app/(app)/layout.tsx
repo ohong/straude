@@ -43,8 +43,6 @@ function formatLatestPosts(rows: LatestPostRow[]) {
 
 const loadLatestPosts = cache(async (userId: string) => {
   const supabase = await createClient();
-  // Order by daily_usage.date so backfills (which insert many posts in the same
-  // second) still surface the most recent activity.
   const { data } = await supabase
     .from("posts")
     .select("id, title, created_at, daily_usage:daily_usage!posts_daily_usage_id_fkey!inner(date)")
@@ -204,10 +202,7 @@ export default async function AppLayout({
 }) {
   const perfTiming = process.env.PERF_TIMING === "1";
   const [identity, authMs] = await measure(getAuthIdentity);
-  // If not logged in: allow public pages, redirect others to login
   if (!identity) {
-    // This check runs server-side as a safety net alongside proxy.ts
-    // Public pages render with a guest layout below
     return (
       <AppProviders>
         <div className="fixed inset-0 flex flex-col overflow-hidden">

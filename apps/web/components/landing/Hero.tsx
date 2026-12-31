@@ -35,7 +35,6 @@ export function Hero() {
           <CopyCommandButton command={LANDING_SYNC_COMMAND} />
         </div>
 
-        {/* Terminal output */}
         <div className="mt-10 font-[family-name:var(--font-mono)] text-[0.8rem] text-landing-muted leading-relaxed max-w-[600px]">
           <span className="block text-landing-text">
             &gt; {LANDING_SYNC_COMMAND}

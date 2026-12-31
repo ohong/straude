@@ -1,6 +1,5 @@
 import { createHash } from "node:crypto";
 
-/** Local ownership only; the server still verifies the token signature. */
 export function syncAccountKey(config: { token: string; api_url: string }): string {
   let subject = `token:${config.token}`;
   try {
@@ -10,7 +9,6 @@ export function syncAccountKey(config: { token: string; api_url: string }): stri
       subject = `user:${payload.sub}`;
     }
   } catch {
-    // Unknown token formats stay bound to that exact credential, never a name.
   }
   return createHash("sha256").update(JSON.stringify([
     new URL(config.api_url).origin, subject,

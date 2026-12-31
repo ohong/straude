@@ -1,4 +1,3 @@
-// Callers must order by a unique key before applying the range.
 export async function loadAllPages<T>(
   page: (start: number, end: number) => PromiseLike<{
     data: T[] | null;

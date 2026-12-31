@@ -1,6 +1,3 @@
--- Reassert get_user_usage_totals output-token semantics.
--- Compatibility: expose total_tokens as an alias of total_output_tokens
--- so older callers reading total_tokens still get output-token values.
 DROP FUNCTION IF EXISTS public.get_user_usage_totals(uuid);
 CREATE OR REPLACE FUNCTION public.get_user_usage_totals(p_user_id uuid)
 RETURNS TABLE (

@@ -1,6 +1,3 @@
--- Harden the user feed type so private profile posts are only returned to
--- authorized viewers. This protects both the app route and direct PostgREST RPC
--- calls made with the publishable key.
 CREATE OR REPLACE FUNCTION public.get_feed(
   p_type              text,
   p_user_id           uuid        DEFAULT NULL,

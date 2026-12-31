@@ -32,22 +32,22 @@ type PieLabelProps = {
 };
 
 const COLORS = [
-  "#DF561F", // accent
-  "#3B82F6", // blue
-  "#10B981", // emerald
-  "#F59E0B", // amber
-  "#8B5CF6", // violet
-  "#EC4899", // pink
-  "#06B6D4", // cyan
-  "#84CC16", // lime
-  "#F97316", // orange
-  "#6366F1", // indigo
-  "#14B8A6", // teal
-  "#E11D48", // rose
-  "#A855F7", // purple
-  "#EAB308", // yellow
-  "#22D3EE", // sky
-  "#FB923C", // light-orange
+  "#DF561F",
+  "#3B82F6",
+  "#10B981",
+  "#F59E0B",
+  "#8B5CF6",
+  "#EC4899",
+  "#06B6D4",
+  "#84CC16",
+  "#F97316",
+  "#6366F1",
+  "#14B8A6",
+  "#E11D48",
+  "#A855F7",
+  "#EAB308",
+  "#22D3EE",
+  "#FB923C",
 ];
 
 const COUNTRY_NAMES: Record<string, string> = {
@@ -188,7 +188,6 @@ export function UsersByCountry() {
   }
   if (!data) return <Skeleton />;
 
-  // Group countries with < 1.5% into "Other"
   const threshold = 1.5;
   const major: CountryRow[] = [];
   let otherPct = 0;

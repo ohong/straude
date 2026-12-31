@@ -1,5 +1,55 @@
 # Architecture & Design Decisions
 
+## Keep authorization tied to the resource being read (2026-12-30)
+
+Group membership exposes names and progress. Each embedded post still follows the viewer's post permissions. Profile pagination carries the owner's ID because the viewer and author can differ. Anonymous readers get a placeholder for private embeds so existing links keep rendering.
+
+Keep public user columns explicit in grants and feed projections. A partial grant can leave fields missing, while serializing the whole row can expose later additions. Restrict privileged functions to their intended callers and pin their search paths. Notification deduplication needs a server read because authors cannot see recipients' notifications. Recaps need the same protected freeze count as profiles.
+
+Store only accepted follows in the relationship table. Lock the recipient when deciding a request so a concurrent privacy change cannot grant access. Account deletion leaves a tombstone, so dependent cleanup cannot rely on cascades alone. Serialize deletion with profile updates, joins and submissions. Keep shared domain icons when deleting an individual profile.
+
+## Preserve evidence across sync and repair (2026-12-30)
+
+Choose the outcome for an entire date before writing its sources. Lock the inventory and check collector versions even for sources a replacement would delete. Preserve omitted sources during partial updates. Track legacy remainders separately because older totals cannot reliably be assigned to a tool. Keep v1 responses available while installed clients rely on them. Pasted imports lack the version evidence required of CLI submissions.
+
+Take the reconciliation lock before candidate rows. A pending pair blocks both devices. Recheck the current pair after every merge because earlier merges can change the surviving device. Keep manual separation decisions through new evidence. Record before and after values under lock and undo merges in reverse order only when the chain still matches. Ignore trigger-only timestamp differences. Preserve explicit title edits even when the submitted text matches a generated title.
+
+Keep workspace membership, source enrollment and removal under the same workspace lock. Fence public submissions for enrolled installations and their aliases. An older client can label post-consent UTC usage with an earlier local date. Write the private destination before remote enrollment and stop older automation first. A failed enrollment can delay sync but must never redirect work data to the public feed.
+
+## Keep CLI recovery independent of diagnostics (2026-12-30)
+
+Bind retry state to verified ownership or the exact unknown credential. Keep privacy markers across logins and leave unreadable markers in place so a later run still fails closed. A refresh from an earlier session must not overwrite a concurrent sign-in. Only interactive requests can reopen the browser. Keep request attempts and retries within one deadline.
+
+Preserve the original failure during cleanup. A directory sync may be unsupported after a successful rename. A diagnostic write, optional note, closed output pipe or telemetry shutdown must not change the sync result. Keep an existing failure exit code when a pipe closes. Load telemetry lazily and flush before short commands exit. Send allowlisted error labels and status codes with a fresh error object because nested exceptions can contain paths and collector output. Keep source maps outside the published package.
+
+## Keep browser identity and optional setup separate (2026-12-30)
+
+Consume an anonymous identity once, before an account switch. Share SDK initialization and gate retries on current consent. On withdrawal, discard pending work and avoid recreating an identity. A later opt-in starts fresh. Server milestones require consent on that request. Deduplicate repeated delivery by insertion identity.
+
+Let users reach sync before optional profile enrichment completes. Only the request that transitions the onboarding flag starts follow-up work. Keep older survey responses readable as arrays. Follow a referrer in one direction because the referrer has not agreed to a reciprocal follow. Exclude self-interactions from social rewards.
+
+## Keep public reads bounded and date-correct (2026-12-30)
+
+Order activity by usage date because backfills create many posts at once. Interpret calendar dates in local time to avoid moving a day backward west of UTC. Apply the user's timezone before streak grace and freezes. Start independent reads together and enrich the feed without waiting for pending posts. Keep privacy lookups request-scoped.
+
+Page through uniquely ordered results using the actual response length. A requested range can exceed PostgREST's cap. Recheck boundary groups and day versions when sync can change data during pagination. Derive related counts from the same cohort. Accumulate disjoint spending buckets before showing cumulative shares. Keep chart colors stable across windows and identify unpriced models without inventing a price.
+
+Publish refreshed snapshots atomically. Count a refresh as successful only once the public reader can retrieve it. Show a placeholder when no public snapshot is available and revalidate the age display hourly. The profile radar has a separate live fallback that shares sorted distributions across requests to bound repeated work.
+
+## Bound image decoding and preserve interaction semantics (2026-12-30)
+
+Validate remote image destinations before connecting and retain the original hostname for TLS. Bound time and bytes even when the declared length is missing or wrong. Sniff image bytes before passing them to Satori because an unsupported format can fail the entire card. Fall back to a layout without the image. Use SVG gradient definitions for embeds.
+
+Browsers can report HEIC as generic binary data. Check the file signature, load the decoder only when needed and keep compressed uploads below the platform body limit. Preserve animated GIFs. Derive team icons on the server and prevent a slow failure from replacing a successful lookup.
+
+Keep nested mention links independently usable inside clickable cards. Load a saved draft before autosave starts. Bridge every missing message page before joining incoming history, accounting for concurrent older-page reads. Update search URLs without issuing a duplicate server query.
+
+## Isolate real-service tests and release artifacts (2026-12-30)
+
+Run suites that truncate shared tables serially. Use Auth to initialize fixtures and reconcile ambiguous timeouts before retrying creation. Populate the environment before importing routes that capture configuration. Join deferred work before teardown. Restrict destructive fixtures to loopback, isolate CLI homes and restore global snapshots and caches after the test.
+
+Exercise consent with the real SDK and a local transport. Account for browser automation filtering and observe a full retry interval after withdrawal. Keep production request checks active. Measure real pages after hydration and fail missing paint measurements. Test the packaged CLI bytes intended for publication, including the native launcher. Check registry integrity before retrying a publish because an absent version can produce JSON error output.
+
 ## Move pull request checks off GitHub Actions (2026-12-25)
 
 **Decision:** Use Vercel preview builds and `bun run ci` on the owner's Mac mini for pull requests. Keep release publishing and other non-CI workflows on GitHub Actions.

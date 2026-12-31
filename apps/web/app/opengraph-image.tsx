@@ -30,7 +30,6 @@ export default async function Image() {
           backgroundColor: "#000",
         }}
       >
-        {/* Background image */}
         <img
           src={bgBase64}
           alt=""
@@ -47,7 +46,6 @@ export default async function Image() {
           }}
         />
 
-        {/* Gradient overlay for text legibility */}
         <div
           style={{
             position: "absolute",
@@ -61,7 +59,6 @@ export default async function Image() {
           }}
         />
 
-        {/* Content */}
         <div
           style={{
             display: "flex",
@@ -71,7 +68,6 @@ export default async function Image() {
             position: "relative",
           }}
         >
-          {/* Logo: orange trapezoid */}
           <svg
             width="56"
             height="56"
@@ -81,7 +77,6 @@ export default async function Image() {
             <polygon points="6.4,0 25.6,0 32,32 0,32" fill="#DF561F" />
           </svg>
 
-          {/* Title */}
           <div
             style={{
               fontSize: 96,
@@ -95,7 +90,6 @@ export default async function Image() {
             STRAUDE
           </div>
 
-          {/* Tagline */}
           <div
             style={{
               fontSize: 32,
@@ -110,7 +104,6 @@ export default async function Image() {
           </div>
         </div>
 
-        {/* URL bottom-right */}
         <div
           style={{
             position: "absolute",

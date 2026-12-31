@@ -1,4 +1,3 @@
--- A failed cleanup or ban rolls back the whole account transition.
 create function public.delete_straude_account(p_user_id uuid, p_username text)
 returns boolean language plpgsql security definer set search_path = '' as $$
 declare

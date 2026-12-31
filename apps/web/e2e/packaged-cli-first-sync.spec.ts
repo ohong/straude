@@ -10,8 +10,6 @@ import { loadWebEnv } from "./perf/env";
 import { loopbackHttpUrl } from "../lib/supabase/local-url";
 import { ANALYTICS_BROWSER_USE, assertAnalyticsBrowser, configureAnalyticsBrowser } from "./helpers/analytics-browser";
 
-// General builds and installs the candidate once. This suite must consume those
-// exact bytes, rather than accidentally testing the registry's mutable latest.
 const install = process.env.STRAUDE_E2E_CLI_INSTALL;
 const tarball = process.env.STRAUDE_E2E_CLI_TARBALL;
 const sourceCommit = process.env.STRAUDE_E2E_CLI_COMMIT;
@@ -288,9 +286,6 @@ async function assertAccepted(page: Page, cli: Cli, userId: string, testInfo: Te
   const response = await page.request.get("/api/usage/status");
   expect(response.status()).toBe(200);
   const status = await response.json();
-  // get_user_usage_totals intentionally aliases total_tokens to output_tokens
-  // (20260406074500_fix_get_user_usage_totals_output_tokens.sql). Four native
-  // fixture sessions independently contain 440k all-category and 40k output.
   expect(status).toMatchObject({ has_usage: true, total_tokens: 40_000, latest_usage_id: daily.id, latest_post_url: `/post/${stored.posts[0].id}` });
   expect(status.total_tokens).toBe(Number(daily.output_tokens));
   expect(status.cost_usd).toBe(Math.round(Number(daily.cost_usd) * 100) / 100);
@@ -306,8 +301,6 @@ function signedToken(payload: Record<string, unknown>) {
   return `${header}.${body}.${createHmac("sha256", key).update(`${header}.${body}`).digest("base64url")}`;
 }
 
-// Exercise consented SDK capture outside its bot filter. The application SDK
-// and CSP remain unchanged; only this browser test's environment differs.
 test.use(ANALYTICS_BROWSER_USE);
 
 test.describe("installed CLI and browser first sync", () => {
@@ -322,13 +315,9 @@ test.describe("installed CLI and browser first sync", () => {
     const receiver = host && local(host) && new URL(host).port === "3118" ? new URL(host).origin : null;
     const boundary: AnalyticsBoundary = { requests: [], receiver, start: 0 };
     analytics.set(testInfo.testId, boundary);
-    // Cover every verification tab too. Only optional SDK transport is replaced;
-    // the real activation forwarding, auth and usage endpoints remain untouched.
     await page.context().route("**/ingest/**", async route => {
       const path = new URL(route.request().url()).pathname;
       boundary.requests.push({ path, method: route.request().method() });
-      // External SDK executable assets fail locally; its config retry receives
-      // valid JSON. Never treat JSON as an executable remote SDK extension.
       if (path.endsWith(".js")) return route.abort("failed");
       const body = path.endsWith("/config") ? '{"hasFeatureFlags":false}' : '{"status":1,"featureFlags":{}}';
       await route.fulfill({ status: 200, contentType: "application/json", body });
@@ -348,8 +337,6 @@ test.describe("installed CLI and browser first sync", () => {
     const cli = await cliFixture(testInfo);
     const origin = String(testInfo.project.use.baseURL);
     try {
-      // Cookie consent is an actual landing-layout control; auth pages do not
-      // render it. Complete that UI and its SDK emission before starting signup.
       const landingResponse = await page.goto("/");
       await assertAnalyticsBrowser(page);
       expect(landingResponse?.headers()["content-security-policy"]).toContain("connect-src");
@@ -377,8 +364,6 @@ test.describe("installed CLI and browser first sync", () => {
       await authorize(cli, verification, origin);
       await verification.close();
 
-      // This independent dashboard check also leaves a useful auth receipt if
-      // the environment later blocks the native collector's pricing transport.
       const config = await cli.state("config");
       const now = Math.floor(Date.now() / 1000);
       const originalIat = now - 8 * 86400;
@@ -398,7 +383,6 @@ test.describe("installed CLI and browser first sync", () => {
       await cli.save("config", { ...rotated, token: expired });
       const expiredStatus = await cli.run(["status", "--non-interactive"], 2);
       expect(expiredStatus.stdout + expiredStatus.stderr).not.toContain("Opening browser");
-      // Dashboard reads do not record accepted usage or submission health.
       await expect(readFile(join(cli.root, "home", ".straude", "sync-health.json"), "utf8")).rejects.toMatchObject({ code: "ENOENT" });
       const freshSignIn = await page.context().newPage();
       await authorize(cli, freshSignIn, origin);
@@ -408,8 +392,6 @@ test.describe("installed CLI and browser first sync", () => {
       await saveEvidence(testInfo, "real-device-auth-and-rotation", { user_id: profile.id, device_login: true, rotated_claims: claims, persisted_rotation_next_request_accepted: true, expired_dashboard_exit: expiredStatus.code, browser_reauthentication: true });
       await cli.logs();
 
-      // Interrupt only the completion transport after the genuine sync. Neither
-      // auth nor collection nor submission success is mocked.
       let interrupted = false;
       await page.route("**/api/users/me", async route => {
         const body = route.request().postDataJSON();
@@ -446,7 +428,6 @@ test.describe("installed CLI and browser first sync", () => {
       expect(completed).toMatchObject({ onboarding_completed: true, heard_about_sources: ["github"], heard_about: "Native collector browser journey" });
       expect((await storedUsage(profile.id)).posts).toEqual(beforeRetry.posts);
 
-      // Expiry uses a legitimately expired thirty-day chain, not a synthetic401.
       await cli.save("config", { ...await cli.state("config"), token: expired });
       const codesBefore = await admin().from("cli_auth_codes").select("id");
       expect(codesBefore.error).toBeNull();

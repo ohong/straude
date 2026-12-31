@@ -29,7 +29,6 @@ export function hasAnalyticsConsent() {
   }
 }
 
-/** Share initialization so lazy captures and the provider cannot reinitialize SDK state. */
 export function initializeConsentedPostHog(posthog: PostHogClient): boolean {
   if (!POSTHOG_KEY || !hasAnalyticsConsent()) return false;
 
@@ -42,13 +41,10 @@ export function initializeConsentedPostHog(posthog: PostHogClient): boolean {
       capture_performance: { web_vitals: true },
       person_profiles: "identified_only",
       opt_out_persistence_by_default: true,
-      // Avoid retaining a batch that could flush after consent is withdrawn.
       request_batching: false,
       before_send: (event) => hasAnalyticsConsent() ? event : null,
     });
     window.__straudePostHogInitialized = true;
-    // Public pages also initialize this client without the authenticated provider.
-    // Keep withdrawal independent of component lifetime and stop persistence now.
     window.addEventListener(COOKIE_CONSENT_EVENT, () => {
       if (hasAnalyticsConsent()) {
         initializeConsentedPostHog(posthog);
@@ -59,8 +55,6 @@ export function initializeConsentedPostHog(posthog: PostHogClient): boolean {
     });
   }
   if (resetIdentityOnConsent) {
-    // reset() clears SDK consent too: call it only after fresh browser consent,
-    // then explicitly opt in. Never recreate an identity during withdrawal.
     posthog.reset(true);
     resetIdentityOnConsent = false;
     posthog.opt_in_capturing({ captureEventName: false });
@@ -110,5 +104,4 @@ export function trackActivationEvent(
     keepalive: true,
   }).catch(() => {});
 
-  // Activation funnel events are captured exclusively server-side.
 }

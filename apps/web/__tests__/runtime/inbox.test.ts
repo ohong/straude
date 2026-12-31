@@ -196,7 +196,6 @@ async function phoneInbox(run: (host: HTMLElement, scroll: ReturnType<typeof vi.
       initialUsername: null, initialThreads: { threads: threads(), unread_count: 0 },
     })));
     await waitForUI(() => expect(host.querySelector("aside button")).toBeTruthy());
-    // An idle client can also mean React hasn't installed the focus listener or started prefetching yet.
     await waitForUI(() => expect(client.getQueryData(queryKeys.messageConversation("alice"))).toMatchObject({
       messages: [{ id: "Original" }],
     }));

@@ -14,7 +14,6 @@ const scriptSrc = [
   "https://va.vercel-scripts.com",
 ].filter(Boolean).join(" ");
 
-// WebKit upgrades loopback asset URLs to HTTPS even when the local server only speaks HTTP.
 const servesLocalHttp = !process.env.VERCEL
   && loopbackHttpUrl(process.env.NEXT_PUBLIC_APP_URL)?.protocol === "http:";
 const localSupabase = process.env.VERCEL ? null : loopbackHttpUrl(process.env.NEXT_PUBLIC_SUPABASE_URL);
@@ -55,7 +54,6 @@ const nextConfig: NextConfig = {
       {
         source: "/:path*",
         headers: [
-          // HTML and Markdown share canonical URLs; keep CDN variants isolated.
           { key: "Vary", value: "Accept, Accept-Encoding" },
           { key: "X-Content-Type-Options", value: "nosniff" },
           { key: "X-Frame-Options", value: "DENY" },

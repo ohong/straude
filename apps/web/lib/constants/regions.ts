@@ -1,6 +1,4 @@
-/** Country-to-region mapping for leaderboard filtering */
 export const COUNTRY_TO_REGION: Record<string, string> = {
-  // North America & Caribbean
   US: "north_america", CA: "north_america", MX: "north_america",
   GT: "north_america", BZ: "north_america", SV: "north_america",
   HN: "north_america", NI: "north_america", CR: "north_america",
@@ -10,13 +8,11 @@ export const COUNTRY_TO_REGION: Record<string, string> = {
   AG: "north_america", DM: "north_america", GD: "north_america",
   KN: "north_america", LC: "north_america", VC: "north_america",
 
-  // South America
   BR: "south_america", AR: "south_america", CL: "south_america",
   CO: "south_america", PE: "south_america", VE: "south_america",
   EC: "south_america", BO: "south_america", PY: "south_america",
   UY: "south_america", GY: "south_america", SR: "south_america",
 
-  // Europe
   GB: "europe", DE: "europe", FR: "europe", ES: "europe",
   IT: "europe", NL: "europe", PL: "europe", SE: "europe",
   NO: "europe", DK: "europe", FI: "europe", CH: "europe",
@@ -30,7 +26,6 @@ export const COUNTRY_TO_REGION: Record<string, string> = {
   MD: "europe", ME: "europe", MK: "europe", SM: "europe",
   TR: "europe", VA: "europe",
 
-  // Asia
   CN: "asia", JP: "asia", KR: "asia", IN: "asia",
   SG: "asia", ID: "asia", TH: "asia", VN: "asia",
   MY: "asia", PH: "asia", TW: "asia", HK: "asia",
@@ -44,7 +39,6 @@ export const COUNTRY_TO_REGION: Record<string, string> = {
   PS: "asia", QA: "asia", SY: "asia", TJ: "asia",
   TL: "asia", TM: "asia", YE: "asia",
 
-  // Africa
   NG: "africa", ZA: "africa", EG: "africa", KE: "africa",
   GH: "africa", TZ: "africa", ET: "africa", MA: "africa",
   TN: "africa", DZ: "africa", UG: "africa", RW: "africa",
@@ -60,14 +54,12 @@ export const COUNTRY_TO_REGION: Record<string, string> = {
   ST: "africa", SZ: "africa", TD: "africa", TG: "africa",
   ZM: "africa", ZW: "africa",
 
-  // Oceania
   AU: "oceania", NZ: "oceania", FJ: "oceania", PG: "oceania",
   WS: "oceania", TO: "oceania", FM: "oceania", KI: "oceania",
   MH: "oceania", NR: "oceania", PW: "oceania", SB: "oceania",
   TV: "oceania", VU: "oceania",
 };
 
-/** ISO 3166-1 alpha-2 code → country name, sorted alphabetically by name. */
 export const COUNTRIES: { code: string; name: string }[] = [
   { code: "AF", name: "Afghanistan" },
   { code: "AL", name: "Albania" },
@@ -268,7 +260,6 @@ export const COUNTRIES: { code: string; name: string }[] = [
   { code: "ZW", name: "Zimbabwe" },
 ];
 
-/** Convert an ISO 3166-1 alpha-2 code to a flag emoji. */
 export function countryFlag(code: string): string {
   const upper = code.toUpperCase();
   const cp1 = 0x1f1e6 + upper.charCodeAt(0) - 65;

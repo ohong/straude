@@ -1,11 +1,3 @@
-
--- =============================================
--- Migration: fix_security_issues
--- Fixes mutable search_path on functions and
--- overly permissive cli_auth_codes RLS policy
--- =============================================
-
--- Step 1: Fix handle_new_user (SECURITY DEFINER + search_path)
 CREATE OR REPLACE FUNCTION public.handle_new_user()
 RETURNS TRIGGER
 LANGUAGE plpgsql
@@ -24,7 +16,6 @@ BEGIN
 END;
 $$;
 
--- Step 2: Fix update_updated_at_column
 CREATE OR REPLACE FUNCTION public.update_updated_at_column()
 RETURNS TRIGGER
 LANGUAGE plpgsql
@@ -36,7 +27,6 @@ BEGIN
 END;
 $$;
 
--- Step 3: Fix refresh_leaderboards
 CREATE OR REPLACE FUNCTION public.refresh_leaderboards()
 RETURNS void
 LANGUAGE plpgsql
@@ -51,7 +41,6 @@ BEGIN
 END;
 $$;
 
--- Step 4: Fix calculate_user_streak
 CREATE OR REPLACE FUNCTION public.calculate_user_streak(p_user_id UUID)
 RETURNS INTEGER
 LANGUAGE plpgsql
@@ -81,19 +70,12 @@ BEGIN
 END;
 $$;
 
--- Step 5: Fix cli_auth_codes RLS policy
--- Drop the overly permissive policy
 DROP POLICY IF EXISTS "Service role manages cli auth codes" ON cli_auth_codes;
 
--- Create proper policies:
--- Only authenticated users can read their own pending codes (for the verify page)
 CREATE POLICY "Users can view own cli auth codes"
   ON cli_auth_codes FOR SELECT
   USING (user_id = auth.uid() OR status = 'pending');
 
--- Service role handles insert/update via API routes (no direct client access needed)
--- API routes use service_role key, which bypasses RLS
--- Authenticated users can verify codes (update user_id + status)
 CREATE POLICY "Authenticated users can verify pending codes"
   ON cli_auth_codes FOR UPDATE
   USING (status = 'pending')

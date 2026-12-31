@@ -38,7 +38,6 @@ beforeEach(async () => {
   const address = server.address();
   if (!address || typeof address === "string") throw new Error("Missing test listener");
   port = address.port;
-  // Only the socket transport is redirected to a local fixture; production URL/DNS checks run unchanged.
   const transport = (
     url: string | URL,
     options: http.RequestOptions,

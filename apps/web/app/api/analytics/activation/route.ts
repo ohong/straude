@@ -98,7 +98,6 @@ export async function POST(request: Request) {
 
   const response = NextResponse.json({ ok: true });
   if (userId && existingAnonymousId) {
-    // Consume the anonymous link so a later account cannot inherit it.
     response.cookies.delete(ACTIVATION_ANONYMOUS_COOKIE);
   }
   if (!userId && !existingAnonymousId) {

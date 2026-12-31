@@ -22,12 +22,11 @@ const GAP = 1;
 
 export function BarChart({ data, weekTotal, prevWeekTotal, percentile }: BarChartProps) {
   const termWidth = process.stdout.columns ?? 80;
-  const parentPadding = 2; // paddingX={1} on PushSummary parent
+  const parentPadding = 2;
   const barArea = Math.max(10, termWidth - parentPadding - LABEL_W - VALUE_W - GAP);
   const maxValue = Math.max(...data.map((d) => d.cost_usd), 0.01);
   const todayStr = data.at(-1)?.date;
 
-  // Context line: percentile + week-over-week change
   const contextParts: React.ReactNode[] = [];
 
   if (percentile != null && percentile > 0) {
@@ -53,13 +52,11 @@ export function BarChart({ data, weekTotal, prevWeekTotal, percentile }: BarChar
 
   return (
     <Box flexDirection="column">
-      {/* Header */}
       <Box justifyContent="space-between">
         <Text color={theme.muted}>LAST 7 DAYS</Text>
         <Text color={theme.bright} bold>{`$${weekTotal.toFixed(2)} this week`}</Text>
       </Box>
 
-      {/* Bars */}
       {data.map((entry, i) => {
         const label = getDayLabel(entry.date);
         const isToday = entry.date === todayStr;
@@ -84,7 +81,6 @@ export function BarChart({ data, weekTotal, prevWeekTotal, percentile }: BarChar
         );
       })}
 
-      {/* Context: percentile + week-over-week */}
       {contextParts.length > 0 && (
         <Box justifyContent="flex-end">
           {contextParts.map((part, i) => (

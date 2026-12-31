@@ -1,4 +1,3 @@
--- Keep the same advisory lock as any in-flight combined refresh.
 CREATE OR REPLACE FUNCTION public.refresh_profile_stats_snapshots()
 RETURNS VOID
 LANGUAGE plpgsql

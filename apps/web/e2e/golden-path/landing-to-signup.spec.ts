@@ -5,13 +5,10 @@ test.describe("Landing → Signup funnel", () => {
     await page.goto("/");
     await page.waitForLoadState("domcontentloaded");
 
-    // Hero
     await expect(page.locator("h1")).toContainText("Code like");
 
-    // Comment label
     await expect(page.getByText("// YOUR CODING LOG")).toBeVisible();
 
-    // Features grid — target headings specifically to avoid substring matches
     await expect(
       page.getByRole("heading", { name: "Track Spend" })
     ).toBeVisible();
@@ -19,13 +16,10 @@ test.describe("Landing → Signup funnel", () => {
       page.getByRole("heading", { name: "Compare Pace" })
     ).toBeVisible();
 
-    // Wall of Love
     await expect(page.getByText("Claudemaxxing")).toBeVisible();
 
-    // CTA section
     await expect(page.getByText("Ready to run?")).toBeVisible();
 
-    // Footer
     await expect(page.getByText("PACIFIC SYSTEMS")).toBeVisible();
   });
 
@@ -44,7 +38,6 @@ test.describe("Landing → Signup funnel", () => {
   test("hero CTA links to signup", async ({ page }) => {
     await page.goto("/");
 
-    // The hero's "Start Your Streak" link specifically
     const startCTA = page
       .locator("header")
       .getByRole("link", { name: "Start Your Streak" });

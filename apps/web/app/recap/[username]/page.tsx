@@ -35,10 +35,6 @@ export default async function PublicRecapPage({ params, searchParams }: Props) {
   const { period, bg } = recapOptions(await searchParams);
 
   const supabase = await createClient();
-  // Use the service client to read streak_freezes — the column-level grants
-  // on public.users (see harden_users_public_columns) hide it from the
-  // authenticated/anon roles, but the recap streak must use the same freeze
-  // count as the profile page to stay consistent.
   const db = getServiceClient();
   const { data: profile } = await db
     .from("users")
@@ -63,7 +59,6 @@ export default async function PublicRecapPage({ params, searchParams }: Props) {
     <main id="main-content" className="flex min-h-screen flex-col items-center justify-center bg-background p-4">
       <RecapCard data={data} backgroundId={bg.id} publicPage />
 
-      {/* CTA */}
       <div className="mt-8 text-center">
         <p className="text-sm text-muted">
           Track your coding agent usage

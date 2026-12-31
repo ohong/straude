@@ -147,7 +147,6 @@ export function MessagesInbox({
   const threads = threadsQuery.data?.threads ?? EMPTY_THREADS;
   const threadsLoading = threadsQuery.isPending && threads.length === 0;
 
-  // The API accepts an ID only after the first message exists.
   const [selection, setSelection] = useState(
     initialConversation?.messages.length ? initialConversation.counterpart?.id ?? initialUsername : initialUsername,
   );
@@ -184,7 +183,6 @@ export function MessagesInbox({
     const previous = cached();
     if (!previous?.messages.length || !latest.has_more) return latest;
 
-    // Bridge a gap larger than one page before joining the visible history.
     const known = new Set(previous.messages.map(message => message.id));
     let page = latest;
     let messages = latest.messages;
@@ -192,7 +190,6 @@ export function MessagesInbox({
       page = await fetchConversation(key, page.messages[0]!.created_at);
       messages = [...page.messages, ...messages];
     }
-    // Earlier messages may have loaded while we were fetching the gap.
     const history = cached() ?? previous;
     const start = messages.findIndex(message => message.id === history.messages[0]?.id);
     if (start >= 0) {

@@ -14,7 +14,6 @@ DECLARE
   identity uuid;
   today date := (now() AT TIME ZONE 'UTC')::date;
 BEGIN
-  -- Finish joins and source connections before account deletion takes its profile lock.
   PERFORM FROM public.users WHERE id=p_actor AND deleted_at IS NULL FOR KEY SHARE;
   IF NOT FOUND THEN
     RAISE EXCEPTION 'Authentication required' USING ERRCODE = '42501';
@@ -81,8 +80,6 @@ BEGIN
     IF p_input->'work_only' IS DISTINCT FROM 'true'::jsonb THEN
       RAISE EXCEPTION 'A work-only source must be explicitly confirmed' USING ERRCODE='22023';
     END IF;
-    -- Protect the durable installation and the device identity used by older CLIs.
-    -- Expand known aliases so two workspaces cannot adopt the same canonical source.
     SELECT array_agg(DISTINCT candidate) INTO identities FROM (
       SELECT unnest(ARRAY[(p_input->>'installation_id')::uuid,(p_input->>'previous_device_id')::uuid]) AS candidate
       UNION SELECT alias.canonical_device_id FROM public.usage_installation_aliases alias
@@ -129,8 +126,6 @@ BEGIN
       IF day IS NULL OR day < s.start_date OR day > today OR day < today-30 THEN
         RAISE EXCEPTION 'Date outside this source sharing window' USING ERRCODE='22023';
       END IF;
-      -- Missing or rotated collector logs must not erase already received work.
-      -- Corrections that reduce counters require an explicit future correction flow.
       IF EXISTS (
         SELECT 1 FROM public.workspace_usage_days previous,
           LATERAL jsonb_array_elements(previous.agents) old_agent

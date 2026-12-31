@@ -48,7 +48,6 @@ export default async function FeedPage({
   const user = await getAuthIdentity();
   const supabase = await createClient();
 
-  // Unauthenticated visitors can only see the global feed
   const feedType: FeedType =
     user && (params.tab === "following" || params.tab === "mine")
       ? params.tab
@@ -59,8 +58,6 @@ export default async function FeedPage({
     p_user_id: user?.id ?? null,
     p_limit: 20,
   });
-  // Start enrichment as soon as get_feed resolves instead of waiting for the
-  // independent pending-post query to finish.
   const postsPromise = feedPromise.then(({ data: feedData, error }) => {
     if (error) {
       console.error("[feed] initial query failed", error.code);

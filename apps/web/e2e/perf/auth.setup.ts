@@ -9,10 +9,6 @@ import {
   loadWebEnv,
 } from "./env";
 
-// Signs in the perf test user programmatically and saves the session as a
-// Playwright storageState. Uses @supabase/ssr's own server client with an
-// in-memory cookie jar so the cookie format (base64 + chunking) is produced
-// by the library itself, not reimplemented here.
 setup("authenticate perf user and discover targets", async () => {
   const env = loadWebEnv();
   assertPerfSupabaseUrl(env.NEXT_PUBLIC_SUPABASE_URL, env.PERF_ALLOW_REMOTE);
@@ -57,9 +53,6 @@ setup("authenticate perf user and discover targets", async () => {
     origins: [],
   };
 
-  // Discover measurement targets with the signed-in client (RLS applies):
-  // a busy public profile and a recent post, so /u/... and /post/... are
-  // measured against realistic data rather than the empty perf account.
   const [{ data: topUser }, { data: recentPost }] = await Promise.all([
     supabase
       .from("leaderboard_weekly")

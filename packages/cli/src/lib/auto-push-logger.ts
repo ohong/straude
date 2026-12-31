@@ -34,7 +34,6 @@ export function readLog(lines: number = 50): string[] {
       try {
         closeSync(fd);
       } catch {
-        // Reading logs is best-effort.
       }
     }
   }

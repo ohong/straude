@@ -113,21 +113,17 @@ describe("auth redirect and CLI JWT lifetime invariants", () => {
     const token = createCliToken("user-123", "alice");
     expect(verifyCliToken(`Bearer ${token}`)).toBe("user-123");
 
-    // Tampering payload or signature must fail verification
     const [h, p, s] = token.split(".");
     expect(verifyCliToken(`Bearer ${h}.${p}.${s}x`)).toBeNull();
     expect(verifyCliToken(`Bearer ${h}.${p?.slice(0, -1)}A.${s}`)).toBeNull();
 
-    // Before refresh window: no refresh issued
     vi.setSystemTime(new Date(start.getTime() + (TOKEN_REFRESH_AFTER_DAYS - 1) * dayMs));
     expect(verifyCliTokenWithRefresh(`Bearer ${token}`)?.refreshedToken).toBeNull();
 
-    // Inside refresh window: refreshed token preserves original 30-day ceiling
     vi.setSystemTime(new Date(start.getTime() + (TOKEN_REFRESH_AFTER_DAYS + 1) * dayMs));
     const refreshed = verifyCliTokenWithRefresh(`Bearer ${token}`)?.refreshedToken;
     expect(refreshed).toBeTruthy();
 
-    // Past 30 days from original issuance: even the refreshed token is expired
     vi.setSystemTime(new Date(start.getTime() + 30 * dayMs + 60_000));
     expect(verifyCliToken(`Bearer ${refreshed}`)).toBeNull();
     expect(verifyCliTokenWithRefresh(`Bearer ${refreshed}`)).toBeNull();
@@ -347,7 +343,6 @@ describe("structural repository invariants", () => {
         const start = fnStarts[i]!.index;
         const end = i + 1 < fnStarts.length ? fnStarts[i + 1]!.index : sql.length;
         const fnDefinition = sql.slice(start, end);
-        // Strip the dollar-quoted function body so we only inspect this function's own header/tail clauses.
         const fnClauses = fnDefinition.replace(/(\$[A-Za-z0-9_]*\$)[\s\S]*?\1/g, " ");
         if (/SECURITY\s+DEFINER/i.test(fnClauses) && !/SET\s+search_path/i.test(fnClauses)) {
           violations.push(`${filename}: ${fnStarts[i]![1]}`);

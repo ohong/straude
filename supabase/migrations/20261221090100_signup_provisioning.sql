@@ -1,4 +1,3 @@
--- The original trigger runs the same combined users/profiles function.
 DO $$
 BEGIN
   IF EXISTS (

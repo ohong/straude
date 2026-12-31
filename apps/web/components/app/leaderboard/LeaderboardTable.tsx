@@ -79,7 +79,6 @@ export function LeaderboardTable({
 
   return (
     <div>
-      {/* Period tabs */}
       <div className="flex justify-center-safe overflow-x-auto border-b border-border">
         {PERIODS.map(({ value, label }) => (
           <button
@@ -96,7 +95,6 @@ export function LeaderboardTable({
         ))}
       </div>
 
-      {/* Region filter */}
       <div className="flex gap-1 overflow-x-auto border-b border-border px-[var(--app-page-padding-x)] py-2">
         {REGIONS.map(({ value, label }) => (
           <button
@@ -114,7 +112,6 @@ export function LeaderboardTable({
         ))}
       </div>
 
-      {/* Desktop table */}
       <div className="hidden overflow-x-auto sm:block">
         <table className="w-full text-left text-sm">
           <thead>
@@ -186,7 +183,6 @@ export function LeaderboardTable({
         </table>
       </div>
 
-      {/* Mobile card list */}
       <div className="sm:hidden">
         {entries.map((entry) => (
           <div
@@ -206,10 +202,6 @@ export function LeaderboardTable({
             />
             <div className="flex-1 overflow-hidden">
               <div className="flex items-center gap-2">
-                {/* Stretched link: ::before covers the whole row so the row
-                    stays clickable, while TeamBadge below uses position:
-                    relative to remain an independent click target without
-                    nesting <a> inside <a>. */}
                 <UserName entry={entry} mobile />
                 <TeamBadge
                   url={entry.team_url}

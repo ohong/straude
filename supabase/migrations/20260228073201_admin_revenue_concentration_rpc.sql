@@ -1,5 +1,3 @@
-
--- Revenue concentration: how much spend is concentrated among top users
 CREATE OR REPLACE FUNCTION admin_revenue_concentration()
 RETURNS TABLE (
   segment text,

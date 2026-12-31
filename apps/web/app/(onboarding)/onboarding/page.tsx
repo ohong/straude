@@ -58,7 +58,6 @@ export default function OnboardingPage() {
   const confirmedUsageRef = useRef<UsageStatus | null>(null);
   const copyTimeoutRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
-  // Profile details are optional and must never delay access to the sync command.
   useEffect(() => {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
@@ -72,7 +71,6 @@ export default function OnboardingPage() {
           setUsername(profile.username);
         }
       } catch {
-        // The feed and Settings remain available if this optional lookup fails.
       } finally {
         clearTimeout(timeout);
       }
@@ -137,7 +135,6 @@ export default function OnboardingPage() {
               });
               return;
             }
-            // Schedule only after the previous request finishes, so checks never overlap.
             pollTimeout = setTimeout(checkUsage, POLL_INTERVAL_MS);
             return;
           }

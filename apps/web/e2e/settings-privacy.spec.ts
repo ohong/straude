@@ -4,8 +4,6 @@ import { createServerClient } from "@supabase/ssr";
 import { randomUUID } from "node:crypto";
 import { loadWebEnv } from "./perf/env";
 
-// These are local Auth fixtures, deliberately separate from the genuine
-// installed-CLI-created account in packaged-cli-first-sync.spec.ts.
 const env = loadWebEnv();
 const configured = Boolean(env.NEXT_PUBLIC_SUPABASE_URL && env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY && env.SUPABASE_SECRET_KEY);
 
@@ -38,8 +36,6 @@ async function createFixture(): Promise<Fixture> {
       id: fixture.id, username: fixture.username, is_public: true,
       onboarding_completed: false, timezone: "UTC",
     })).error).toBeNull();
-    // A local negative cache avoids external favicon discovery. Profile writes
-    // still run the real team validation/resolution and persistence path.
     expect((await db.from("team_favicon_cache").insert({
       domain: fixture.domain, object_path: null,
       retry_after: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
@@ -286,8 +282,6 @@ test.describe("Settings persistence and privacy with real local Auth", () => {
       await page.keyboard.press("Space");
       await expect(visibility).not.toBeChecked();
       await save(page);
-      // No polling or cache-busting: the immediate next read of each warmed URL
-      // must reject both anonymous and signed-in non-followers.
       for (const surface of surfaces) {
         const guest = await anonymous.request.get(surface);
         expect(guest.status(), `private ${surface}`).toBe(403);

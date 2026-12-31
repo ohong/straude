@@ -38,7 +38,6 @@ export async function GET(_request: NextRequest, context: RouteContext) {
   const { authUserId, isOwn, isFollowing, profile } = access;
   const db = getServiceClient();
 
-  // All independent queries in parallel
   const [
     followersRes,
     followingRes,

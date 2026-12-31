@@ -2,29 +2,7 @@ import { describe, it, expect, beforeAll, afterAll, beforeEach, onTestFinished, 
 import { Pool, type Client } from "pg";
 import { openTestDb, cleanDb, insertUser } from "./db";
 
-/**
- * Real-stack integration test for POST /api/usage/submit.
- *
- * This suite exercises the production route end-to-end against real Postgres:
- *
- *   - Runs against a real Postgres with the full migration history applied
- *     (whatever `bunx supabase start` boots).
- *   - Exercises the real `verifyCliTokenWithRefresh` against a real signed
- *     JWT we mint with `createCliToken`.
- *   - Calls the route's exported `POST` handler with a real Request.
- *   - Asserts on rows the handler actually wrote to Postgres.
- *
- * What this catches:
- *   - Missing columns / column-type mismatches (the bug class behind the
- *     "collector_meta column not in schema cache" incident).
- *   - Real CHECK constraints rejecting bad data (negative cost, etc.).
- *   - FK + cascade behavior when one route writes to several tables.
- *   - Real numeric precision (Postgres NUMERIC → JS number roundtrip).
- *   - JWT signing/verification end-to-end (a stale signing secret would
- *     break this; the mock test would happily pass).
- */
 
-// Start jobs like the real fallback, but join them before clearing fixtures.
 vi.mock("@/lib/utils/after", () => ({
   after(task: () => unknown) {
     const settlement = Promise.allSettled([Promise.resolve().then(task)]);
@@ -54,7 +32,6 @@ beforeEach(async () => {
 });
 
 async function mintCliToken(userId: string, username: string): Promise<string> {
-  // Import after globalSetup has populated CLI_JWT_SECRET on the env.
   const { createCliToken } = await import("@/lib/api/cli-auth");
   return createCliToken(userId, username);
 }
@@ -63,9 +40,6 @@ async function callSubmit(
   body: unknown,
   token: string,
 ): Promise<Response> {
-  // Same dynamic-import-after-env trick: the route module captures
-  // SUPABASE_SECRET_KEY at first import, so we have to wait until
-  // global-setup.ts has set it.
   const { POST } = await import("@/app/api/usage/submit/route");
   const req = new Request("http://localhost/api/usage/submit", {
     method: "POST",
@@ -145,7 +119,6 @@ type ExpectedSource = {
   device_id?: string;
 };
 
-/** Reconcile persisted source counters through each device and the public day. */
 async function expectAccounting(
   userId: string,
   expected: ExpectedSource[],
@@ -257,7 +230,6 @@ describe("POST /api/usage/submit (real Supabase)", () => {
     await callSubmit(v2Body("title-before", "a".repeat(64)), token);
     const generated = await db.query("SELECT usage_generated_title FROM public.posts WHERE user_id = $1", [userId]);
     expect(generated.rows[0].usage_generated_title).toBe(true);
-    // Simulate a user title edit (PATCH /api/posts/[id] sets title + usage_generated_title = false together).
     await db.query("UPDATE public.posts SET title = $2, usage_generated_title = false WHERE user_id = $1", [userId, "Sep 4 — My launch notes"]);
     await callSubmit(v2Body("title-after", "b".repeat(64)), token);
     const post = await db.query("SELECT title, usage_generated_title FROM public.posts WHERE user_id = $1", [userId]);
@@ -634,7 +606,6 @@ describe("POST /api/usage/submit (real Supabase)", () => {
         expect(repaired.pairs.map((pair: { status: string }) => pair.status).sort()).toEqual([
           "kept_separate", "kept_separate", "merged",
         ]);
-        // Repair extends the user's decision to both pairs across the same groups. Sync must preserve it.
         await db.query("SAVEPOINT sync");
         const sync = await db.query(
           `SELECT apply_usage_device_overlap_evidence(user_id, id, ARRAY[device_id_a], $2, $3) AS status
@@ -717,8 +688,6 @@ describe("POST /api/usage/submit (real Supabase)", () => {
         const waiting = await db.query("SELECT wait_event_type FROM pg_stat_activity WHERE pid = $1", [backend.rows[0].pid]);
         return waiting.rows[0]?.wait_event_type;
       }).toBe("Lock");
-      // A repair resolves after discovery in the same transaction. The competing
-      // manual request must wait before holding any candidate row or user lock.
       await db.query("SELECT public.resolve_usage_device_candidate($1, $2, 'keep_separate')", [userId, candidate.rows[0].id]);
       await db.query("COMMIT");
       expect(await pending).toBe("P0002");
@@ -1074,7 +1043,6 @@ describe("POST /api/usage/submit (real Supabase)", () => {
     }] });
     await expectAccounting(userId, initialSources);
 
-    // Only Codex was recollected. The omitted Claude source remains intact.
     const correction = v2Body("newer-after", "c".repeat(64), {}, "20.0.27");
     const newer = await callSubmit(correction, token);
     expect(newer.status).toBe(200);
@@ -1096,7 +1064,6 @@ describe("POST /api/usage/submit (real Supabase)", () => {
     for (const [requestId, version, agents, errorCode] of [
       ["corrected-same-low", "20.0.27", [smaller], "usage_regression_rejected"],
       ["corrected-older-low", "20.0.26", [smaller], "usage_collector_outdated"],
-      // A new source first in the payload must also be rolled back atomically.
       ["corrected-older-inflated", "20.0.26", [v2Agent({ agent: "new-source" }), inflated], "usage_collector_outdated"],
     ] as const) {
       const rejected = await callSubmit(v2Body(requestId, "d".repeat(64), {
@@ -1175,7 +1142,6 @@ describe("POST /api/usage/submit (real Supabase)", () => {
       }] });
       expect(await persistedState()).toEqual(before);
 
-      // The deletion remains supported when its collector is at least as new.
       const current = await callSubmit(v2Body("omitted-current", "8".repeat(64), {
         ...deletionFlags,
         agents: [v2Agent()],
@@ -1420,7 +1386,6 @@ describe("POST /api/usage/submit (real Supabase)", () => {
     );
     const { getServiceClient } = await import("@/lib/supabase/service");
     const service = getServiceClient();
-    // Match account deletion's FK order: decisions must disappear before candidates.
     const ownedTables = [
       "device_usage", "usage_installation_aliases", "usage_agent_daily",
       "usage_submission_outcomes", "usage_device_reconciliation_decisions",
@@ -1517,7 +1482,6 @@ describe("POST /api/usage/submit (real Supabase)", () => {
     expect(functionRoles).not.toContain("PUBLIC");
     expect(new Set(functionGrants.rows.filter((row) => row.grantee === "service_role").map((row) => row.routine_name)).size).toBe(12);
 
-    // Exercise PostgreSQL's permission boundary, including the new overlap helper.
     const privateCalls = [
       "SELECT public.list_usage_device_candidates(NULL::uuid)",
       "SELECT public.resolve_usage_device_candidate(NULL::uuid, NULL::uuid, 'keep_separate')",
@@ -1644,8 +1608,6 @@ describe("POST /api/usage/submit (real Supabase)", () => {
     expect(json.results).toHaveLength(1);
     expect(json.results[0].action).toBe("created");
 
-    // Real row in real Postgres — the only assertion that proves the route
-    // actually persisted what it said it did.
     const { rows } = await db.query<{
       cost_usd: string;
       input_tokens: string;
@@ -1661,8 +1623,6 @@ describe("POST /api/usage/submit (real Supabase)", () => {
       [userId, today],
     );
     expect(rows).toHaveLength(1);
-    // Postgres NUMERIC comes back as string from pg.Client; that's intentional
-    // (no precision loss). Coerce in the test, not the assertion target.
     expect(Number(rows[0].cost_usd)).toBeCloseTo(0.05, 6);
     expect(Number(rows[0].input_tokens)).toBe(1000);
     expect(Number(rows[0].output_tokens)).toBe(500);
@@ -1670,7 +1630,6 @@ describe("POST /api/usage/submit (real Supabase)", () => {
     expect(Number(rows[0].total_tokens)).toBe(1925);
     expect(rows[0].models).toContain("claude-sonnet-4-5-20250929");
 
-    // The route also writes a device_usage row keyed by device_id.
     const dev = await db.query(
       `SELECT count(*)::int AS n, max(reasoning_output_tokens)::int AS reasoning_output_tokens
        FROM public.device_usage
@@ -1680,7 +1639,6 @@ describe("POST /api/usage/submit (real Supabase)", () => {
     expect(dev.rows[0].n).toBe(1);
     expect(dev.rows[0].reasoning_output_tokens).toBe(125);
 
-    // And a post row.
     const posts = await db.query(
       `SELECT count(*)::int AS n FROM public.posts WHERE user_id = $1`,
       [userId],
@@ -1689,8 +1647,6 @@ describe("POST /api/usage/submit (real Supabase)", () => {
   });
 
   it("real CHECK constraint rejects negative cost even if the route's TS validation were bypassed", async () => {
-    // Defense-in-depth: this verifies the schema itself is the last line of
-    // defense against bad data, not just the route's TypeScript guards.
     const userId = await insertUser(db);
     await expect(
       db.query(
@@ -1734,16 +1690,12 @@ describe("POST /api/usage/submit (real Supabase)", () => {
     const json = await res.json();
     expect(json.error).toMatch(/outside the 30-day backfill window/);
 
-    // No row leaked through.
     const after = await db.query("SELECT count(*)::int AS n FROM public.daily_usage");
     expect(after.rows[0].n).toBe(0);
   });
 
   it("emits the X-Straude-Refreshed-Token header when the CLI token is older than the refresh threshold", async () => {
     const userId = await insertUser(db, { username: "old_token_user" });
-    // Mint a token whose iat is older than the refresh threshold (7 days).
-    // We mint normally, then forge a stale-iat token by calling createCliToken
-    // under a moved system clock.
     const realDateNow = Date.now;
     try {
       Date.now = () => realDateNow() - 8 * 24 * 60 * 60 * 1000;
@@ -1790,7 +1742,6 @@ describe("device dedupe at submit time (real Supabase)", () => {
   const day = (offset: number) =>
     new Date(Date.now() - offset * 86_400_000).toISOString().slice(0, 10);
 
-  // Default to matching names to exercise duplicate-installation detection.
   async function pushDay(
     token: string,
     device: string,
@@ -1933,7 +1884,6 @@ describe("device dedupe at submit time (real Supabase)", () => {
       { device_id: DEVICE_B, agent: "codex", total_tokens: 560, cost_usd: 0.25, version: "20.0.26" },
     ], d1);
 
-    // Correct the divergent historical snapshot without clearing user intent.
     const corrected = await pushDay(token, DEVICE_B, d1, {
       cost: 0.4, collectorVersion: "20.0.27",
     });
@@ -1961,7 +1911,6 @@ describe("device dedupe at submit time (real Supabase)", () => {
     );
     expect(visible.rows).toEqual([{ status: "kept_separate", overlap, divergent: [] }]);
 
-    // Matching evidence enables an explicit reconsideration, never an automatic merge.
     await db.query(
       "SELECT public.resolve_usage_device_candidate($1, $2, 'merge')",
       [userId, pending.id],

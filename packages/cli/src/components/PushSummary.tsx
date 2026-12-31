@@ -36,13 +36,11 @@ export interface PushSummaryProps {
 
 export function PushSummary({ dashboard, postUrl }: PushSummaryProps) {
   const username = dashboard.username?.trim();
-  // Last 7 days for bar chart
   const today = dashboard.window_end ?? new Date().toISOString().slice(0, 10);
   const costs = new Map(dashboard.daily.map(row => [row.date, row.cost_usd]));
   const last7 = listCalendarDates(addCalendarDays(today, -6), today)
     .map(date => ({ date, cost_usd: costs.get(date) ?? 0 }));
 
-  // Percentile from leaderboard
   const percentile = dashboard.leaderboard && dashboard.leaderboard.total_users > 0
     ? Math.max(1, Math.round((dashboard.leaderboard.rank / dashboard.leaderboard.total_users) * 100))
     : null;
@@ -71,7 +69,6 @@ export function PushSummary({ dashboard, postUrl }: PushSummaryProps) {
         )}
       </Box>
 
-      {/* Bar chart with percentile context */}
       <Box marginTop={1}>
         <BarChart
           data={last7}
@@ -81,14 +78,12 @@ export function PushSummary({ dashboard, postUrl }: PushSummaryProps) {
         />
       </Box>
 
-      {/* Model palette */}
       {dashboard.model_breakdown && dashboard.model_breakdown.length > 0 && (
         <Box marginTop={1}>
           <ModelPalette breakdown={dashboard.model_breakdown} />
         </Box>
       )}
 
-      {/* Leaderboard (compact: 1 above, you, 1 below) */}
       {dashboard.leaderboard && (
         <Box marginTop={1}>
           <LeaderboardSnippet
@@ -99,7 +94,6 @@ export function PushSummary({ dashboard, postUrl }: PushSummaryProps) {
         </Box>
       )}
 
-      {/* Compact footer: link to latest post */}
       {postUrl && (
         <Box marginTop={1}>
           <Text color={theme.positive}>✓ </Text>

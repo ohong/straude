@@ -7,25 +7,6 @@ import { join, dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawnCli, rmDir } from "./spawn.js";
 
-/**
- * Real-binary e2e smoke tests. The previous CLI tests all import functions
- * from src/ and exercise them in-process. These tests do something none of
- * those can: they spawn the *built* `dist/index.js` as a separate Node
- * process with a controlled HOME, capture stdout/stderr/exit, and assert
- * on the observable behavior a user actually sees.
- *
- * What this catches that in-process tests cannot:
- *  - Build pipeline regressions (tsc emits broken JS, missing imports).
- *  - argv parsing breakage that doesn't surface when calling main() directly.
- *  - Real exit codes for help/version/error paths.
- *  - Real stdout output the user reads.
- *  - Future regressions to the CLI's startup-time behavior under real Node.
- *
- * Out of scope for this exemplar suite (tracked as follow-ups):
- *  - Full collection, signed-token rotation and browser sign-in are covered by
- *    the installed-package and combined browser journeys.
- *  - This suite checks only login rejection before any network/browser work.
- */
 
 const PKG_DIR = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 
@@ -71,8 +52,6 @@ describe("straude binary — smoke", () => {
   });
 
   it("--version prints the package version and exits 0", async () => {
-    // Read the pinned version straight from package.json — no source-of-truth
-    // drift between this assertion and what the build embeds.
     const pkg = await import(join(PKG_DIR, "package.json"), { with: { type: "json" } });
     const version = (pkg as unknown as { default: { version: string } }).default.version;
 
@@ -120,8 +99,6 @@ describe("straude binary — smoke", () => {
   });
 
   it("--version does not create an authenticated config", async () => {
-    // First-run telemetry may create ~/.straude metadata, but version reads
-    // must never create an auth config or require a logged-in account.
     const r = await spawnCli({ args: ["--version"], home });
     expect(r.exitCode).toBe(0);
     const stateDir = join(home, ".straude");

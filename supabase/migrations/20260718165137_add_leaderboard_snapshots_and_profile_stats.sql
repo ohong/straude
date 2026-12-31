@@ -1,7 +1,3 @@
--- M4 database primitives. This migration is intentionally safe to stage before
--- the application switches every reader: the existing leaderboard views remain
--- in place as fallbacks.
-
 CREATE INDEX IF NOT EXISTS idx_daily_usage_leaderboard_covering
   ON public.daily_usage (date DESC, user_id)
   INCLUDE (cost_usd, output_tokens);
@@ -171,9 +167,6 @@ BEGIN
     session_count = EXCLUDED.session_count,
     refreshed_at = EXCLUDED.refreshed_at;
 
-  -- The function executes in one transaction, so readers see either the old
-  -- complete snapshot or the new complete snapshot, never the upsert/delete
-  -- transition between them.
   DELETE FROM public.leaderboard_snapshots
   WHERE refreshed_at <> v_refreshed_at;
 
@@ -355,8 +348,6 @@ REVOKE ALL ON FUNCTION public.refresh_leaderboard_snapshots() FROM anon;
 REVOKE ALL ON FUNCTION public.refresh_leaderboard_snapshots() FROM authenticated;
 GRANT EXECUTE ON FUNCTION public.refresh_leaderboard_snapshots() TO service_role;
 
--- Preserve timezone and freeze-day semantics while replacing the per-day loop
--- with one indexed, set-based scan of the user's distinct usage dates.
 CREATE OR REPLACE FUNCTION public.calculate_user_streak(
   p_user_id UUID,
   p_freeze_days INTEGER DEFAULT 0
@@ -425,8 +416,6 @@ GRANT EXECUTE ON FUNCTION public.calculate_user_streak(UUID, INTEGER) TO anon;
 GRANT EXECUTE ON FUNCTION public.calculate_user_streak(UUID, INTEGER) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.calculate_user_streak(UUID, INTEGER) TO service_role;
 
--- Service-only one-row snapshot read. All global aggregation is performed by
--- refresh_leaderboard_snapshots(), never in the request path.
 CREATE OR REPLACE FUNCTION public.get_profile_stats(p_user_id UUID)
 RETURNS TABLE (
   output INTEGER,

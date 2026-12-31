@@ -1,8 +1,6 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
-// Playwright does not load Next's .env.local — parse it directly so the
-// harness uses the same Supabase project as the server under test.
 const WEB_ENV_FILE = path.join(__dirname, "..", "..", ".env.local");
 
 function parseEnvFile(raw: string): Record<string, string> {

@@ -44,7 +44,6 @@ export default defineConfig({
       use: { browserName: "chromium" },
     },
     {
-      // These cases assert global snapshot totals or the absence of all analytics traffic.
       name: "global-state",
       testMatch: globalStateSpecs,
       workers: 1,

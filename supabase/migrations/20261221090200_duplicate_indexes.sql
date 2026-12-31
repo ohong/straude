@@ -1,5 +1,3 @@
--- Only remove a standalone index when a live unique constraint covers
--- the same keys with the same ordering, operator classes and collation.
 DO $$
 DECLARE
   redundant regclass;

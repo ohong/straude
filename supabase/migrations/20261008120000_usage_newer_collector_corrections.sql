@@ -1,6 +1,3 @@
--- Parses a strict semver (major.minor.patch with optional +build) into
--- {major, minor, patch}. Returns NULL for anything unparseable or beyond
--- JavaScript's safe integer range, so callers treat it as "unknown".
 CREATE OR REPLACE FUNCTION public.usage_collector_version(p_version TEXT)
 RETURNS NUMERIC[]
 LANGUAGE sql
@@ -25,9 +22,6 @@ $$;
 REVOKE ALL ON FUNCTION public.usage_collector_version(TEXT) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.usage_collector_version(TEXT) TO service_role;
 
--- A snapshot from a strictly newer ccusage collector may replace rows written
--- by an older collector in either direction. Same-or-older collectors keep the
--- monotonic regression guard.
 CREATE OR REPLACE FUNCTION public.submit_usage_day_v2(
   p_user_id UUID,
   p_request_id TEXT,
@@ -308,8 +302,6 @@ BEGIN
   FOR UPDATE;
   v_action := CASE WHEN FOUND THEN 'updated' ELSE 'created' END;
 
-  -- Decide the whole date before writing any agent. A skipped component must
-  -- never be reported as committed or seal the CLI's contiguous watermark.
   FOR v_agent IN
     SELECT value FROM jsonb_array_elements(p_entry -> 'agents')
   LOOP
@@ -328,8 +320,6 @@ BEGIN
     END IF;
 
     IF v_agent ->> 'agent' = 'legacy-unpartitioned' THEN
-      -- The old server can write after the migration backfill. Compare its
-      -- current device total, so a stale legacy retry cannot erase those writes.
       SELECT cost_usd, input_tokens, output_tokens, reasoning_output_tokens,
         cache_creation_tokens, cache_read_tokens, total_tokens,
         (
@@ -356,13 +346,8 @@ BEGIN
     IF FOUND AND NOT (
       v_authoritative
       OR (v_legacy_authoritative AND v_agent ->> 'agent' = 'legacy-unpartitioned')
-      -- Trusted complete source snapshots may reprice or redistribute tokens.
-      -- Total tokens measures snapshot progress; prices and categories do not.
       OR (v_trusted_partitioned_snapshot
         AND (v_agent ->> 'total_tokens')::BIGINT >= v_existing_agent.total_tokens)
-      -- A newer ccusage collector is the source of truth for rows an older one
-      -- wrote, even when the corrected snapshot is smaller. An unparseable or
-      -- missing stored version counts as older.
       OR (v_trusted_partitioned_snapshot
         AND COALESCE(
           public.usage_collector_version(v_existing_collector ->> 'version'),

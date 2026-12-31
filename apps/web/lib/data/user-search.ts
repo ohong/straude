@@ -1,4 +1,3 @@
-// Safe public fields only — never expose email, private settings, etc.
 export const PUBLIC_USER_FIELDS = "id, username, display_name, bio, avatar_url, is_public";
 
 function quoteIlikePattern(value: string): string {

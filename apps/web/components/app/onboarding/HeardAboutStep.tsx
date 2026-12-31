@@ -49,7 +49,6 @@ export function HeardAboutStep({ onDone }: { onDone: () => void }) {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          // The column remains an array so earlier answers and consumers stay valid.
           heard_about_sources: [selected],
           heard_about: detail.trim() || null,
         }),

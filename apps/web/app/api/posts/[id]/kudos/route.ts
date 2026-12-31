@@ -45,10 +45,8 @@ export async function POST(_request: NextRequest, context: RouteContext) {
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
 
-  // Fetch post owner for notifications and achievements (deferred after response)
   if (!error) {
     after(async () => {
-      // Insert kudos notification (skip self-kudos)
       if (post && post.user_id !== user.id) {
         const { error } = await db.from("notifications").insert({
           user_id: post.user_id,
@@ -59,7 +57,6 @@ export async function POST(_request: NextRequest, context: RouteContext) {
         if (error) console.error("[notifications] insert failed", error);
       }
 
-      // Award social achievements (only on INSERT not DELETE)
       await checkAndAwardAchievements(user.id, "kudos").catch((err) => console.error("[achievements] award failed", err));
       if (post && post.user_id !== user.id) {
         await checkAndAwardAchievements(post.user_id, "kudos").catch((err) => console.error("[achievements] award failed", err));

@@ -105,7 +105,6 @@ export function GithubCardImage({
         background: theme.background,
       }}
     >
-      {/* Content */}
       <div
         style={{
           position: "relative",
@@ -115,7 +114,6 @@ export function GithubCardImage({
           padding: "20px 24px",
         }}
       >
-        {/* Header: logo + wordmark + straude.com */}
         <div
           style={{
             display: "flex",
@@ -150,7 +148,6 @@ export function GithubCardImage({
           </div>
         </div>
 
-        {/* Name row + hero stat */}
         <div
           style={{
             display: "flex",
@@ -209,7 +206,6 @@ export function GithubCardImage({
           </div>
         </div>
 
-        {/* Stat blocks */}
         <div
           style={{
             display: "flex",
@@ -240,7 +236,6 @@ export function GithubCardImage({
           />
         </div>
 
-        {/* Mini heatmap */}
         <div
           style={{
             display: "flex",

@@ -8,7 +8,7 @@ import type { TokenRichCompany } from "@/data/token-rich";
 
 type StageFilter = "all" | "Big Tech" | "Startup";
 type PolicyFilter = "all" | "Unlimited" | "Very High";
-type CountryFilter = string; // "all" or a country name
+type CountryFilter = string;
 type SortKey = null | "name" | "hqCity" | "stage" | "policy";
 type SortDir = "asc" | "desc";
 
@@ -118,7 +118,6 @@ export function PrometheusTable({
 
   return (
     <div>
-      {/* Hero */}
       <div className="relative overflow-hidden border-b border-border bg-[#0a0a0a]">
         <Image
           src="/images/prometheus-hero.png"
@@ -146,7 +145,6 @@ export function PrometheusTable({
             <cite className="mt-2 block text-xs font-semibold not-italic text-[#df561f]">&mdash; Aaron Levie, CEO of Box</cite>
           </blockquote>
 
-          {/* Actions */}
           <div className="mt-8 flex flex-wrap items-center gap-4">
             {onSuggest && (
               <button
@@ -172,7 +170,6 @@ export function PrometheusTable({
         </div>
       </div>
 
-      {/* Filters */}
       <div className="flex flex-wrap gap-3 border-b border-border px-4 py-3 sm:flex-nowrap sm:items-center sm:justify-end sm:gap-4 sm:px-10 sm:py-4">
         <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-2">
           <span className="font-[family-name:var(--font-mono)] text-[10px] uppercase tracking-widest text-muted">Location</span>
@@ -219,7 +216,6 @@ export function PrometheusTable({
         </div>
       </div>
 
-      {/* Desktop table */}
       <div className="hidden overflow-x-auto sm:block">
         <table className="w-full table-fixed text-left text-sm">
           <colgroup>
@@ -328,7 +324,6 @@ export function PrometheusTable({
         </table>
       </div>
 
-      {/* Mobile cards */}
       <div className="sm:hidden">
         {filtered.map((company) => {
           const loc = formatLocation(company.hqCity);

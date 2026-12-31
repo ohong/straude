@@ -31,11 +31,9 @@ const MODEL_DISPLAY_NAMES: Record<string, string> = {
 };
 
 function resolveModelName(raw: string): string {
-  // Match against known prefixes (e.g. "claude-sonnet-20250514" → "Claude Sonnet")
   for (const [prefix, display] of Object.entries(MODEL_DISPLAY_NAMES)) {
     if (raw.startsWith(prefix)) return display;
   }
-  // Fallback: capitalize first letter of each word
   return raw
     .replace(/-/g, " ")
     .replace(/\d{8}$/, "")
@@ -52,8 +50,7 @@ export function getPeriodRange(period: "week" | "month"): {
   const now = new Date();
 
   if (period === "week") {
-    // Current week: Monday through Sunday
-    const day = now.getDay(); // 0=Sun, 1=Mon, ...
+    const day = now.getDay();
     const mondayOffset = day === 0 ? -6 : 1 - day;
     const monday = new Date(now);
     monday.setDate(now.getDate() + mondayOffset);
@@ -75,7 +72,6 @@ export function getPeriodRange(period: "week" | "month"): {
     };
   }
 
-  // Month
   const firstDay = new Date(now.getFullYear(), now.getMonth(), 1);
   const lastDay = new Date(now.getFullYear(), now.getMonth() + 1, 0);
 
@@ -92,11 +88,6 @@ export function getPeriodRange(period: "week" | "month"): {
   };
 }
 
-/**
- * Fill in missing days with $0 entries — only up to today (no future days).
- * Used by the recap card components and the OG image renderer to produce a
- * complete contribution strip for the current week or month.
- */
 export function fillContributionDays(
   data: { date: string; cost_usd: number }[],
   totalDays: number,
@@ -180,7 +171,6 @@ export async function getRecapData(
     }
   }
 
-  // Resolve primary model
   let primaryModel = "";
   if (modelCounts.size > 0) {
     const topModel = [...modelCounts.entries()].sort(

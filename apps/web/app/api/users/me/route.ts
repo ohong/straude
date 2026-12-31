@@ -134,7 +134,6 @@ export async function PATCH(request: NextRequest) {
     }
   }
 
-  // Validate username if provided
   if (updates.username !== undefined) {
     if (
       typeof updates.username !== "string"
@@ -174,7 +173,6 @@ export async function PATCH(request: NextRequest) {
 
   if (updates.heard_about !== undefined) {
     if (updates.heard_about === null) {
-      // Allow callers to clear the field explicitly.
     } else if (typeof updates.heard_about === "string") {
       const heardAbout = updates.heard_about.trim();
 
@@ -197,8 +195,6 @@ export async function PATCH(request: NextRequest) {
     }
   }
 
-  // Multi-select acquisition sources. The catalog lives in the web app, so an
-  // unrecognized key is a stale client rather than user input to coerce.
   if (updates.heard_about_sources !== undefined) {
     if (updates.heard_about_sources === null) {
       updates.heard_about_sources = null;
@@ -287,9 +283,6 @@ export async function PATCH(request: NextRequest) {
 
   const db = getServiceClient();
 
-  // Team affiliation: validate URL and derive cached favicon URL via the
-  // resolver. team_favicon_url is server-derived only — never accepted from
-  // the client body.
   if (body.team_url !== undefined) {
     if (body.team_url === null || body.team_url === "") {
       updates.team_url = null;
@@ -326,7 +319,6 @@ export async function PATCH(request: NextRequest) {
     }
   }
 
-  // Auto-derive region from country
   if (updates.country !== undefined) {
     if (
       updates.country !== null
@@ -378,7 +370,6 @@ export async function PATCH(request: NextRequest) {
   }
 
   const save = () => db.from("users").update(updates).eq("id", user.id).is("deleted_at", null);
-  // Only the request that changes the flag can schedule onboarding work.
   const first = isOnboardingUpdate
     ? await save().eq("onboarding_completed", false).select().maybeSingle()
     : null;
@@ -390,7 +381,6 @@ export async function PATCH(request: NextRequest) {
     if (error.code === "PGRST116") {
       return NextResponse.json({ error: "Account is no longer available" }, { status: 409 });
     }
-    // Unique constraint on username
     if (error.code === "23505") {
       return NextResponse.json(
         { error: "Username already taken" },

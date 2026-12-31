@@ -1,7 +1,3 @@
-
--- Dummy/seed users share this UUID prefix
--- a0000000-0000-4000-8000-00000000000*
-
 CREATE OR REPLACE FUNCTION admin_cumulative_spend()
 RETURNS TABLE(date date, daily_total numeric, cumulative_total numeric)
 LANGUAGE sql

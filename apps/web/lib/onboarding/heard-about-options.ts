@@ -1,9 +1,3 @@
-/**
- * Acquisition sources offered by the "How did you hear about us?" survey.
- *
- * Keys are stored in `users.heard_about_sources` and grouped by analytics.
- * They are the stable contract: labels may change, keys may not.
- */
 export const HEARD_ABOUT_OPTION_KEYS = [
   "google",
   "search_engine",
@@ -25,7 +19,6 @@ export const HEARD_ABOUT_OPTION_KEYS = [
 
 export type HeardAboutOptionKey = (typeof HEARD_ABOUT_OPTION_KEYS)[number];
 
-/** Keep the onboarding choice short while retaining older keys for stored answers. */
 export const HEARD_ABOUT_SURVEY_KEYS = [
   "search_engine",
   "friend_or_coworker",
@@ -67,13 +60,6 @@ function isHeardAboutOptionKey(value: unknown): value is HeardAboutOptionKey {
   return typeof value === "string" && OPTION_KEY_SET.has(value);
 }
 
-/**
- * Normalize a client-supplied selection into stored keys.
- *
- * Keeps catalog order, drops duplicates, and ignores anything unrecognized so
- * a stale client cannot write an unknown value. Returns `null` when the caller
- * sent nothing selectable, which the caller maps to "clear the column".
- */
 export function normalizeHeardAboutSources(value: unknown): HeardAboutOptionKey[] | null {
   if (!Array.isArray(value)) return null;
 

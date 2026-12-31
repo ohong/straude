@@ -1,5 +1,3 @@
--- Returns daily spend broken down by model family for stacked % chart.
--- Each row: date, model_family, spend for that family on that day.
 CREATE OR REPLACE FUNCTION admin_model_share_by_day()
 RETURNS TABLE(date date, model_family text, spend numeric)
 LANGUAGE sql SECURITY DEFINER SET search_path = public STABLE

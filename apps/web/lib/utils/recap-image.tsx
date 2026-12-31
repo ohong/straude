@@ -6,12 +6,6 @@ import {
   type RecapPalette,
 } from "@/lib/recap-backgrounds";
 
-/**
- * Renders the recap card JSX for use in next/og ImageResponse.
- * Supports both landscape (1200x630) and square (1080x1080) formats.
- *
- * `backgroundCss` should be a CSS gradient string for the background.
- */
 export function RecapCardImage({
   data,
   format = "landscape",
@@ -55,7 +49,6 @@ export function RecapCardImage({
           position: "relative",
         }}
       >
-        {/* Background gradient */}
         <div
           style={{
             position: "absolute",
@@ -66,7 +59,6 @@ export function RecapCardImage({
             background: backgroundCss ?? "#fff",
           }}
         />
-        {/* Overlay */}
         <div
           style={{
             position: "absolute",
@@ -78,7 +70,6 @@ export function RecapCardImage({
           }}
         />
 
-        {/* Content */}
         <div
           style={{
             display: "flex",
@@ -88,7 +79,6 @@ export function RecapCardImage({
             flex: 1,
           }}
         >
-          {/* Logo + period label */}
           <div
             style={{
               display: "flex",
@@ -118,7 +108,6 @@ export function RecapCardImage({
             </div>
           </div>
 
-          {/* Hero stat */}
           <div
             style={{
               display: "flex",
@@ -152,7 +141,6 @@ export function RecapCardImage({
             </div>
           </div>
 
-          {/* Stats grid */}
           <div
             style={{
               display: "flex",
@@ -181,7 +169,6 @@ export function RecapCardImage({
             />
           </div>
 
-          {/* Model */}
           <div
             style={{
               display: "flex",
@@ -195,7 +182,6 @@ export function RecapCardImage({
             {data.highlight?.title ?? (data.primary_model && `Powered by ${data.primary_model}`)}
           </div>
 
-          {/* Contribution strip */}
           <div
             style={{
               display: "flex",
@@ -216,7 +202,6 @@ export function RecapCardImage({
             ))}
           </div>
 
-          {/* Footer */}
           <div
             style={{
               display: "flex",
@@ -234,7 +219,6 @@ export function RecapCardImage({
     );
   }
 
-  // Landscape (1200x630) — single-column vertical flow, matching web UI
   return (
     <div
       style={{
@@ -246,7 +230,6 @@ export function RecapCardImage({
         position: "relative",
       }}
     >
-      {/* Background gradient */}
       <div
         style={{
           position: "absolute",
@@ -257,7 +240,6 @@ export function RecapCardImage({
           background: backgroundCss ?? "#fff",
         }}
       />
-      {/* Overlay */}
       <div
         style={{
           position: "absolute",
@@ -269,7 +251,6 @@ export function RecapCardImage({
         }}
       />
 
-      {/* Content */}
       <div
         style={{
           display: "flex",
@@ -279,7 +260,6 @@ export function RecapCardImage({
           flex: 1,
         }}
       >
-        {/* Header: logo left, period label right */}
         <div
           style={{
             display: "flex",
@@ -301,7 +281,6 @@ export function RecapCardImage({
           </div>
         </div>
 
-        {/* Hero cost */}
         <div
           style={{
             fontSize: 112,
@@ -327,7 +306,6 @@ export function RecapCardImage({
           estimated value at API prices
         </div>
 
-        {/* Stats row */}
         <div
           style={{
             display: "flex",
@@ -358,7 +336,6 @@ export function RecapCardImage({
           />
         </div>
 
-        {/* Model */}
         <div
           style={{
             fontSize: 20,
@@ -370,7 +347,6 @@ export function RecapCardImage({
           {data.highlight?.title ?? (data.primary_model && `Powered by ${data.primary_model}`)}
         </div>
 
-        {/* Contribution strip */}
         <div
           style={{
             display: "flex",
@@ -391,7 +367,6 @@ export function RecapCardImage({
           ))}
         </div>
 
-        {/* Footer */}
         <div
           style={{
             display: "flex",

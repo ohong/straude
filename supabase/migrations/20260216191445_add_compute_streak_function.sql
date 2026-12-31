@@ -1,5 +1,3 @@
-
--- Compute streak for a user (consecutive days with usage, ending today or yesterday)
 CREATE OR REPLACE FUNCTION compute_streak(target_user_id UUID)
 RETURNS INTEGER AS $$
 DECLARE
@@ -7,7 +5,6 @@ DECLARE
   check_date DATE := CURRENT_DATE;
   has_usage BOOLEAN;
 BEGIN
-  -- First check if there's usage today or yesterday (allow 1 day grace)
   SELECT EXISTS(
     SELECT 1 FROM daily_usage
     WHERE user_id = target_user_id AND date IN (CURRENT_DATE, CURRENT_DATE - 1)
@@ -17,12 +14,10 @@ BEGIN
     RETURN 0;
   END IF;
 
-  -- If no usage today, start counting from yesterday
   IF NOT EXISTS(SELECT 1 FROM daily_usage WHERE user_id = target_user_id AND date = CURRENT_DATE) THEN
     check_date := CURRENT_DATE - 1;
   END IF;
 
-  -- Count consecutive days backwards
   LOOP
     SELECT EXISTS(
       SELECT 1 FROM daily_usage

@@ -16,18 +16,6 @@ declare global {
   }
 }
 
-/**
- * Wraps posthog-js/react PostHogProvider with deferred initialization.
- *
- * @posthog/next's ClientPostHogProvider calls posthog.init() during render,
- * which injects a <script> before hydration finishes — causing mismatches.
- * We defer init() to useEffect, then gate the manual pageview tracker on a
- * `ready` flag so the initial $pageview isn't dropped before init runs.
- *
- * Also wires Supabase auth state to posthog.identify / posthog.reset so
- * logged-in users carry stable distinct_ids and logout doesn't leak the
- * previous user's identity onto the next session.
- */
 export function PostHogClientProvider({
   children,
 }: {
@@ -84,10 +72,6 @@ type TtfbSample = {
   pathname: string;
 };
 
-/**
- * PostHog's built-in web-vitals capture omits TTFB. Keep this reporter limited
- * to TTFB so LCP, CLS, FCP, and INP are not counted twice.
- */
 function WebVitalsReporter({ ready }: { ready: boolean }) {
   const [ttfbSample, setTtfbSample] = useState<TtfbSample | null>(null);
   const reportedMetricIds = useRef(new Set<string>());

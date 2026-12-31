@@ -24,7 +24,6 @@ export const test = base.extend<object, { publicBuilder: PublicBuilder }>({
       const profile = await db.from("users").update({
         username, display_name: null, timezone: "UTC", is_public: true, onboarding_completed: true, team_url: `https://${teamHost}`,
       }).eq("id", id).select("id").single();
-      // A real signup must create the profile that onboarding updates.
       expect(profile.error).toBeNull();
       expect((await db.from("daily_usage").insert({
         user_id: id, date: new Date().toISOString().slice(0, 10), cost_usd: 123.45,

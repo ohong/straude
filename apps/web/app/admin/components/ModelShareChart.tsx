@@ -22,10 +22,8 @@ interface RpcRow {
   spend: number;
 }
 
-/** All known model families in stack order (bottom → top). */
 const FAMILIES = ["Claude", "GPT", "OpenAI o-series", "Other"] as const;
 
-/** Families from the RPC that should be merged into "Claude". */
 const CLAUDE_FAMILIES = new Set(["Opus", "Sonnet", "Haiku", "Claude (other)"]);
 
 const COLORS: Record<string, string> = {
@@ -93,11 +91,9 @@ export function ModelShareChart() {
       .catch((err) => setError(err.message));
   }, []);
 
-  // Pivot: group by date, each family becomes a key with its % of total spend
   const { data, activeFamilies } = useMemo(() => {
     if (!raw) return { data: [], activeFamilies: [] as string[] };
 
-    // Build per-day totals, merging Claude sub-families
     const byDate = new Map<string, Record<string, number>>();
     for (const row of raw) {
       if (!byDate.has(row.date)) byDate.set(row.date, {});
@@ -112,10 +108,8 @@ export function ModelShareChart() {
       [...byDate.keys()].sort().map((date) => ({ date })), today, rangeDays, (date) => ({ date }),
     );
 
-    // Find which families actually appear
     const seenFamilies = new Set<string>();
 
-    // Convert to percentage rows
     const rows: DayRow[] = dates.map(({ date }) => {
       const day: Record<string, number> = byDate.get(date) ?? {};
       const total = Object.values(day).reduce((s, v) => s + v, 0);

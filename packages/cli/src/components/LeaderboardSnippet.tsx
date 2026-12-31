@@ -64,7 +64,6 @@ export function LeaderboardSnippet({
     rank: leaderboard.rank,
   };
 
-  // Compact: show only 1 user above + current + 1 user below
   const above = leaderboard.above.slice(-1);
   const below = leaderboard.below.slice(0, 1);
 

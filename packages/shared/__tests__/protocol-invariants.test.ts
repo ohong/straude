@@ -78,7 +78,6 @@ describe("usage protocol accounting & schema invariants", () => {
     const valid = makeValidRequest();
     expect(parseUsageSubmitV2(valid).ok).toBe(true);
 
-    // Token sum mismatch inside model_breakdown
     const badModelTotal = makeValidRequest();
     badModelTotal.entries[0]!.agents[0]!.model_breakdown[0]!.total_tokens += 1;
     expect(parseUsageSubmitV2(badModelTotal)).toMatchObject({
@@ -86,7 +85,6 @@ describe("usage protocol accounting & schema invariants", () => {
       error: { code: "invalid_token_total" },
     });
 
-    // Agent aggregate disagrees with sum of model_breakdown
     const badAgentSum = makeValidRequest();
     badAgentSum.entries[0]!.agents[0]!.input_tokens += 10;
     badAgentSum.entries[0]!.agents[0]!.total_tokens += 10;
@@ -95,7 +93,6 @@ describe("usage protocol accounting & schema invariants", () => {
       error: { code: "invalid_agent_aggregate" },
     });
 
-    // Cost drift beyond epsilon ($0.005)
     const badCost = makeValidRequest();
     badCost.entries[0]!.agents[0]!.cost_usd += 0.01;
     expect(parseUsageSubmitV2(badCost)).toMatchObject({
@@ -161,14 +158,13 @@ describe("usage protocol accounting & schema invariants", () => {
     };
 
     const permutedEntry: UsageEntryV2 = {
-      content_hash: "b".repeat(64), // content_hash is excluded from canonical payload
+      content_hash: "b".repeat(64),
       date: "2026-07-09",
       agents: [
         structuredClone(baseEntry.agents[1]!),
         {
           ...structuredClone(baseEntry.agents[0]!),
           models: [...baseEntry.agents[0]!.models].reverse(),
-          // Permute both array order and nested object key insertion order
           model_breakdown: [...baseEntry.agents[0]!.model_breakdown].reverse().map((m) => ({
             cost_usd: m.cost_usd,
             total_tokens: m.total_tokens,
@@ -186,7 +182,6 @@ describe("usage protocol accounting & schema invariants", () => {
     const canonical = canonicalizeUsageEntryV2(baseEntry);
     expect(canonical).toBe(canonicalizeUsageEntryV2(permutedEntry));
 
-    // Mutating a single token count must change the canonical payload
     const mutatedEntry = structuredClone(baseEntry);
     mutatedEntry.agents[0]!.model_breakdown[0]!.input_tokens += 1;
     expect(canonicalizeUsageEntryV2(mutatedEntry)).not.toBe(canonical);

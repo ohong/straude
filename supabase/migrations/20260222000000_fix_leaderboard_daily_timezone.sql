@@ -1,14 +1,3 @@
--- Fix leaderboard_daily view to handle timezone boundary correctly.
---
--- Previously the view used `d.date = CURRENT_DATE` (UTC), which caused users in
--- UTC- timezones to be excluded from the daily leaderboard when UTC had already
--- rolled over to the next day while their local date was still "today".
---
--- The fix: use a 2-day rolling window (CURRENT_DATE - 1 day) and pick each
--- user's most-recent date within that window. This ensures users who pushed
--- data labelled as "yesterday" (local time = today) still appear on the
--- daily leaderboard.
-
 CREATE OR REPLACE VIEW public.leaderboard_daily AS
 WITH latest_usage AS (
   SELECT user_id, MAX(date) AS max_date

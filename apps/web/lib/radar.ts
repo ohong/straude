@@ -31,7 +31,6 @@ const loadRadarScores = cache(async (userId: string): Promise<RadarScores> => {
   const scores = data as ProfileStatsRow | null;
   const age = scores ? Date.now() - Date.parse(scores.refreshed_at) : NaN;
   if (error || !scores || !Number.isFinite(age) || age < 0 || age > MAX_SNAPSHOT_AGE_MS) {
-    // A missing row or stopped refresh must not hide the chart indefinitely.
     const { computeLiveRadarScores } = await import("@/lib/radar-live");
     return computeLiveRadarScores(userId);
   }

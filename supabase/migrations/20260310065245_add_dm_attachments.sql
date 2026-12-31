@@ -1,9 +1,6 @@
-
--- 1. Add attachments column to direct_messages
 ALTER TABLE public.direct_messages
   ADD COLUMN IF NOT EXISTS attachments jsonb NOT NULL DEFAULT '[]';
 
--- 2. Relax content constraint: allow empty content when attachments are present
 ALTER TABLE public.direct_messages
   DROP CONSTRAINT IF EXISTS direct_messages_content_check;
 
@@ -17,7 +14,6 @@ ALTER TABLE public.direct_messages
     OR (attachments IS NOT NULL AND jsonb_array_length(attachments) > 0)
   );
 
--- 3. Create public dm-attachments storage bucket
 INSERT INTO storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
 VALUES (
   'dm-attachments',
@@ -34,7 +30,6 @@ VALUES (
   ]
 ) ON CONFLICT (id) DO NOTHING;
 
--- 4. Storage policies for dm-attachments
 CREATE POLICY "Authenticated users can upload dm attachments"
   ON storage.objects FOR INSERT
   WITH CHECK (
@@ -55,7 +50,6 @@ CREATE POLICY "Users can delete own dm attachments"
     AND (auth.uid())::text = (storage.foldername(name))[1]
   );
 
--- 5. Drop and recreate get_direct_message_threads with attachment info
 DROP FUNCTION IF EXISTS public.get_direct_message_threads(int);
 
 CREATE FUNCTION public.get_direct_message_threads(p_limit int DEFAULT 50)

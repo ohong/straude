@@ -1,5 +1,3 @@
-
--- 1. Restore handle_new_user to insert into BOTH tables
 CREATE OR REPLACE FUNCTION public.handle_new_user()
 RETURNS TRIGGER
 LANGUAGE plpgsql
@@ -16,7 +14,6 @@ BEGIN
   )
   ON CONFLICT (id) DO NOTHING;
 
-  -- Bao compatibility: also insert into profiles if table exists
   INSERT INTO public.profiles (id, display_name, avatar_url)
   VALUES (
     NEW.id,
@@ -29,7 +26,6 @@ BEGIN
 END;
 $$;
 
--- 2. Backfill missing public.users rows from auth.users
 INSERT INTO public.users (id, github_username, avatar_url, timezone)
 SELECT
   a.id,

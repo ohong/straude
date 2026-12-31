@@ -58,7 +58,6 @@ async function queryLeaderboard({
   return (result.data ?? []) as LeaderboardRow[];
 }
 
-// Request-only deduplication keeps privacy changes and newly submitted usage live.
 const loadCachedLeaderboard = cache(
   async (
     period: LeaderboardPeriod,

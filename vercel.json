@@ -1,4 +1,5 @@
 {
+  "git": { "deploymentEnabled": { "oh-comment-cleanup": false } },
   "crons": [
     {
       "path": "/api/cron/nudge-inactive",

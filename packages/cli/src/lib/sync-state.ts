@@ -46,7 +46,6 @@ export interface PendingUsageBatch {
   requested_dates: string[];
   settled_hashes?: Record<string, string>;
   explicit_dates?: string[];
-  /** Last date proven contiguous for automatic-sync watermark advancement. */
   watermark_date?: string;
   after_date?: string;
   after_request_id?: string;
@@ -127,7 +126,6 @@ function atomicWriteJson(path: string, value: unknown): void {
         closeSync(directory);
       }
     } catch {
-      // Some platforms do not support fsync on directories.
     }
   } finally {
     if (descriptor !== undefined) closeSync(descriptor);
@@ -221,8 +219,6 @@ function parseOutbox(value: unknown): OutboxState | null {
   return { version: OUTBOX_VERSION, batches };
 }
 
-// Older schedulers ignore dependencies. Expose progress only after the
-// predecessor commits, even if an older reader rewrites the version-1 file.
 function writeOutbox(path: string, batches: PendingUsageBatch[]): PendingUsageBatch[] {
   const validated = parseOutbox({ version: OUTBOX_VERSION, batches });
   if (!validated) throw new Error("Refusing to persist an invalid Straude outbox.");
@@ -252,9 +248,7 @@ export function loadPendingBatches(
   return outbox.batches;
 }
 
-/** Persist all parts in one rename before sending the first one. */
 function splitPendingBatch(batch: PendingUsageBatch): PendingUsageBatch[] {
-  // Subsequent parts get UUIDs even if the saved request used a shorter ID.
   const envelope = { ...batch.request, request_id: batch.request.request_id.padEnd(36) };
   const parts = partitionUsage(envelope);
   if (parts.length <= 1) return [batch];
@@ -300,7 +294,6 @@ export function upsertPendingBatch(
   );
 }
 
-/** Replace an obsolete payload only after its complete recollection is durable. */
 export function replacePendingBatch(
   previous: PendingUsageBatch,
   replacement: PendingUsageBatch,
@@ -344,7 +337,6 @@ export function removePendingBatch(
   function unlockNext(batches: PendingUsageBatch[]) {
     if (!committed) return;
     const next = batches.find(batch => batch.after_request_id === requestId);
-    // A permanent rejection can shorten a retry's safe watermark.
     if (next && next.after_date === committed.watermark) {
       delete next.after_request_id;
       next.settled_hashes = committed.settledHashes;
@@ -421,7 +413,6 @@ function withQueueLock<T>(paths: SyncStatePaths, operation: () => T): T {
   );
 }
 
-// Pinned 0.4.1 schedulers can still enqueue work for the next account to sync.
 function queueSnapshot(base: SyncStatePaths, paths: SyncStatePaths): QueueState {
   return withQueueLock(paths, () => {
     const queue = parseQueue(paths.queue);
@@ -508,7 +499,6 @@ function reclaimAbandonedLock(path: string, staleMs: number, maxOwnerAgeMs = sta
   function active(mtime: number): boolean {
     const owner = readLock(path);
     if (!owner) return Date.now() - mtime < staleMs;
-    // A PID may belong to an unrelated process after a reboot.
     const started = Date.parse(owner.started_at);
     if (Date.now() - (Number.isFinite(started) ? started : mtime) >= maxOwnerAgeMs) return false;
     return processIsAlive(owner.pid);

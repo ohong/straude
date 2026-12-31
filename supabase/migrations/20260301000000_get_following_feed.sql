@@ -1,5 +1,3 @@
--- Replace the two-query IN-clause pattern for the "following" feed tab
--- with a single efficient join between follows and posts.
 CREATE OR REPLACE FUNCTION public.get_following_feed(
   p_user_id uuid,
   p_limit   int DEFAULT 20,
@@ -54,5 +52,4 @@ BEGIN
   LIMIT p_limit;
 END;
 $$;
--- Allow authenticated users to call this function (runs under their session).
 GRANT EXECUTE ON FUNCTION public.get_following_feed(uuid, int, timestamptz) TO authenticated;

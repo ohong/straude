@@ -9,7 +9,6 @@ DECLARE
   current_date_check DATE;
   has_usage BOOLEAN;
 BEGIN
-  -- Start from today; if no usage today, try yesterday
   SELECT EXISTS(
     SELECT 1 FROM public.daily_usage
     WHERE user_id = p_user_id AND date = CURRENT_DATE
@@ -29,7 +28,6 @@ BEGIN
     END IF;
   END IF;
 
-  -- Count consecutive days backward
   LOOP
     SELECT EXISTS(
       SELECT 1 FROM public.daily_usage

@@ -31,7 +31,6 @@ function WallOfLoveCard({
       rel="noopener noreferrer"
       className="mb-5 block break-inside-avoid border border-landing-border bg-landing-panel p-6 transition-[border-color] duration-200 hover:border-accent/40"
     >
-      {/* Header: avatar + name + X icon */}
       <div className="flex items-start gap-3">
         {post.author_avatar ? (
           <Image
@@ -59,12 +58,10 @@ function WallOfLoveCard({
         <XIcon className="h-5 w-5 shrink-0 text-landing-dim" />
       </div>
 
-      {/* Post text */}
       <p className="mt-4 text-[0.9375rem] leading-relaxed text-landing-text/85">
         {post.text}
       </p>
 
-      {/* Date */}
       <p className="mt-4 text-xs text-landing-dim font-[family-name:var(--font-mono)]">
         {post.date}
       </p>

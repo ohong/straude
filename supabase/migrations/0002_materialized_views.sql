@@ -1,7 +1,3 @@
--- Straude v1 Database Schema
--- Materialized views for leaderboard
-
--- Daily leaderboard
 CREATE MATERIALIZED VIEW leaderboard_daily AS
 SELECT
   u.id as user_id,
@@ -22,7 +18,6 @@ ORDER BY total_cost DESC;
 CREATE UNIQUE INDEX idx_leaderboard_daily_user ON leaderboard_daily(user_id);
 CREATE INDEX idx_leaderboard_daily_cost ON leaderboard_daily(total_cost DESC);
 CREATE INDEX idx_leaderboard_daily_region ON leaderboard_daily(region, total_cost DESC);
--- Weekly leaderboard (last 7 days)
 CREATE MATERIALIZED VIEW leaderboard_weekly AS
 SELECT
   u.id as user_id,
@@ -43,7 +38,6 @@ ORDER BY total_cost DESC;
 CREATE UNIQUE INDEX idx_leaderboard_weekly_user ON leaderboard_weekly(user_id);
 CREATE INDEX idx_leaderboard_weekly_cost ON leaderboard_weekly(total_cost DESC);
 CREATE INDEX idx_leaderboard_weekly_region ON leaderboard_weekly(region, total_cost DESC);
--- Monthly leaderboard (last 30 days)
 CREATE MATERIALIZED VIEW leaderboard_monthly AS
 SELECT
   u.id as user_id,
@@ -64,7 +58,6 @@ ORDER BY total_cost DESC;
 CREATE UNIQUE INDEX idx_leaderboard_monthly_user ON leaderboard_monthly(user_id);
 CREATE INDEX idx_leaderboard_monthly_cost ON leaderboard_monthly(total_cost DESC);
 CREATE INDEX idx_leaderboard_monthly_region ON leaderboard_monthly(region, total_cost DESC);
--- All-time leaderboard
 CREATE MATERIALIZED VIEW leaderboard_all_time AS
 SELECT
   u.id as user_id,
@@ -85,7 +78,6 @@ ORDER BY total_cost DESC;
 CREATE UNIQUE INDEX idx_leaderboard_all_time_user ON leaderboard_all_time(user_id);
 CREATE INDEX idx_leaderboard_all_time_cost ON leaderboard_all_time(total_cost DESC);
 CREATE INDEX idx_leaderboard_all_time_region ON leaderboard_all_time(region, total_cost DESC);
--- Function to refresh all leaderboard views
 CREATE OR REPLACE FUNCTION refresh_leaderboards()
 RETURNS void AS $$
 BEGIN
@@ -95,7 +87,6 @@ BEGIN
   REFRESH MATERIALIZED VIEW CONCURRENTLY leaderboard_all_time;
 END;
 $$ LANGUAGE plpgsql;
--- User streak calculation function
 CREATE OR REPLACE FUNCTION calculate_user_streak(p_user_id UUID)
 RETURNS INTEGER AS $$
 DECLARE
@@ -103,7 +94,6 @@ DECLARE
   current_date_check DATE := CURRENT_DATE;
   has_usage BOOLEAN;
 BEGIN
-  -- Check consecutive days starting from today
   LOOP
     SELECT EXISTS(
       SELECT 1 FROM daily_usage

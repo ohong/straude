@@ -1,6 +1,3 @@
--- Add "user" feed type so profile pages can fetch any user's posts without
--- requiring auth.uid() to match p_user_id.  The calling code is responsible
--- for its own access-control check (canView) before invoking this type.
 CREATE OR REPLACE FUNCTION public.get_feed(
   p_type              text,
   p_user_id           uuid        DEFAULT NULL,

@@ -60,7 +60,6 @@ export async function GET(request: NextRequest) {
     levelMap.set(row.user_id, Number(row.level));
   }
 
-  // Assign ranks and streaks
   const ranked = entries.map((entry, i) => ({
     ...entry,
     rank: offset + i + 1,
@@ -68,7 +67,6 @@ export async function GET(request: NextRequest) {
     level: levelMap.get(entry.user_id),
   }));
 
-  // Find current user's rank
   let user_rank: number | undefined;
   if (identity) {
     const found = ranked.find((e) => e.user_id === identity.id);

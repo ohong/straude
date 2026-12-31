@@ -16,7 +16,7 @@ import { getOpenStatsForPage, getOpenStatsFreshness } from "@/lib/open-stats";
 import { formatTokens } from "@/lib/utils/format";
 import type { Metadata } from "next";
 
-export const revalidate = 3600; // keep snapshot age visible within an hour
+export const revalidate = 3600;
 
 export const metadata: Metadata = {
   alternates: { canonical: "/" },

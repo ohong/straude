@@ -280,7 +280,6 @@ export default function SettingsClient({
           </div>
         </div>
 
-        {/* ── Profile ── */}
         <fieldset disabled={saving} className="min-w-0 space-y-6 border-t border-border pt-6">
           <legend className="text-sm font-semibold uppercase tracking-widest text-muted">Profile</legend>
 
@@ -482,7 +481,6 @@ export default function SettingsClient({
           )}
         </fieldset>
 
-        {/* ── Notifications ── */}
         <fieldset disabled={saving} className="min-w-0 mt-8 space-y-4 border-t border-border pt-6">
           <legend className="text-sm font-semibold uppercase tracking-widest text-muted">Notifications</legend>
 
@@ -541,7 +539,6 @@ export default function SettingsClient({
           </div>
         </fieldset>
 
-        {/* ── Privacy & Account ── */}
         <fieldset disabled={saving} className="min-w-0 mt-8 space-y-4 border-t border-border pt-6">
           <legend className="text-sm font-semibold uppercase tracking-widest text-muted">Privacy &amp; Account</legend>
 
@@ -590,7 +587,6 @@ export default function SettingsClient({
           </div>
         </div>
 
-        {/* ── Delete Account ── */}
         <fieldset className="min-w-0 mt-12 space-y-4">
           <legend className="text-2xl font-semibold text-error">Delete account</legend>
           <hr className="border-error/30" />

@@ -58,8 +58,6 @@ export async function GET(request: NextRequest, context: RouteContext) {
   const firstImage = Array.isArray(post.images) ? post.images[0] : null;
 
   try {
-    // The loaders apply the storage allowlist and drop formats satori can't
-    // decode (webp/avif), which otherwise throw mid-render and 500 the route.
     const [fonts, heroImage, safeAvatarUrl] = await Promise.all([
       loadFonts(),
       loadSafeOgPostImage(firstImage),

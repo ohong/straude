@@ -1,4 +1,3 @@
--- Existing batches have no trustworthy count. Only new batches start at zero.
 ALTER TABLE public.usage_repair_batches ADD COLUMN expected_ledger_count BIGINT;
 ALTER TABLE public.usage_repair_batches ALTER COLUMN expected_ledger_count SET DEFAULT 0;
 
@@ -102,8 +101,6 @@ BEGIN
       PERFORM pg_catalog.set_config('straude.automatic_device_merge', '', true);
       RETURN 'merged';
     EXCEPTION
-      -- Stored rows on a date this candidate has not seen can still diverge.
-      -- Leave the pair for review instead of failing the submit.
       WHEN SQLSTATE '23000' OR SQLSTATE 'P0002' THEN
         UPDATE public.usage_device_reconciliation_candidates
         SET status = 'ambiguous'
@@ -136,8 +133,6 @@ DECLARE
   v_dates DATE[];
   v_owned_batch BOOLEAN := false;
 BEGIN
-  -- Reconciliation can nest discovery and resolution. Take one maintenance
-  -- lock before row locks to avoid inversions; ordinary syncs do not take it.
   PERFORM pg_catalog.pg_advisory_xact_lock(
     pg_catalog.hashtextextended('usage-reconciliation', 0)
   );
@@ -212,9 +207,6 @@ BEGIN
     ELSE v_candidate.device_id_a
   END;
 
-  -- Pending candidates quarantine both devices from new submissions. Lock the
-  -- existing rows before checking proof, and reject before changing any alias
-  -- or ledger: one identity cannot retain divergent copies of the same date.
   PERFORM 1 FROM public.usage_agent_daily
   WHERE user_id = p_user_id AND device_id IN (v_canonical, v_other)
   ORDER BY date, device_id, agent FOR UPDATE;
@@ -222,8 +214,6 @@ BEGIN
   WHERE user_id = p_user_id AND device_id IN (v_canonical, v_other)
   ORDER BY date, device_id FOR UPDATE;
 
-  -- Token counts decide whether two devices hold the same usage. Prices and
-  -- collector metadata may differ between installations of the same data.
   IF EXISTS (
     SELECT 1
     FROM public.device_usage AS canonical
@@ -277,8 +267,6 @@ BEGIN
   FROM public.device_usage
   WHERE user_id = p_user_id AND device_id IN (v_canonical, v_other);
 
-  -- Lock the source rows as we record them so a concurrent edit cannot
-  -- become part of the repair's after-image and be lost on rollback.
   INSERT INTO public.usage_corrections_ledger (
     batch_id, user_id, reason, table_name, row_key, before_row
   )
@@ -599,8 +587,6 @@ DECLARE
   v_users UUID[] := '{}';
   v_merged BOOLEAN;
 BEGIN
-  -- Reconciliation can nest discovery and resolution. Take one maintenance
-  -- lock before row locks to avoid inversions; ordinary syncs do not take it.
   PERFORM pg_catalog.pg_advisory_xact_lock(
     pg_catalog.hashtextextended('usage-reconciliation', 0)
   );
@@ -614,7 +600,6 @@ BEGIN
   IF NOT FOUND OR v_batch.status IN ('completed', 'rolled_back') THEN
     RAISE EXCEPTION 'repair batch is not runnable' USING ERRCODE = '55000';
   END IF;
-  -- Count only new entries so deletion between pages cannot reset the expectation.
   SELECT COALESCE(max(id), 0) INTO v_previous_entry
   FROM public.usage_corrections_ledger WHERE batch_id = p_batch_id;
 
@@ -637,8 +622,6 @@ BEGIN
     v_scanned := v_scanned + 1;
     v_users := array_append(v_users, v_candidate.user_id);
     v_merged := false;
-    -- The cursor predates earlier merges. Only the current canonical pair
-    -- can supply proof. Never transfer a stale pair's proof to another pair.
     IF EXISTS (
       SELECT 1 FROM public.usage_device_reconciliation_candidates AS c
       WHERE c.id = v_candidate.id AND c.status = 'proof_merge'
@@ -659,7 +642,6 @@ BEGIN
         v_processed := v_processed + 1;
       EXCEPTION WHEN SQLSTATE '23000' THEN
         IF SQLSTATE <> '23000' THEN RAISE; END IF;
-        -- A previous merge exposed divergent usage or a separation decision.
         NULL;
       END;
     END IF;
@@ -670,8 +652,6 @@ BEGIN
     WHERE id = p_batch_id;
   END LOOP;
 
-  -- A stale pair may have been scanned before the merge that resolved it,
-  -- including on an earlier page. Record the transition without inventing a decision.
   WITH separated AS (
     SELECT k.user_id, a.canonical_device_id AS left_id, b.canonical_device_id AS right_id
     FROM public.usage_device_reconciliation_candidates AS k

@@ -16,7 +16,6 @@ export function parseUsageMetric(value: string | string[] | null | undefined): U
   return raw === "tokens" ? "tokens" : "cost";
 }
 
-/** Rows synced before per-tool tracking; their tool is unknown. */
 export const LEGACY_TOOL = "legacy-unpartitioned";
 
 export interface UsageTokens {
@@ -25,11 +24,9 @@ export interface UsageTokens {
   cacheWrite: number;
   output: number;
   reasoning: number;
-  /** Tokens with no known type: legacy remainders. */
   other: number;
 }
 
-/** One date x tool x model cell, summed across devices. `model` is "" for usage no model accounts for. */
 export interface UsageViewRow {
   date: string;
   tool: string;
@@ -39,7 +36,6 @@ export interface UsageViewRow {
 }
 
 export interface UsageViewData {
-  /** Last day of the widest window, as YYYY-MM-DD in the user's timezone. */
   end: string;
   rows: UsageViewRow[];
 }
@@ -92,7 +88,6 @@ function readTokens(source: Record<string, unknown>, legacy: boolean): UsageToke
     cacheRead: count(source.cache_read_tokens),
     cacheWrite: count(source.cache_creation_tokens),
     output: count(source.output_tokens),
-    // Legacy rows store their unattributed remainder in the reasoning column.
     reasoning: legacy ? 0 : reasoning,
     other: legacy ? reasoning : 0,
   };
@@ -112,11 +107,6 @@ export function windowStart(end: string, days: number): string {
   return shiftDate(end, -(days - 1));
 }
 
-/**
- * Flattens stored per-device tool rows into date x tool x model cells. Each
- * stored row's own totals are authoritative: whatever its model breakdown does
- * not account for lands in a cell with model "", so sums always match the row.
- */
 export function buildUsageViewRows(records: readonly AgentDailyRecord[]): UsageViewRow[] {
   const cells = new Map<string, Omit<UsageViewRow, "cost"> & { costMicro: number }>();
   const cell = (date: string, tool: string, model: string) => {
@@ -193,13 +183,9 @@ export interface UsageSummary {
   totalTokens: number;
   tokens: UsageTokens;
   activeDays: number;
-  /** Cache reads over all input (uncached + cache read + cache write); null without input. */
   cacheHitRate: number | null;
-  /** Sorted by the chosen metric, largest first. */
   tools: UsageToolTotals[];
-  /** Sorted by the chosen metric, largest first. */
   models: UsageModelTotals[];
-  /** Every date in the window in ascending order, including days with no usage. */
   days: UsageDayTotals[];
 }
 
@@ -304,7 +290,6 @@ export function summarizeUsage(
   };
 }
 
-/** Tools ranked by cost over every loaded row, so a tool keeps its colour across windows and metrics. */
 export function rankTools(rows: readonly UsageViewRow[]): string[] {
   const costs = new Map<string, number>();
   for (const row of rows) costs.set(row.tool, (costs.get(row.tool) ?? 0) + toMicrodollars(row.cost));
@@ -313,7 +298,6 @@ export function rankTools(rows: readonly UsageViewRow[]): string[] {
     .map(([tool]) => tool);
 }
 
-/** Today's date in an IANA timezone; falls back to UTC for an unknown zone. */
 export function todayInTimezone(timezone: string | null | undefined, now: Date): string {
   try {
     return new Intl.DateTimeFormat("en-CA", {

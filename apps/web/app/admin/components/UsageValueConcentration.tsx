@@ -85,8 +85,6 @@ export function UsageValueConcentration() {
 
   if (!data) return <Skeleton />;
 
-  // Cumulative segments: top_1 is subset of top_5 which is subset of top_10
-  // The RPC returns non-overlapping segments, so we need to accumulate
   const cumulativeSegments = [
     { label: "Top 1", segments: ["top_1"] },
     { label: "Top 5", segments: ["top_1", "top_5"] },
@@ -107,7 +105,6 @@ export function UsageValueConcentration() {
         </h2>
       </div>
       <div className="space-y-4 px-5 pb-5">
-        {/* Stacked bar */}
         <div
           className="flex h-8 overflow-hidden rounded-[4px]"
           style={{ backgroundColor: "var(--admin-bar-track)" }}
@@ -126,7 +123,6 @@ export function UsageValueConcentration() {
           ))}
         </div>
 
-        {/* Cumulative breakdown */}
         <div className="grid grid-cols-3 gap-3">
           {cumulativeSegments.map(({ label, segments }) => {
             const usageValue = segments.reduce(
@@ -166,7 +162,6 @@ export function UsageValueConcentration() {
           })}
         </div>
 
-        {/* Per-segment rows */}
         <div className="space-y-2">
           {data.map((seg) => (
             <div key={seg.segment} className="flex items-center justify-between text-xs">

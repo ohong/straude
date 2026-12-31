@@ -30,7 +30,6 @@ export function ImageLightbox({ images, initialIndex, onClose }: ImageLightboxPr
     if (index < images.length - 1) setIndex((i) => i + 1);
   }, [index, images.length]);
 
-  // Keyboard navigation
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
       if (e.key === "Escape") onClose();
@@ -41,7 +40,6 @@ export function ImageLightbox({ images, initialIndex, onClose }: ImageLightboxPr
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [onClose, prev, next]);
 
-  // Lock body scroll
   useEffect(() => {
     const original = document.body.style.overflow;
     document.body.style.overflow = "hidden";
@@ -50,15 +48,12 @@ export function ImageLightbox({ images, initialIndex, onClose }: ImageLightboxPr
     };
   }, []);
 
-  // Auto-focus close button
   useEffect(() => {
     closeRef.current?.focus();
   }, []);
 
-  // Trap focus within lightbox
   useFocusTrap(dialogRef, true);
 
-  // Touch swipe
   function handleTouchStart(e: React.TouchEvent) {
     touchStartX.current = e.touches[0].clientX;
   }
@@ -72,7 +67,6 @@ export function ImageLightbox({ images, initialIndex, onClose }: ImageLightboxPr
     else next();
   }
 
-  // Backdrop click
   function handleBackdropClick(e: React.MouseEvent) {
     if (e.target === e.currentTarget) onClose();
   }
@@ -88,7 +82,6 @@ export function ImageLightbox({ images, initialIndex, onClose }: ImageLightboxPr
       onTouchStart={handleTouchStart}
       onTouchEnd={handleTouchEnd}
     >
-      {/* Close button */}
       <button
         ref={closeRef}
         type="button"
@@ -99,7 +92,6 @@ export function ImageLightbox({ images, initialIndex, onClose }: ImageLightboxPr
         <X size={24} />
       </button>
 
-      {/* Previous arrow */}
       {hasPrev && (
         <button
           type="button"
@@ -111,7 +103,6 @@ export function ImageLightbox({ images, initialIndex, onClose }: ImageLightboxPr
         </button>
       )}
 
-      {/* Image */}
       <div className="relative max-h-[85vh] max-w-[90vw]" style={{ width: "90vw", height: "85vh" }}>
         <Image
           src={images[index]}
@@ -124,7 +115,6 @@ export function ImageLightbox({ images, initialIndex, onClose }: ImageLightboxPr
         />
       </div>
 
-      {/* Next arrow */}
       {hasNext && (
         <button
           type="button"
@@ -136,7 +126,6 @@ export function ImageLightbox({ images, initialIndex, onClose }: ImageLightboxPr
         </button>
       )}
 
-      {/* Counter */}
       {images.length > 1 && (
         <span className="absolute bottom-4 right-4 font-[family-name:var(--font-mono)] text-sm tabular-nums text-white/70">
           {index + 1} / {images.length}

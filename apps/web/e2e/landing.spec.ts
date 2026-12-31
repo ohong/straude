@@ -16,7 +16,6 @@ test.describe("Landing page", () => {
     });
 
     await page.goto("/");
-    // Wait for client-side hydration to complete
     await page.waitForTimeout(2000);
 
     expect(hydrationErrors).toEqual([]);

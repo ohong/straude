@@ -18,7 +18,6 @@ export async function GET(_request: NextRequest, context: RouteContext) {
     data: { user },
   } = await supabase.auth.getUser();
 
-  // Start post + kudos queries in parallel (avoid waterfall)
   const postPromise = supabase
     .from("posts")
     .select(
@@ -78,7 +77,6 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
 
   const body = await request.json();
 
-  // Fetch current post state before applying updates (for enrichment detection)
   const { data: currentPost } = await supabase
     .from("posts")
     .select("title, description")
@@ -96,7 +94,6 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       );
     }
     updates.title = body.title;
-    // Explicit edits claim the title even if it matches the generated text.
     updates.usage_generated_title = false;
   }
   if (body.description !== undefined) {
@@ -157,9 +154,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     }
   }
 
-  // Defer non-blocking work after the response is sent
   after(async () => {
-    // Award streak freeze when enriching a bare post (first time adding title or description)
     const wasBare = currentPost && currentPost.title === null && currentPost.description === null;
     const isEnriching = wasBare && (body.title || body.description);
     if (isEnriching) {
@@ -168,7 +163,6 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       if (error) console.error("[posts] streak freeze failed", error);
     }
 
-    // Mention notifications — only when description was actually changed
     if (body.description !== undefined && post.description) {
       const mentionedUsernames = parseMentions(post.description);
       if (mentionedUsernames.length > 0) {
@@ -176,9 +170,6 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
         const candidates = await mentionRecipients(user.id, user.id, mentionedUsernames);
 
         if (candidates.length > 0) {
-          // Comment mentions are independent of description edits.
-          // Must use service client — RLS restricts notification reads to the owner,
-          // so the post author can't see other users' notifications for dedup.
           const { data: existingNotifs, error: dedupError } = await db
             .from("notifications")
             .select("user_id")
@@ -212,7 +203,6 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
             }
           }
 
-          // Fire mention emails
           if (toNotify.length > 0) {
             const { data: actor } = await db
               .from("users")

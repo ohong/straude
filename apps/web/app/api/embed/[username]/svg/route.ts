@@ -11,7 +11,6 @@ import type { ProfileShareCardData } from "@/lib/share-assets/profile-card-data"
 
 type RouteContext = { params: Promise<{ username: string }> };
 
-// ── helpers ────────────────────────────────────────────────────────
 
 function esc(str: string): string {
   return str
@@ -21,11 +20,6 @@ function esc(str: string): string {
     .replace(/"/g, "&quot;");
 }
 
-// ── SVG gradient workaround ────────────────────────────────────────
-// SVG <rect> doesn't support CSS `linear-gradient()`. We use a
-// <linearGradient> def for the warm background matching the stats card.
-//
-// Dark theme uses a flat color instead.
 
 function bgDefs(dark: boolean): string {
   if (dark) return "";
@@ -42,7 +36,6 @@ function bgFill(dark: boolean): string {
   return dark ? "#0A0A0A" : "url(#bg)";
 }
 
-// ── theme palette ──────────────────────────────────────────────────
 
 function palette(dark: boolean) {
   if (dark) {
@@ -85,7 +78,6 @@ function palette(dark: boolean) {
   };
 }
 
-// ── full card (matches /stats profile card) ────────────────────────
 
 function renderFullCard(data: ProfileShareCardData, dark: boolean): string {
   const t = palette(dark);
@@ -97,12 +89,10 @@ function renderFullCard(data: ProfileShareCardData, dark: boolean): string {
 
   const heroName = esc(data.display_name?.trim() || `@${data.username}`);
 
-  // Layout constants — proportional to 1200×630 original
   const W = 800;
   const H = 420;
   const PAD = 30;
 
-  // Heatmap geometry
   const CELL = 9;
   const CELL_GAP = 3;
   const DAY_LABEL_W = 24;
@@ -110,21 +100,18 @@ function renderFullCard(data: ProfileShareCardData, dark: boolean): string {
   const heatmapAvailW = W - heatmapLeft - PAD;
   const colStep = Math.max(CELL + 1, heatmapAvailW / weekCount);
 
-  // Heatmap panel
   const panelX = PAD;
   const panelY = 126;
   const panelW = W - PAD * 2;
   const panelH = 185;
   const heatmapTopY = panelY + 32;
 
-  // Month labels
   let monthSvg = "";
   for (const ml of monthLabels) {
     const mx = Math.round(heatmapLeft + ml.weekIndex * colStep);
     monthSvg += `<text x="${mx}" y="${panelY + 20}" fill="${t.labelColor}" font-size="9" font-weight="600">${esc(ml.label)}</text>`;
   }
 
-  // Day-of-week labels
   const dayLabels = ["Sun", "", "Tue", "", "Thu", "", "Sat"];
   let dayLabelSvg = "";
   for (let di = 0; di < dayLabels.length; di++) {
@@ -133,7 +120,6 @@ function renderFullCard(data: ProfileShareCardData, dark: boolean): string {
     dayLabelSvg += `<text x="${PAD + 8}" y="${ly}" fill="${t.labelColor}" font-size="8" font-weight="600">${dayLabels[di]}</text>`;
   }
 
-  // Heatmap cells
   let heatmapSvg = "";
   for (let ci = 0; ci < columns.length; ci++) {
     const col = columns[ci];
@@ -146,7 +132,6 @@ function renderFullCard(data: ProfileShareCardData, dark: boolean): string {
     }
   }
 
-  // Legend row
   const legendY = panelY + panelH - 18;
   let legendSvg = `<text x="${heatmapLeft}" y="${legendY}" fill="${t.labelColor}" font-size="8" font-weight="700" letter-spacing="0.16em">LESS</text>`;
   const legendStartX = heatmapLeft + 38;
@@ -157,7 +142,6 @@ function renderFullCard(data: ProfileShareCardData, dark: boolean): string {
   const moreX = legendStartX + legend.length * (CELL + 5) + 4;
   legendSvg += `<text x="${moreX}" y="${legendY}" fill="${t.labelColor}" font-size="8" font-weight="700" letter-spacing="0.16em">MORE</text>`;
 
-  // Stat blocks
   const stats = [
     { label: "Output Total", value: `${formatTokens(data.total_output_tokens)} tokens`, accent: true },
     { label: "Recent 30d", value: `${formatTokens(data.recent_output_tokens)} tokens`, accent: false },
@@ -219,7 +203,6 @@ function renderFullCard(data: ProfileShareCardData, dark: boolean): string {
 </svg>`;
 }
 
-// ── compact card ───────────────────────────────────────────────────
 
 function renderCompactCard(data: ProfileShareCardData, dark: boolean): string {
   const t = palette(dark);
@@ -259,7 +242,6 @@ function renderCompactCard(data: ProfileShareCardData, dark: boolean): string {
 </svg>`;
 }
 
-// ── private card ───────────────────────────────────────────────────
 
 function renderPrivateCard(username: string, dark: boolean, compact: boolean): string {
   const t = palette(dark);
@@ -290,7 +272,6 @@ function renderPrivateCard(username: string, dark: boolean, compact: boolean): s
 </svg>`;
 }
 
-// ── route handler ──────────────────────────────────────────────────
 
 export async function GET(request: NextRequest, context: RouteContext) {
   const { username } = await context.params;

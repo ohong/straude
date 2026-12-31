@@ -1,7 +1,3 @@
--- Force security-sensitive writes through the validated, rate-limited API
--- routes. RLS still protects reads and acts as defense in depth, but browser
--- clients must not bypass the route handlers through PostgREST or Storage.
-
 REVOKE UPDATE ON public.users FROM authenticated;
 
 REVOKE INSERT, UPDATE ON public.daily_usage FROM authenticated;

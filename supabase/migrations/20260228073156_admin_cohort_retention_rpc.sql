@@ -1,5 +1,3 @@
-
--- Cohort retention: signup week cohorts with weekly retention rates
 CREATE OR REPLACE FUNCTION admin_cohort_retention()
 RETURNS TABLE (
   cohort_week text,

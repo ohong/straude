@@ -6,7 +6,6 @@ export function PrometheusPreview() {
 
   return (
     <section className="grid grid-cols-1 lg:grid-cols-12 border-t border-landing-border">
-      {/* Section title block */}
       <div className="lg:col-span-4 border-b border-r-0 lg:border-r border-landing-border p-8 lg:p-16 flex flex-col justify-end bg-landing-bg">
         <h2 className="text-landing-text text-xl font-medium tracking-[-0.03em] leading-tight text-balance mb-2">
           The Prometheus
@@ -18,7 +17,6 @@ export function PrometheusPreview() {
         </p>
       </div>
 
-      {/* Company list */}
       <div className="lg:col-span-8 border-b border-landing-border flex flex-col">
         {top5.map((company, i) => (
           <div

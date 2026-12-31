@@ -296,8 +296,6 @@ try {
     { name: "date-slow-dashboard", args: ["push", "--date", date], transientFailure: false },
     { name: "default-transient-dashboard", args: [], transientFailure: true },
   ];
-  // Snapshot the pristine fixture before any command writes its config, lock or outbox.
-  // The first successful sync seeds the account used by the recovery checks below.
   for (const scenario of scenarios.slice(1)) {
     await cp(homeDir, join(root, scenario.name), { recursive: true });
   }
@@ -415,7 +413,6 @@ try {
       || blockedConfig.last_push_date !== emptyDate) {
     throw new Error("A rejected noninteractive submission lost its payload or started login.");
   }
-  // A dry run must not claim that the server accepted the expired credential.
   await execFileAsync(process.execPath, [cli, "push", "--date", date, "--dry-run", "--non-interactive"], { cwd: installDir, env: childEnvironment });
   if (await readFile(outboxPath, "utf8") !== pendingText
       || JSON.stringify(JSON.parse(await readFile(healthPath, "utf8"))) !== JSON.stringify(blockedHealth)
@@ -423,8 +420,6 @@ try {
       || submitRequests !== 1) {
     throw new Error("Dry run cleared the sign-in requirement without a submission.");
   }
-  // A separate background invocation must retry the identical durable request,
-  // even when its requested local date has no logs. It must not open a browser.
   try {
     await execFileAsync(process.execPath, [cli, "push", "--date", emptyDate, "--non-interactive"], { cwd: installDir, env: childEnvironment });
     throw new Error("Pending expired work unexpectedly disappeared during an empty scan.");
@@ -536,8 +531,6 @@ try {
   }
   await saveReport();
   activeScenario = "unsupported-pending-native-recollection";
-  // The legacy outbox is derived from a real native collection. Only its
-  // collector version and the explicit missing-source fixture are altered.
   const recollectionHome = join(root, "recollection-home");
   const recollectionConfigPath = join(recollectionHome, ".straude", "config.json");
   const recollectionOutboxPath = join(recollectionHome, ".straude", "pending-sync.json");

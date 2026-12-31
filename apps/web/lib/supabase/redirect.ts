@@ -1,4 +1,3 @@
-/** Keep auth return paths local, including after URL decoding and normalization. */
 export function safeAuthNext(value: string | null): string | null {
   if (!value?.startsWith("/") || value.startsWith("//")) return null;
 

@@ -22,7 +22,6 @@ interface IdentifyInput {
   properties?: Record<string, unknown>;
 }
 
-/** Browser consent is request-local; CLI telemetry has its own policy. */
 export function hasServerAnalyticsConsent(request: Request): boolean {
   try {
     return getCookieConsentFromCookieString(request.headers.get("cookie") ?? "")?.analytics === true;
@@ -54,7 +53,6 @@ async function postToPostHog(body: Record<string, unknown>): Promise<boolean> {
       }),
     });
     if (!response.ok) {
-      // Provider responses can echo submitted data; only log the status.
       console.error(`[posthog] server capture rejected: HTTP ${response.status}`);
     }
     return response.ok;

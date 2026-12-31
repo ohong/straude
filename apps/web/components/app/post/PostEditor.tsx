@@ -35,7 +35,6 @@ function readDraft(postId: string): Partial<Draft> {
 
 export function PostEditor(props: EditorProps) {
   const hydrated = useHydrated();
-  // An edit deep link must load its saved draft before enabling autosave.
   if (props.autoEdit && !hydrated) return null;
   return <Editor key={props.post.id} {...props} />;
 }
@@ -68,7 +67,6 @@ function Editor({ post, autoEdit = false }: EditorProps) {
     setEditing(true);
   }
 
-  // Debounce-save draft to localStorage while editing
   useEffect(() => {
     if (!editing) return;
     const timer = setTimeout(() => {
@@ -81,7 +79,6 @@ function Editor({ post, autoEdit = false }: EditorProps) {
     return () => clearTimeout(timer);
   }, [editing, title, description, images, post.id, post.title]);
 
-  // Warn before leaving with unsaved changes
   useEffect(() => {
     if (!editing) return;
     const isDirty = title !== (post.title ?? "") || description !== (post.description ?? "") || JSON.stringify(images) !== JSON.stringify(post.images ?? []);
@@ -322,7 +319,6 @@ function Editor({ post, autoEdit = false }: EditorProps) {
           </p>
         </div>
 
-        {/* Image uploads */}
         {(images.length > 0 || uploadingCount > 0) && (
           <div className="flex gap-2.5 flex-wrap">
             {images.map((url, i) => (

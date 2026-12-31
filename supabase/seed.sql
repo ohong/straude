@@ -1,6 +1,3 @@
--- Local-only buckets that production normally provisions separately.
--- Safe to run repeatedly.
-
 INSERT INTO storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
 VALUES
   (

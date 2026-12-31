@@ -68,12 +68,8 @@ export async function workspaceConnect(workspaceId: string, workOnly: boolean, a
         account_key: syncAccountKey(config), api_url: config.api_url,
         ...(config.device_id && config.device_id !== installationId ? { previous_device_id: config.device_id } : {}),
       };
-      // Write the fail-closed destination BEFORE a request that could succeed
-      // remotely but fail locally. Enrollment retry uses the same installation.
       saveWorkspaceSource(routing);
     }
-    // Previously installed automation may invoke an older public-only CLI.
-    // Stop it before enrolling; the user can enable this installed build again.
     uninstallClaudeCodeHook();
     if (isClaudeCodeHookInstalled()) throw new Error("Could not stop the previous Straude hook. Disable it before reconnecting.");
     if (process.platform !== "win32") {

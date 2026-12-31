@@ -10,9 +10,6 @@ export interface TokenRichCompany {
   };
 }
 
-/**
- * Maps a Supabase row from `token_rich_companies` to the client-side interface.
- */
 export function mapDbRow(row: {
   name: string;
   company_url: string | null;
@@ -39,10 +36,6 @@ export function mapDbRow(row: {
   };
 }
 
-/**
- * Static fallback used when Supabase is unavailable (build time, etc.).
- * Kept in sync with the `token_rich_companies` table.
- */
 export const TOKEN_RICH_COMPANIES: TokenRichCompany[] = [
   { name: "NVIDIA", companyUrl: "https://www.nvidia.com/", hqCity: "Santa Clara, CA", stage: "Big Tech", policy: "Very High", source: { text: 'CEO Jensen Huang: "If our $500,000 engineer did not consume at least $250,000 worth of tokens, I am going to be deeply alarmed."', link: { label: "Business Insider", url: "https://www.businessinsider.com/jensen-huang-500k-engineers-250k-ai-tokens-nvidia-compute-2026-3" } } },
   { name: "Resend", companyUrl: "https://resend.com", hqCity: "San Francisco, CA", stage: "Startup", policy: "Unlimited", source: { text: '"Every employee at Resend gets access to multiple AI tools. No credit caps, no approval process. Use as much as you want."', link: { label: "X @resend", url: "https://x.com/resend/status/2027791164901101904" } } },

@@ -27,7 +27,6 @@ export async function GET(request: NextRequest, context: RouteContext) {
   const themeParam = request.nextUrl.searchParams.get("theme");
   const themeId = themeParam === "dark" ? ("dark" as const) : ("light" as const);
 
-  // Private profiles get a placeholder card (not 404, so embeds don't break)
   if (!profile.is_public) {
     const fonts = await loadFonts();
     const response = new ImageResponse(

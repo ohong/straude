@@ -1,6 +1,3 @@
-
--- 1. Recreate all leaderboard views to show output_tokens instead of total_tokens
-
 DROP MATERIALIZED VIEW IF EXISTS leaderboard_daily;
 CREATE MATERIALIZED VIEW leaderboard_daily AS
 SELECT
@@ -77,7 +74,6 @@ GROUP BY u.id
 HAVING COALESCE(sum(d.cost_usd), 0) > 0
 ORDER BY COALESCE(sum(d.cost_usd), 0) DESC;
 
--- 2. Create batch streak function (single RPC call for all leaderboard users)
 CREATE OR REPLACE FUNCTION calculate_streaks_batch(p_user_ids UUID[])
 RETURNS TABLE(user_id UUID, streak INTEGER) AS $$
 BEGIN
@@ -87,7 +83,6 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql STABLE;
 
--- 3. Refresh all views with the new column
 REFRESH MATERIALIZED VIEW leaderboard_daily;
 REFRESH MATERIALIZED VIEW leaderboard_weekly;
 REFRESH MATERIALIZED VIEW leaderboard_monthly;

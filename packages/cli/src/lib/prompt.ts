@@ -11,7 +11,6 @@ export function isInteractive(): boolean {
   return Boolean(process.stdin.isTTY) && Boolean(process.stdout.isTTY);
 }
 
-/** Closing stdin or interrupting an optional note leaves the completed sync intact. */
 export function promptBuildNote(date: string): Promise<string> {
   const rl = createInterface({ input: process.stdin, output: process.stdout });
   return new Promise((resolve) => {

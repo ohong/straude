@@ -1,8 +1,3 @@
--- Fix the direct_messages INSERT policy so the existing-thread exception is
--- scoped to the sender/recipient pair being inserted. Unqualified sender_id and
--- recipient_id inside the subquery can bind to the inner dm row instead of the
--- outer inserted row.
-
 REVOKE UPDATE ON public.direct_messages FROM authenticated;
 GRANT UPDATE (read_at) ON public.direct_messages TO authenticated;
 

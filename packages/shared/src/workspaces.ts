@@ -16,7 +16,6 @@ export interface WorkspaceSource {
   start_date: string;
   first_sync_at: string | null;
   last_received_at: string | null;
-  /** Latest covered UTC date; included in workspace detail/report responses. */
   latest_usage_date?: string | null;
   revoked_at: string | null;
 }
@@ -28,7 +27,6 @@ export interface WorkspaceSync {
 }
 export const WORKSPACE_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
-/** Reuse the public protocol's numeric/model accounting validation, never its storage. */
 export function parseWorkspaceSync(value: unknown): WorkspaceSync {
   if (!value || typeof value !== 'object') throw new Error('Invalid private sync');
   const raw = value as Record<string, unknown>;

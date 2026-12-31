@@ -1,15 +1,8 @@
 "use client";
 
-/**
- * OG Image page — rendered at exactly 1200×630 and screenshotted
- * to produce /public/og-image.png for social sharing.
- *
- * Visit /og-image locally to preview.
- */
 export default function OGImagePage() {
   return (
     <>
-      {/* Hide Next.js dev indicators */}
       <style>{`
         [data-nextjs-dialog-overlay],
         [data-nextjs-dialog],
@@ -35,7 +28,6 @@ export default function OGImagePage() {
           overflow: "hidden",
         }}
       >
-        {/* Background image */}
         <img
           src="/hero-alt.png"
           alt=""
@@ -48,7 +40,6 @@ export default function OGImagePage() {
           }}
         />
 
-        {/* Darken overlay for text readability */}
         <div
           style={{
             position: "absolute",
@@ -57,9 +48,7 @@ export default function OGImagePage() {
           }}
         />
 
-        {/* Content */}
         <div style={{ position: "relative", zIndex: 1 }}>
-          {/* Logo + brand */}
           <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 32 }}>
             <svg
               viewBox="0 0 24 24"
@@ -82,7 +71,6 @@ export default function OGImagePage() {
             </span>
           </div>
 
-          {/* Tagline */}
           <h1
             style={{
               fontSize: 96,
@@ -99,7 +87,6 @@ export default function OGImagePage() {
             an athlete.
           </h1>
 
-          {/* Description */}
           <p
             style={{
               fontFamily: "JetBrains Mono, monospace",
@@ -115,7 +102,6 @@ export default function OGImagePage() {
           </p>
         </div>
 
-        {/* Terminal preview — right side */}
         <div
           style={{
             position: "absolute",
@@ -143,7 +129,6 @@ export default function OGImagePage() {
           </div>
         </div>
 
-        {/* Domain */}
         <div
           style={{
             position: "absolute",

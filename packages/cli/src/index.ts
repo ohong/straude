@@ -27,22 +27,14 @@ import {
 } from "./lib/args.js";
 import { setInteractiveOverride } from "./lib/prompt.js";
 
-// On 401, transparently re-run the browser login flow and let api.ts retry
-// the failed request. apiRequest gates this on isInteractive() so auto-push
-// and CI runs still surface the original error.
 setAuthRefreshStrategy(async (apiUrl) => {
   await loginCommand(apiUrl, { requireInteractive: true });
   return loadConfig();
 });
 
-// Exit cleanly when stdout/stderr is piped to a process that closes early
-// (e.g., `straude --help | head`). Without this, every active user hits a
-// `write EPIPE` exception.
 function silenceEpipe(stream: NodeJS.WriteStream): void {
   stream.on("error", (err: NodeJS.ErrnoException) => {
     if (err.code === "EPIPE") {
-      // Preserve any failure status the main flow has already set; otherwise
-      // a piped command that was already failing would report success here.
       process.exit(process.exitCode ?? 0);
     }
     throw err;
@@ -104,9 +96,6 @@ async function main(): Promise<void> {
 
   if (options.nonInteractive) setInteractiveOverride(false);
 
-  // Activation telemetry: fire `cli_first_run` once per machine. Done before
-  // the help/version short-circuits so `npx straude --help` still counts as
-  // installation — that's the canonical "user tried straude" signal.
   if (isFirstRun()) {
     markFirstRun();
     posthog.capture({
@@ -130,9 +119,6 @@ async function main(): Promise<void> {
     return;
   }
 
-  // `cli_authenticated` fires whenever a stored config is loaded for a real
-  // command run (not --help/--version). Pairs with `cli_first_run` and
-  // `usage_pushed` to power the activation funnel.
   const existingConfig = loadConfig();
   if (existingConfig) {
     posthog.capture({
@@ -167,7 +153,6 @@ async function main(): Promise<void> {
     process.exitCode = exitCode;
     if (exitCode !== 0) return;
 
-    // Handle --auto / --no-auto after successful push
     if (options.auto) {
       const config = loadConfig();
       if (config) {
@@ -219,7 +204,6 @@ main()
     try {
       config = loadConfig();
     } catch {
-      // Preserve the original error.
     }
     if (isPushInvocation(activeCommand)) {
       reportUsagePushFailed(config, err, {
@@ -235,9 +219,6 @@ main()
     console.error(`${prefix}${errorMessage(err)}`);
   })
   .finally(() =>
-    // Telemetry shutdown must never decide whether the process exits: if it
-    // rejects, `.then` is skipped and the CLI hangs on the event loop with an
-    // unhandled rejection instead of returning its exit code.
     shutdownTelemetryWithTimeout()
       .catch(() => {})
       .then(() => process.exit(exitCode)),

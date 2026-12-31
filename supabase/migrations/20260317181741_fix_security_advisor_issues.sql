@@ -1,7 +1,3 @@
-
--- =============================================================
--- 1. Fix leaderboard_daily: SECURITY DEFINER → SECURITY INVOKER
--- =============================================================
 DROP VIEW IF EXISTS public.leaderboard_daily;
 
 CREATE VIEW public.leaderboard_daily
@@ -36,16 +32,11 @@ FROM public.users u
 WHERE u.is_public = true AND u.onboarding_completed = true
 ORDER BY da.total_cost DESC;
 
--- Restore grants
 GRANT SELECT ON public.leaderboard_daily TO anon;
 GRANT SELECT ON public.leaderboard_daily TO authenticated;
 GRANT ALL ON public.leaderboard_daily TO service_role;
 
--- =============================================================
--- 2. Fix functions: pin search_path
--- =============================================================
 
--- 2a. search_companies_fuzzy
 CREATE OR REPLACE FUNCTION public.search_companies_fuzzy(search_query text, result_limit integer DEFAULT 10)
  RETURNS TABLE(id uuid, slug text, company_name text, yc_batch text, one_liner text, founders jsonb, categories text[], founded_year integer, status text, yc_url text, location text, website text, team_size integer, launched_at bigint, last_synced_at timestamp with time zone, created_at timestamp with time zone, search_vector tsvector, similarity_score real)
  LANGUAGE plpgsql
@@ -104,7 +95,6 @@ BEGIN
 END;
 $function$;
 
--- 2b. increment_streak_freezes (keep SECURITY DEFINER, add search_path)
 CREATE OR REPLACE FUNCTION public.increment_streak_freezes(p_user_id uuid, p_max integer DEFAULT 7)
  RETURNS void
  LANGUAGE plpgsql
@@ -118,7 +108,6 @@ BEGIN
 END;
 $function$;
 
--- 2c. calculate_user_streak
 CREATE OR REPLACE FUNCTION public.calculate_user_streak(p_user_id uuid, p_freeze_days integer DEFAULT 0)
  RETURNS integer
  LANGUAGE plpgsql
@@ -181,7 +170,6 @@ BEGIN
 END;
 $function$;
 
--- 2d. calculate_streaks_batch
 CREATE OR REPLACE FUNCTION public.calculate_streaks_batch(p_user_ids uuid[])
  RETURNS TABLE(user_id uuid, streak integer)
  LANGUAGE plpgsql
@@ -194,15 +182,10 @@ BEGIN
 END;
 $function$;
 
--- =============================================================
--- 3. Add RLS policies for tables with RLS enabled but no policies
--- =============================================================
 
--- email_suppressions: internal table, only service_role (which bypasses RLS) should access
 CREATE POLICY "No public access" ON public.email_suppressions
   FOR ALL USING (false);
 
--- user_levels: readable by authenticated users, writes handled by service_role
 CREATE POLICY "Authenticated users can read all levels" ON public.user_levels
   FOR SELECT TO authenticated USING (true);
 ;

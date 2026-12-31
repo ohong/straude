@@ -1,9 +1,5 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 
-/**
- * Create a signed unsubscribe token for a user.
- * Format: base64url(userId).hmac_signature
- */
 export function createUnsubscribeToken(userId: string): string {
   const secret = process.env.UNSUBSCRIBE_SECRET;
   if (!secret) throw new Error("UNSUBSCRIBE_SECRET not configured");
@@ -24,9 +20,6 @@ export function createUnsubscribeToken(userId: string): string {
   return `${payload}.${sig}`;
 }
 
-/**
- * Verify an unsubscribe token. Returns userId if valid, null otherwise.
- */
 export function verifyUnsubscribeToken(token: string): string | null {
   const secret = process.env.UNSUBSCRIBE_SECRET;
   if (!secret) return null;

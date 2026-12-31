@@ -21,7 +21,6 @@ export async function statusCommand(apiUrl?: string): Promise<void> {
     );
     await waitUntilExit();
   } catch {
-    // Fallback: plain text if Ink fails
     const username = dashboard.username?.trim();
     console.log(username ? `@${username}` : "Your account");
     console.log(`  Streak: ${dashboard.streak} day${dashboard.streak !== 1 ? "s" : ""}`);

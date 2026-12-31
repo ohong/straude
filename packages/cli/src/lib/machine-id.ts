@@ -72,27 +72,15 @@ export function getInstallationId(): string {
   }
 }
 
-/**
- * Returns a stable, anonymous per-machine UUID stored at ~/.straude/machine_id.
- * Used as the PostHog distinct_id for users who haven't run `straude login`,
- * so anonymous CLI events aren't all collapsed into a single distinct_id.
- */
 export function getMachineId(): string {
   try {
     return getInstallationId();
   } catch {
-    // If we can't read/write the file, fall back to a process-local UUID.
-    // Worse for analytics (every invocation looks like a new user) but never
-    // breaks the CLI for users with read-only home directories.
     cachedAnalyticsFallback ??= randomUUID();
     return cachedAnalyticsFallback;
   }
 }
 
-/**
- * PostHog distinct_id for an event. Falls back to the machine UUID when the
- * user hasn't logged in yet.
- */
 export function getDistinctId(config: { username?: string } | null): string {
   return config?.username || getMachineId();
 }

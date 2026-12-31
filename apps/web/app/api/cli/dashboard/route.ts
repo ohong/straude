@@ -9,7 +9,6 @@ import {
 import { getServiceClient } from "@/lib/supabase/service";
 
 export async function GET(request: Request) {
-  // Auth: verify CLI JWT from Authorization header
   const authHeader = request.headers.get("authorization");
   const auth = verifyCliTokenWithRefresh(authHeader);
   if (!auth) {
@@ -34,7 +33,6 @@ export async function GET(request: Request) {
 
   const db = getServiceClient();
 
-  // 1. User profile: username + level
   const { data: profile, error: profileError } = await db
     .from("users")
     .select("username, streak_freezes, timezone")
@@ -45,13 +43,11 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: "User not found" }, { status: 404 });
   }
 
-  // 2. Daily usage (last 28 days)
   const todayStr = todayInTimezone(profile.timezone, new Date());
   const startStr = windowStart(todayStr, 28);
   const d7Str = windowStart(todayStr, 7);
   const d14Str = windowStart(todayStr, 14);
 
-  // These reads are independent; serial round trips can exhaust the CLI's request budget.
   const [
     { data: levelRow },
     { data: usage },
@@ -101,7 +97,6 @@ export async function GET(request: Request) {
   }
   const total_output_tokens = Number(lifetime.total_output_tokens);
 
-  // 3b. Model breakdown (last 7 days aggregate, matching the scorecard window)
   const modelAgg = new Map<string, number>();
   for (const row of breakdownRows ?? []) {
     const entries = row.model_breakdown as Array<{ model: string; cost_usd: number }> | null;
@@ -124,10 +119,8 @@ export async function GET(request: Request) {
     }
   }
 
-  // 4. Streak
   const streak = typeof streakData === "number" ? streakData : 0;
 
-  // 5. Leaderboard neighbors
   let leaderboard: {
     rank: number;
     cost: number;

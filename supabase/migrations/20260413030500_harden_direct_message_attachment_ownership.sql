@@ -1,6 +1,3 @@
--- Prevent users from referencing another user's DM attachment path when
--- inserting a direct message through PostgREST.
-
 REVOKE UPDATE ON public.direct_messages FROM authenticated;
 GRANT UPDATE (read_at) ON public.direct_messages TO authenticated;
 

@@ -24,7 +24,6 @@ export default async function OnboardingLayout({
 
   const db = getServiceClient();
 
-  // Already onboarded — send to feed
   const { data: profile } = await db
     .from("users")
     .select("username, onboarding_completed")

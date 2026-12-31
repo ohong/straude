@@ -11,8 +11,8 @@ const IMAGE_TYPES = [
   "image/gif",
   "image/heic",
   "image/heif",
-  "application/octet-stream", // iOS sometimes sends HEIC with this MIME type
-  "", // Some browsers may omit MIME for HEIC files
+  "application/octet-stream",
+  "",
 ];
 const HEIC_MIME_TYPES = ["image/heic", "image/heif"];
 
@@ -43,7 +43,6 @@ const BUCKET_CONFIG: Record<BucketId, { maxSize: number; allowedTypes: string[] 
   },
 };
 
-// HEIC/HEIF files contain an "ftyp" box at offset 4 with one of these brands
 const HEIC_BRANDS = ["heic", "heix", "hevc", "hevx", "heim", "heis", "mif1", "msf1"];
 type HeicConverter = (opts: {
   buffer: Uint8Array;
@@ -51,7 +50,6 @@ type HeicConverter = (opts: {
   quality: number;
 }) => Promise<ArrayBuffer | Uint8Array>;
 
-/** Detect HEIC/HEIF by magic bytes — more reliable than MIME type. */
 function isHeicByMagicBytes(buf: Buffer): boolean {
   if (buf.length < 12) return false;
   const ftyp = buf.toString("ascii", 4, 8);
@@ -94,7 +92,6 @@ const EXT_MAP: Record<string, string> = {
   "vnd.ms-excel": "csv",
 };
 
-/** Map file extensions to MIME types for when the browser reports a generic type. */
 const EXT_TO_MIME: Record<string, string> = {
   jpg: "image/jpeg",
   jpeg: "image/jpeg",
@@ -111,19 +108,16 @@ const EXT_TO_MIME: Record<string, string> = {
   zip: "application/zip",
 };
 
-/** Infer MIME type from file extension (case-insensitive). */
 function mimeFromExtension(fileName: string): string | null {
   const ext = fileName.split(".").pop()?.toLowerCase();
   return ext ? (EXT_TO_MIME[ext] ?? null) : null;
 }
 
 function getExtension(mimeType: string, fileName: string): string {
-  // Try to get extension from the original filename
   const fileExt = fileName.split(".").pop()?.toLowerCase();
   if (fileExt && fileExt.length <= 5 && fileExt !== fileName.toLowerCase()) {
     return fileExt;
   }
-  // Fall back to MIME type
   const rawExt = mimeType.split("/")[1] ?? "bin";
   return EXT_MAP[rawExt] ?? rawExt;
 }
@@ -164,8 +158,6 @@ export async function POST(request: NextRequest) {
   }
 
   const browserMime = (file.type ?? "").toLowerCase();
-  // When the browser reports a generic or empty MIME (common with uppercase
-  // extensions like .HEIC, .PNG, etc.), infer the real type from the extension.
   const mimeType =
     !browserMime || browserMime === "application/octet-stream"
       ? (mimeFromExtension(file.name) ?? browserMime)
@@ -174,7 +166,6 @@ export async function POST(request: NextRequest) {
   let contentType = mimeType;
   let ext: string;
 
-  // Detect HEIC by magic bytes OR MIME type — iOS sometimes mislabels HEIC files
   const hasHeicSignature = isHeicByMagicBytes(buffer);
   const isHeic = HEIC_MIME_TYPES.includes(mimeType) || hasHeicSignature;
 
@@ -214,7 +205,6 @@ export async function POST(request: NextRequest) {
 
   if (hasHeicSignature) {
     try {
-      // Lazy-load libheif WASM only for HEIC/HEIF uploads (~26MB RSS saved on JPEG/PNG/WebP/file cold starts).
       const { default: convert } = await import("heic-convert");
       const jpegBuf = await (convert as unknown as HeicConverter)({ buffer, format: "JPEG", quality: 0.9 });
       buffer = ArrayBuffer.isView(jpegBuf)
@@ -230,7 +220,6 @@ export async function POST(request: NextRequest) {
     ext = "jpg";
   } else if (isImageType(mimeType)) {
     if (mimeType === "application/octet-stream" || mimeType === "") {
-      // octet-stream that isn't HEIC — reject
       return NextResponse.json(
         { error: "File type not allowed" },
         { status: 400 }
@@ -239,7 +228,6 @@ export async function POST(request: NextRequest) {
     const rawExt = mimeType.split("/")[1];
     ext = EXT_MAP[rawExt] ?? rawExt;
   } else {
-    // Non-image file (only allowed for dm-attachments bucket)
     ext = getExtension(mimeType, file.name);
   }
 

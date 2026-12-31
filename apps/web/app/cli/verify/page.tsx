@@ -5,10 +5,6 @@ import { useState, useEffect, Suspense } from "react";
 import { UsageAudience } from "@/components/app/onboarding/UsageAudience";
 import { Button } from "@/components/ui/Button";
 
-// metadata must be in a server component; for this client page, we use a
-// separate layout or rely on the parent layout. Adding a generateMetadata
-// export here would require splitting the file. Instead we embed a <title>.
-// See: the Suspense fallback already handles SSR.
 
 function VerifyContent() {
   const searchParams = useSearchParams();

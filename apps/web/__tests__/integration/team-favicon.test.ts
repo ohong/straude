@@ -180,8 +180,6 @@ describe("team favicon save with real database and Storage", () => {
       await lookupGate;
       return { url, bytes: svg, contentType: "image/svg+xml" };
     });
-    // Use a fresh domain so the PATCH pauses after authentication, before its
-    // database write. DELETE must win even when this request resumes afterward.
     const pending = patch({
       team_url: `https://${domains[6]}`,
       display_name: "Stale profile edit",
@@ -201,7 +199,6 @@ describe("team favicon save with real database and Storage", () => {
     const retained = await db.from("users").select("username,display_name,is_public,deleted_at").eq("id", id).single();
     expect(retained.error).toBeNull();
     expect(retained.data).toEqual({ username: `deleted_${id.slice(0, 8)}`, display_name: null, is_public: false, deleted_at: expect.any(String) });
-    // Shared domain icons still serve other users after this profile is erased.
     expect((await fetch(profile.team_favicon_url)).status).toBe(200);
   });
 

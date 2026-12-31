@@ -9,7 +9,6 @@ import type { StraudeConfig } from "./auth.js";
 const WORKSPACE_SOURCE_FILE = join(CONFIG_DIR, "workspace.json");
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
-/** Deliberately independent of credentials: logging in must never undo privacy. */
 export interface WorkspaceSource {
   version: 1;
   workspace_id: string;
@@ -34,13 +33,10 @@ export function loadWorkspaceSource(path = WORKSPACE_SOURCE_FILE): WorkspaceSour
     if (value.start_date !== undefined) assertCalendarDate(value.start_date);
     return { ...value, workspace_id: value.workspace_id.toLowerCase() };
   } catch (error) {
-    // Keep this file in place, including across subsequent attempts. Renaming a
-    // corrupt privacy marker would turn the next invocation into a public sync.
     throw new Error(`Private workspace routing could not be read (${path}). Restore this file before syncing; no usage was collected or shared.`, { cause: error });
   }
 }
 
-/** Call while holding the shared sync lease. */
 export function saveWorkspaceSource(source: WorkspaceSource, path = WORKSPACE_SOURCE_FILE): void {
   mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
   const temporary = `${path}.${randomUUID()}.tmp`;
@@ -56,7 +52,6 @@ export function saveWorkspaceSource(source: WorkspaceSource, path = WORKSPACE_SO
       const directory = openSync(dirname(path), "r");
       try { fsyncSync(directory); } finally { closeSync(directory); }
     } catch {
-      // Directory fsync is unavailable on some platforms.
     }
   } finally {
     if (fd !== undefined) closeSync(fd);

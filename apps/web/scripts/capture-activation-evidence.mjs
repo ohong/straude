@@ -4,9 +4,6 @@ import { gunzipSync } from "node:zlib";
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 
-// Local receiver for real app journeys. Never forwards fixtures to PostHog.
-// Stores only pseudonyms and selected non-sensitive properties; no keys, cookies,
-// email addresses, URLs, auth tokens, raw distinct IDs or raw insertion IDs.
 const output = resolve(process.argv[2] ?? "test-results/activation-capture.json");
 const port = Number(process.env.ACTIVATION_CAPTURE_PORT ?? 3118);
 const events = [];
@@ -64,7 +61,6 @@ const server = createServer(async (request, response) => {
         event: capture.event,
         identity: identity(capture.distinct_id ?? properties.distinct_id),
         anonymous_identity: identity(properties.$anon_distinct_id),
-        // Equality is retained without exposing account IDs embedded in IDs.
         insert_id: typeof insertId === "string" ? pseudonym(insertId) : null,
         property_names: Object.keys(properties).sort(),
         surface: properties.surface ?? null,

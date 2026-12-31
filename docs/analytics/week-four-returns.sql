@@ -1,4 +1,3 @@
--- Run in the production PostHog SQL editor. Week one starts at activation.
 WITH
     activations AS (
         SELECT distinct_id AS account,

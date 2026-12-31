@@ -118,12 +118,10 @@ Return as JSON: { "title": "...", "description": "..." }`,
     );
   }
 
-  // Extract JSON from the response
   const text =
     response.content[0]?.type === "text" ? response.content[0].text : "";
 
   try {
-    // Try to parse the entire response as JSON, or extract from a code block
     const jsonMatch = text.match(/\{[\s\S]*"title"[\s\S]*"description"[\s\S]*\}/);
     if (!jsonMatch) {
       return NextResponse.json(

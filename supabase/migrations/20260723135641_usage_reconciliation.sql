@@ -1,8 +1,6 @@
 ALTER TABLE public.posts
   ADD COLUMN usage_generated_title BOOLEAN NOT NULL DEFAULT false;
 
--- Existing titles have no reliable authorship marker. Preserve them, including
--- date-prefixed user titles; only new generated posts opt into title updates.
 
 CREATE TABLE public.usage_device_reconciliation_candidates (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -136,8 +134,6 @@ AS $function$
 DECLARE
   v_inserted INTEGER;
 BEGIN
-  -- Reconciliation can nest discovery and resolution. Take one maintenance
-  -- lock before row locks to avoid inversions; ordinary syncs do not take it.
   PERFORM pg_catalog.pg_advisory_xact_lock(
     pg_catalog.hashtextextended('usage-reconciliation', 0)
   );
@@ -319,8 +315,6 @@ DECLARE
   v_decision_id UUID;
   v_owned_batch BOOLEAN := false;
 BEGIN
-  -- Reconciliation can nest discovery and resolution. Take one maintenance
-  -- lock before row locks to avoid inversions; ordinary syncs do not take it.
   PERFORM pg_catalog.pg_advisory_xact_lock(
     pg_catalog.hashtextextended('usage-reconciliation', 0)
   );
@@ -373,9 +367,6 @@ BEGIN
     ELSE v_candidate.device_id_a
   END;
 
-  -- Pending candidates quarantine both devices from new submissions. Lock the
-  -- existing rows before checking proof, and reject before changing any alias
-  -- or ledger: one identity cannot retain divergent copies of the same date.
   PERFORM 1 FROM public.usage_agent_daily
   WHERE user_id = p_user_id AND device_id IN (v_canonical, v_other)
   ORDER BY date, device_id, agent FOR UPDATE;
@@ -778,8 +769,6 @@ DECLARE
   v_candidate RECORD;
   v_processed INTEGER := 0;
 BEGIN
-  -- Reconciliation can nest discovery and resolution. Take one maintenance
-  -- lock before row locks to avoid inversions; ordinary syncs do not take it.
   PERFORM pg_catalog.pg_advisory_xact_lock(
     pg_catalog.hashtextextended('usage-reconciliation', 0)
   );
@@ -1056,8 +1045,6 @@ DECLARE
   v_entry RECORD;
   v_restored INTEGER := 0;
 BEGIN
-  -- Reconciliation can nest discovery and resolution. Take one maintenance
-  -- lock before row locks to avoid inversions; ordinary syncs do not take it.
   PERFORM pg_catalog.pg_advisory_xact_lock(
     pg_catalog.hashtextextended('usage-reconciliation', 0)
   );

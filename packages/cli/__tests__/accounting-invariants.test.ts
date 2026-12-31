@@ -154,7 +154,7 @@ describe("CLI pricing and token conservation invariants", () => {
 });
 
 describe("CLI push date-range and argument invariants", () => {
-  const today = new Date(2026, 6, 9); // local 2026-07-09
+  const today = new Date(2026, 6, 9);
 
   it("rejects future dates and dates older than the 30-day backfill window", () => {
     expect(
@@ -168,7 +168,7 @@ describe("CLI push date-range and argument invariants", () => {
     expect(
       resolvePushDateRange({
         today,
-        options: { date: "2026-06-08" }, // 31 days ago
+        options: { date: "2026-06-08" },
         shouldRunMigrationBackfill: false,
       }),
     ).toMatchObject({ ok: false });
@@ -176,7 +176,7 @@ describe("CLI push date-range and argument invariants", () => {
     expect(
       resolvePushDateRange({
         today,
-        options: { date: "2026-06-09" }, // exactly 30 days ago
+        options: { date: "2026-06-09" },
         shouldRunMigrationBackfill: false,
       }),
     ).toMatchObject({ ok: true, mode: "explicit_date" });

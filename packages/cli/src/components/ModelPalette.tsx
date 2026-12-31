@@ -17,18 +17,14 @@ function hashString(input: string): number {
 }
 
 function getModelColor(name: string): string {
-  // Exact match
   if (modelColors[name]) return modelColors[name]!;
   if (/Claude.*Fable|Fable.*Claude|Fable/i.test(name)) return modelColors['Claude Fable']!;
   if (/Claude.*Opus|Opus.*Claude|Opus/i.test(name)) return modelColors['Claude Opus']!;
   if (/Claude.*Sonnet|Sonnet.*Claude|Sonnet/i.test(name)) return modelColors['Claude Sonnet']!;
   if (/Claude.*Haiku|Haiku.*Claude|Haiku/i.test(name)) return modelColors['Claude Haiku']!;
-  // Claude family → orange shades
   if (/Claude/i.test(name)) return modelColors['Claude Sonnet']!;
-  // OpenAI family → purple shades
   if (/GPT/i.test(name)) return modelColors['GPT-5']!;
   if (/^o[34]/i.test(name)) return modelColors['o3']!;
-  // Fallback: hash into palette
   return modelFallback[hashString(name) % modelFallback.length]!;
 }
 
@@ -42,7 +38,6 @@ function buildSegments(breakdown: Array<{ model: string; cost_usd: number }>): M
   const totalCost = breakdown.reduce((sum, e) => sum + e.cost_usd, 0);
   if (totalCost <= 0) return [];
 
-  // Dedup by pretty name, summing costs
   const byCostMap = new Map<string, number>();
   for (const entry of breakdown) {
     const name = prettifyModel(entry.model);
@@ -59,7 +54,6 @@ function buildSegments(breakdown: Array<{ model: string; cost_usd: number }>): M
     .filter((s) => s.pct > 0);
 }
 
-/** Hide labels for segments under this threshold to avoid clipping */
 const MIN_LABEL_PCT = 5;
 
 export function ModelPalette({ breakdown }: ModelPaletteProps) {
@@ -68,7 +62,6 @@ export function ModelPalette({ breakdown }: ModelPaletteProps) {
   const segments = buildSegments(breakdown);
   if (segments.length === 0) return null;
 
-  // Single model: just show the name with a colored dot
   if (segments.length === 1) {
     return (
       <Box>
@@ -83,7 +76,6 @@ export function ModelPalette({ breakdown }: ModelPaletteProps) {
   const parentPadding = 2;
   const barWidth = Math.max(20, termWidth - parentPadding);
 
-  // Allocate character widths proportionally
   const segWidths = segments.map((s) => Math.max(1, Math.round((s.pct / 100) * barWidth)));
   const totalChars = segWidths.reduce((a, b) => a + b, 0);
   if (totalChars !== barWidth && segWidths.length > 0) {
@@ -93,7 +85,6 @@ export function ModelPalette({ breakdown }: ModelPaletteProps) {
   return (
     <Box flexDirection="column">
       <Text color={theme.muted}>MODELS</Text>
-      {/* Labels row — only show if segment is wide enough */}
       <Box>
         {segments.map((s, i) => (
           <Box key={s.name} width={segWidths[i]}>
@@ -103,7 +94,6 @@ export function ModelPalette({ breakdown }: ModelPaletteProps) {
           </Box>
         ))}
       </Box>
-      {/* Stacked bar */}
       <Box>
         {segments.map((s, i) => (
           <Text key={s.name} color={getModelColor(s.name)}>
@@ -111,7 +101,6 @@ export function ModelPalette({ breakdown }: ModelPaletteProps) {
           </Text>
         ))}
       </Box>
-      {/* Percentages row — only show if segment is wide enough */}
       <Box>
         {segments.map((s, i) => (
           <Box key={s.name} width={segWidths[i]}>

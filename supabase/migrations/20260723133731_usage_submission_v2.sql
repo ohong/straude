@@ -6,8 +6,6 @@ STRICT
 SECURITY INVOKER
 SET search_path = ''
 AS $function$
-  -- Every usage and alias key includes user_id. Keep the old reserved UUID so
-  -- old and new servers write one web-import device during rolling deploys.
   SELECT '00000000-0000-0000-0000-000000000001'::UUID
 $function$;
 
@@ -35,8 +33,6 @@ REVOKE ALL ON TABLE public.usage_installation_aliases FROM anon;
 REVOKE ALL ON TABLE public.usage_installation_aliases FROM authenticated;
 GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.usage_installation_aliases TO service_role;
 
--- Preserve the original installation creation order so deterministic repairs
--- can choose the earliest known installation as canonical.
 INSERT INTO public.usage_installation_aliases (
   device_id,
   user_id,
@@ -94,11 +90,6 @@ REVOKE ALL ON TABLE public.usage_agent_daily FROM anon;
 REVOKE ALL ON TABLE public.usage_agent_daily FROM authenticated;
 GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.usage_agent_daily TO service_role;
 
--- Existing rows predate source partitioning. Keep their accounting under one
--- explicit source until a trusted v2 snapshot atomically replaces it.
--- Historical totals can exceed measured categories. The reasoning remainder
--- below is unattributed legacy usage, not measured reasoning. Synthetic hashes
--- identify backfill rows; they are not CLI SHA-256 hashes and force a rewrite.
 INSERT INTO public.usage_agent_daily (
   user_id,
   date,
@@ -473,8 +464,6 @@ BEGIN
   FOR UPDATE;
   v_action := CASE WHEN FOUND THEN 'updated' ELSE 'created' END;
 
-  -- Decide the whole date before writing any agent. A skipped component must
-  -- never be reported as committed or seal the CLI's contiguous watermark.
   FOR v_agent IN
     SELECT value FROM jsonb_array_elements(p_entry -> 'agents')
   LOOP
@@ -493,8 +482,6 @@ BEGIN
     END IF;
 
     IF v_agent ->> 'agent' = 'legacy-unpartitioned' THEN
-      -- The old server can write after the migration backfill. Compare its
-      -- current device total, so a stale legacy retry cannot erase those writes.
       SELECT cost_usd, input_tokens, output_tokens, reasoning_output_tokens,
         cache_creation_tokens, cache_read_tokens, total_tokens
       INTO v_existing_agent.cost_usd, v_existing_agent.input_tokens,
@@ -514,8 +501,6 @@ BEGIN
     IF FOUND AND NOT (
       v_authoritative
       OR (v_legacy_authoritative AND v_agent ->> 'agent' = 'legacy-unpartitioned')
-      -- Trusted complete source snapshots may reprice or redistribute tokens.
-      -- Total tokens measures snapshot progress; prices and categories do not.
       OR (v_trusted_partitioned_snapshot
         AND (v_agent ->> 'total_tokens')::BIGINT >= v_existing_agent.total_tokens)
       OR (

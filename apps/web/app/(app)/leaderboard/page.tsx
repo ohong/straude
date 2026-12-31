@@ -64,9 +64,6 @@ export default async function LeaderboardPage({
     limit: 50,
   });
 
-  // Fetch streaks + levels + team affiliation for all leaderboard users in parallel.
-  // The leaderboard materialized views don't carry team_url/team_favicon_url, so
-  // we side-fetch them (mirrors the level/streak pattern below).
   const userIds = entries.map((entry) => entry.user_id);
   const [{ data: streakRows }, { data: userRows }] = userIds.length > 0
     ? await Promise.all([
@@ -96,7 +93,6 @@ export default async function LeaderboardPage({
     });
   }
 
-  // Add rank numbers and streaks
   const ranked = entries.map((entry, i) => ({
       ...entry,
       rank: i + 1,

@@ -1,4 +1,3 @@
-
 CREATE OR REPLACE FUNCTION public.calculate_user_streak(p_user_id UUID, p_freeze_days INTEGER DEFAULT 0)
 RETURNS INTEGER
 LANGUAGE plpgsql
@@ -13,7 +12,6 @@ DECLARE
   user_today DATE;
   grace INTEGER;
 BEGIN
-  -- Look up the user's timezone, fall back to UTC
   SELECT COALESCE(NULLIF(timezone, ''), 'UTC') INTO user_tz
   FROM public.users
   WHERE id = p_user_id;
@@ -22,14 +20,12 @@ BEGIN
     user_tz := 'UTC';
   END IF;
 
-  -- Safely compute "today" in the user's local timezone, falling back to UTC on bad tz
   BEGIN
     user_today := (NOW() AT TIME ZONE user_tz)::date;
   EXCEPTION WHEN OTHERS THEN
     user_today := (NOW() AT TIME ZONE 'UTC')::date;
   END;
 
-  -- 1-day grace (can still push today) + freeze days
   grace := 1 + p_freeze_days;
 
   SELECT MAX(date) INTO latest_date

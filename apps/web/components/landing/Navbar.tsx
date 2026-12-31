@@ -13,7 +13,6 @@ export function Navbar({ variant = "dark" }: { variant?: "dark" | "light" }) {
       className="sticky top-0 left-0 w-full z-50"
     >
       <div className="flex justify-between items-start px-8 py-8">
-        {/* Logo */}
         <Link
           href="/"
           className={`flex items-center gap-2 font-[family-name:var(--font-mono)] font-bold text-2xl ${text}`}
@@ -22,7 +21,6 @@ export function Navbar({ variant = "dark" }: { variant?: "dark" | "light" }) {
           STRAUDE
         </Link>
 
-        {/* Desktop nav */}
         <div className="hidden lg:flex items-center gap-8 font-[family-name:var(--font-mono)] text-sm uppercase">
           <Link
             href="/feed"

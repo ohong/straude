@@ -1,6 +1,7 @@
 {
   "git": {
     "deploymentEnabled": {
+      "oh-comment-cleanup": false,
       "codex/ci-speed-2026-12-29*": false
     }
   },

@@ -1,14 +1,5 @@
-/**
- * Client-side image compression utility.
- *
- * Resizes to MAX_DIMENSION on the longest side, then JPEG-compresses
- * via binary search to stay under MAX_BYTES. HEIC files are converted
- * to JPEG client-side via heic2any (WASM) so they can be compressed
- * before uploading, avoiding Vercel's 4.5MB body limit.
- */
-
 const MAX_DIMENSION = 2400;
-const MAX_BYTES = 4 * 1024 * 1024; // 4MB — stay under Vercel's 4.5MB body limit
+const MAX_BYTES = 4 * 1024 * 1024;
 
 const HEIC_MIME_TYPES = ["image/heic", "image/heif"];
 const HEIC_EXTENSIONS = ["heic", "heif"];
@@ -54,7 +45,6 @@ async function canvasToJpegBlob(
   });
 }
 
-/** Convert a HEIC/HEIF file to a JPEG Blob using heic2any (WASM). */
 async function convertHeicToJpeg(file: File): Promise<Blob> {
   const { default: heic2any } = await import("heic2any");
   const result = await heic2any({ blob: file, toType: "image/jpeg", quality: 0.92 });
@@ -80,7 +70,6 @@ async function compressBitmap(bitmap: ImageBitmap, fileName: string): Promise<Fi
   ctx.drawImage(bitmap, 0, 0, width, height);
   bitmap.close();
 
-  // Binary search for the best quality that fits under MAX_BYTES
   let lo = 0.5,
     hi = 0.92;
   let blob = await canvasToJpegBlob(canvas, hi);
@@ -104,24 +93,20 @@ async function compressBitmap(bitmap: ImageBitmap, fileName: string): Promise<Fi
 }
 
 export async function compressImage(file: File): Promise<File> {
-  // Skip compression for small files and GIFs (preserve animation)
   if (file.size <= MAX_BYTES || file.type === "image/gif") return file;
 
   const jpgName = file.name.replace(/\.[^.]+$/, ".jpg");
 
-  // Try native decoding first (works for most formats, including HEIC on Safari)
   const bitmap = await createImageBitmap(file).catch(() => null);
   if (bitmap) {
     return compressBitmap(bitmap, jpgName);
   }
 
-  // Native decode failed — for HEIC files, use heic2any WASM fallback
   if (isHeicFile(file)) {
     const jpegBlob = await convertHeicToJpeg(file);
     const fallbackBitmap = await createImageBitmap(jpegBlob);
     return compressBitmap(fallbackBitmap, jpgName);
   }
 
-  // Unknown format the browser can't decode — send as-is
   return file;
 }

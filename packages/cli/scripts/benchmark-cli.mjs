@@ -56,8 +56,6 @@ try {
     STRAUDE_TELEMETRY_DISABLED: "1",
   };
 
-  // Warm filesystem caches and create the isolated first-run marker before
-  // measuring steady-state process startup.
   await execFileAsync(process.execPath, [cli, "--version"], { cwd: installDir, env });
 
   const samples = [];

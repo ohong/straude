@@ -1,4 +1,3 @@
--- User-submitted prompts for product requests and bug fixes.
 CREATE TABLE IF NOT EXISTS public.prompt_submissions (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   user_id uuid NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,

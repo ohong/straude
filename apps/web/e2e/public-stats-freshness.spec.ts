@@ -4,8 +4,6 @@ import { Client } from "pg";
 import { randomUUID } from "node:crypto";
 import { loadWebEnv } from "./perf/env";
 
-// This suite changes the global LOCAL snapshot. Run with an exclusive DB lease,
-// never alongside integration tests (their helpers truncate application tables).
 const env = loadWebEnv();
 const dbUrl = env.SUPABASE_TEST_DB_URL ?? "";
 const apiUrl = env.NEXT_PUBLIC_SUPABASE_URL ?? "";
@@ -52,7 +50,6 @@ async function capture(page: Page, info: TestInfo, name: string) {
 }
 
 async function expectCapture(page: Page, timestamp: string) {
-  // PostgREST serializes timestamptz with +00:00; cron uses ISO's equivalent Z.
   await expect.poll(async () => Date.parse(await page.locator("main time[datetime]").getAttribute("datetime") ?? "")).toBe(Date.parse(timestamp));
 }
 
@@ -60,7 +57,6 @@ async function attach(info: TestInfo, name: string, data: unknown) {
   await info.attach(name, { body: JSON.stringify(data, null, 2), contentType: "application/json" });
 }
 
-// The SQL oracle deliberately does not call the application's aggregation/RPCs.
 const totalsSql = `WITH cohort AS (
   SELECT * FROM public.daily_usage WHERE user_id::text NOT LIKE 'a0000000-0000-4000-8000-%'
 ), dated AS (
@@ -102,7 +98,6 @@ test.use({ bypassCSP: false, trace: "on" });
 
 test.describe("public snapshot freshness (exclusive local database)", () => {
   test("reconciles paginated totals, refreshes warmed pages, and preserves stale or missing capture states", async ({ page, request }, info) => {
-    // Playwright loads specs through CommonJS; production disables require(ESM).
     const [{ prettifyModel }, { formatTokens }] = await Promise.all([
       import("@straude/shared/models"),
       import("@straude/shared/format"),
@@ -138,8 +133,6 @@ test.describe("public snapshot freshness (exclusive local database)", () => {
             await db.query("UPDATE public.users SET is_public = $2, onboarding_completed = true WHERE id = $1", [id, (start + offset) % 2 === 0]);
           }));
         }
-        // 1005 consecutive historical days for one person crosses PostgREST's
-        // 1000-row response cap; it must count as 1005 streak DAYS, not people.
         await db.query(`INSERT INTO public.daily_usage
           (user_id, date, cost_usd, input_tokens, output_tokens, total_tokens, session_count, models, model_breakdown)
           SELECT $1, current_date - 7 - i, 1.25, 1000, 500, 1500, 2,
@@ -200,9 +193,6 @@ test.describe("public snapshot freshness (exclusive local database)", () => {
       });
 
       await test.step("missing snapshot renders unavailable without a fabricated date", async () => {
-        // A successful protected request invalidates both pages. Removing its
-        // local fixture snapshot BEFORE either page is read makes this repeatable
-        // with production ISR as well as next dev; no test revalidation route.
         const response = await refresh();
         expect(response.status(), await response.text()).toBe(200);
         await db.query("DELETE FROM public.open_stats_snapshots");
@@ -262,8 +252,6 @@ test.describe("public snapshot freshness (exclusive local database)", () => {
         const response = await refresh();
         expect(response.status()).toBe(200);
         const staleCapture = new Date(Date.now() - 49 * 3_600_000).toISOString();
-        // Labeled LOCAL fixture edit after invalidation and before page reads.
-        // Payload fetchedAt remains fresh, proving durable captured_at wins.
         await db.query("UPDATE public.open_stats_snapshots SET captured_at = $1", [staleCapture]);
         const staleRows = await snapshotRows(db);
         await openPage(page, "/open");
@@ -298,17 +286,12 @@ test.describe("public snapshot freshness (exclusive local database)", () => {
       });
       expect(pageErrors).toEqual([]);
     } finally {
-      // Restore exact pre-run durable snapshots and remove only generated IDs.
-      // No global truncate, production call, or persistent fault injection.
       try {
         await db.query(`DROP TRIGGER IF EXISTS ${faultTrigger} ON public.open_stats_snapshots`);
         await db.query(`DROP FUNCTION IF EXISTS ${faultFunction}()`);
-        // Mark both page caches for their next read before restoring rows. This
-        // final local refresh is discarded with the other fixture snapshots.
         try {
           cleanupPageInvalidationStatus = (await refresh()).status();
         } catch {
-          // An unavailable app must not prevent database/identity restoration.
         }
         await db.query("BEGIN");
         await db.query("DELETE FROM auth.users WHERE id = ANY($1::uuid[])", [ids]);

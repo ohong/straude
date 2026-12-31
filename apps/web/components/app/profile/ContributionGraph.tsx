@@ -40,23 +40,19 @@ export function ContributionGraph({ data, today, onCellClick, className }: Contr
     cost: number;
   } | null>(null);
 
-  // Build lookup map from array
   const lookup = new Map<string, ContributionDay>();
   for (const entry of data) {
     lookup.set(entry.date, entry);
   }
 
-  // Build grid for the current year: Jan 1 – Dec 31
   const year = Number(today.slice(0, 4));
   const [activeDate, setActiveDate] = useState(today);
   const jan1 = new Date(year, 0, 1);
   const dec31 = new Date(year, 11, 31);
 
-  // Grid starts on the Sunday of the week containing Jan 1
   const gridStart = new Date(jan1);
   gridStart.setDate(jan1.getDate() - jan1.getDay());
 
-  // Calculate total weeks needed to cover through Dec 31
   const totalDays = Math.ceil((dec31.getTime() - gridStart.getTime()) / (24 * 60 * 60 * 1000)) + 1;
   const numWeeks = Math.ceil(totalDays / 7);
 
@@ -80,7 +76,6 @@ export function ContributionGraph({ data, today, onCellClick, className }: Contr
         inYear,
       });
 
-      // Track month labels (first occurrence in year)
       const month = cursor.getMonth();
       if (month !== lastMonth) {
         monthLabels.push({
@@ -133,7 +128,6 @@ export function ContributionGraph({ data, today, onCellClick, className }: Contr
         role="group"
         aria-label={`Contribution graph for ${year}`}
       >
-        {/* Month labels */}
         {monthLabels.map((m, i) => (
           <text
             key={`${m.label}-${i}`}
@@ -146,7 +140,6 @@ export function ContributionGraph({ data, today, onCellClick, className }: Contr
           </text>
         ))}
 
-        {/* Cells */}
         {cells.map((cell, index) => {
           const entry = lookup.get(cell.key);
           const cost = entry?.cost_usd ?? 0;

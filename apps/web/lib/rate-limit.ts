@@ -1,17 +1,9 @@
 import { NextResponse } from "next/server";
 import { getServiceClient } from "@/lib/supabase/service";
 
-/**
- * Durable fixed-window rate limiter backed by Supabase.
- *
- * The database function owns the atomic counter update so limits are shared
- * across serverless instances instead of resetting with each process.
- */
 
 interface RateLimitConfig {
-  /** Maximum requests allowed within the window. */
   limit: number;
-  /** Window size in seconds (default: 60). */
   windowSeconds?: number;
 }
 
@@ -20,16 +12,6 @@ interface RateLimitRpcResult {
   retry_after_seconds: number;
 }
 
-/**
- * Check rate limit for a user. Returns a 429 NextResponse if the limit
- * is exceeded, or `null` if the request is allowed.
- *
- * Usage:
- * ```ts
- * const limited = await rateLimit("upload", userId, { limit: 10 });
- * if (limited) return limited;
- * ```
- */
 export async function rateLimit(
   name: string,
   subject: string,

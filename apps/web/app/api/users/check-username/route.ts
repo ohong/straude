@@ -10,7 +10,6 @@ export async function GET(request: NextRequest) {
 
   const supabase = await createClient();
 
-  // Get current user so we can exclude their own row
   const {
     data: { user },
   } = await supabase.auth.getUser();

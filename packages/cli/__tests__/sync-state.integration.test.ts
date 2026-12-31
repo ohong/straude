@@ -659,7 +659,6 @@ it("does not complete a saved migration after its predecessor was permanently re
   });
   const options = { nonInteractive: true, days: 1 };
   expect(await pushCommand(options)).toBe(1);
-  // A pinned scheduler only understands the original version-1 fields.
   const [blocked] = JSON.parse(readFileSync(paths.outbox, "utf8")).batches;
   expect(blocked.watermark_date).toBeUndefined();
   expect(blocked.migration_pending).toBe(false);

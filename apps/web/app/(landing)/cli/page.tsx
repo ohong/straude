@@ -110,7 +110,6 @@ export default function CliReferencePage() {
           <Pre>npx straude@latest</Pre>
 
           <div className="mt-12 space-y-10 text-[0.9375rem] leading-relaxed text-foreground/80">
-            {/* ---------------------------------------------------------- */}
             <section>
               <h2 className="text-lg font-bold text-foreground">Quick Start</h2>
               <ol className="mt-3 list-decimal pl-6 space-y-2">
@@ -129,7 +128,6 @@ export default function CliReferencePage() {
               </ol>
             </section>
 
-            {/* ---------------------------------------------------------- */}
             <section>
               <h2 className="text-lg font-bold text-foreground">Commands</h2>
               <div className="mt-3 space-y-6">
@@ -190,7 +188,6 @@ export default function CliReferencePage() {
               </div>
             </section>
 
-            {/* ---------------------------------------------------------- */}
             <section>
               <h2 className="text-lg font-bold text-foreground">Push Options</h2>
               <ul className="mt-3 space-y-3">
@@ -241,7 +238,6 @@ export default function CliReferencePage() {
               </ul>
             </section>
 
-            {/* ---------------------------------------------------------- */}
             <section>
               <h2 className="text-lg font-bold text-foreground">Auto-Push</h2>
               <p className="mt-2">
@@ -303,7 +299,6 @@ straude auto
 straude auto logs`}</Pre>
             </section>
 
-            {/* ---------------------------------------------------------- */}
             <section>
               <h2 className="text-lg font-bold text-foreground">Smart Sync</h2>
               <p className="mt-2">
@@ -331,7 +326,6 @@ straude auto logs`}</Pre>
               </ul>
             </section>
 
-            {/* ---------------------------------------------------------- */}
             <section>
               <h2 className="text-lg font-bold text-foreground">
                 Data Sources
@@ -363,7 +357,6 @@ straude auto logs`}</Pre>
               </p>
             </section>
 
-            {/* ---------------------------------------------------------- */}
             <section>
               <h2 className="text-lg font-bold text-foreground">
                 Configuration
@@ -394,7 +387,6 @@ straude auto logs`}</Pre>
               </p>
             </section>
 
-            {/* ---------------------------------------------------------- */}
             <section>
               <h2 className="text-lg font-bold text-foreground">
                 Troubleshooting
@@ -432,7 +424,6 @@ straude auto logs`}</Pre>
               </div>
             </section>
 
-            {/* ---------------------------------------------------------- */}
             <section>
               <h2 className="text-lg font-bold text-foreground">Examples</h2>
               <Pre>{`# First-time setup — login, push, and enable auto-push
@@ -457,7 +448,6 @@ straude status
 straude --auto --time 14:00`}</Pre>
             </section>
 
-            {/* ---------------------------------------------------------- */}
             <section>
               <h2 className="text-lg font-bold text-foreground">
                 Global Flags

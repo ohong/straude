@@ -20,11 +20,6 @@ const PRICING_RECOVERY_BUDGET_MS = 60_000;
 const PRICING_RETRY_DELAYS_MS = [1_000, 3_000] as const;
 const MISSING_PRICING_RE = /(missing|unavailable|unknown|could not fetch|failed to fetch).{0,80}(pricing|price|cost)|pricing.{0,80}(missing|unavailable|unknown)|cost excludes/i;
 const EMBEDDED_PRICING_FALLBACK_RE = /failed to (?:fetch|parse) litellm pricing.*using embedded pricing/i;
-// Models from an agent's own vendor must carry a live price: a zero cost means
-// LiteLLM has not caught up yet, so the push fails closed and retries later.
-// Third-party models routed through the same agent (Codex with a Kimi or
-// Fireworks provider, Claude Code against GLM) may never get a catalogue
-// price, so their usage is left out of the push instead of blocking every date.
 const FIRST_PARTY_MODELS: Record<string, RegExp> = {
   claude: /(?:^|\/)claude-/,
   codex: /(?:^|\/)(?:gpt-|o\d|codex-)/,
@@ -32,7 +27,6 @@ const FIRST_PARTY_MODELS: Record<string, RegExp> = {
 
 type CcusageAgent = string;
 
-/** Type-safe representation of the error surfaced by execFile. */
 interface ExecError extends Error {
   code?: string;
   status?: number | null;
@@ -58,7 +52,6 @@ interface ResolvedCcusageCommand {
 let resolvedCommand: ResolvedCcusageCommand | undefined;
 let forcedCommandForTests: ResolvedCcusageCommand | undefined;
 
-/** Per-model cost entry for breakdown tracking. */
 interface ModelBreakdownEntry {
   model: string;
   inputTokens: number;
@@ -83,7 +76,6 @@ export interface CcusageAgentEntry {
   modelBreakdown: ModelBreakdownEntry[];
 }
 
-/** Normalized entry used throughout the CLI and sent to the API. */
 export interface CcusageDailyEntry {
   date: string;
   agents: CcusageAgent[];
@@ -216,7 +208,6 @@ function ensureExecutable(path: string): void {
     if ((mode & 0o111) !== 0) return;
     chmodSync(path, mode | 0o755);
   } catch {
-    // Let execFile surface the actionable failure.
   }
 }
 
@@ -259,13 +250,11 @@ function resolveInstalledCcusageCommand(): ResolvedCcusageCommand {
   return resolvedCommand;
 }
 
-/** Reset resolver cache — for testing only. */
 export function _resetCcusageResolver(): void {
   resolvedCommand = undefined;
   forcedCommandForTests = undefined;
 }
 
-/** Override resolver — for testing only. */
 export function _setCcusageCommandForTests(command: { cmd: string; args: string[]; version?: string }): void {
   forcedCommandForTests = { ...command, version: command.version ?? CCUSAGE_MIN_VERSION };
   resolvedCommand = undefined;
@@ -393,8 +382,6 @@ function parseModelBreakdown(value: unknown, date: string): ModelBreakdownEntry[
     if (typeof model !== "string" || model.length === 0) {
       throw new Error(`Invalid ccusage row for ${date}: modelBreakdowns[${index}].modelName is required.`);
     }
-    // ccusage marks catalogue misses with missingPricing and cost 0; the
-    // agent-level check decides whether that zero cost is acceptable.
     const cost = asFiniteNumber(raw.cost ?? raw.cost_usd, `modelBreakdowns[${index}].cost`, date);
     const inputTokens = asFiniteNumber(
       raw.inputTokens ?? 0,
@@ -479,11 +466,6 @@ function usageWithout(usage: TokenUsage, removed: ModelBreakdownEntry[]): TokenU
   };
 }
 
-/**
- * Leaves out models ccusage could not price. Unpriced first-party models have
- * already failed closed, so what remains here is third-party usage. Returns
- * null when nothing priced is left for the day.
- */
 function withoutUnpricedModels(entry: CcusageDailyEntry): CcusageDailyEntry | null {
   const unpriced = entry.agentBreakdown.flatMap((agent) => agent.modelBreakdown.filter(isUnpriced));
   if (unpriced.length === 0) return entry;
@@ -566,9 +548,6 @@ function allocateReasoningTokens(
   breakdown: ModelBreakdownEntry[],
   reasoningTokens: number,
 ): ModelBreakdownEntry[] {
-  // ccusage v20 includes per-agent reasoning in totalTokens but omits its
-  // private per-model extra_total_tokens field from JSON. Preserve the exact
-  // agent total by apportioning that known residual by model output volume.
   const alreadyAllocated = breakdown.reduce(
     (sum, model) => sum + model.reasoningOutputTokens,
     0,
@@ -948,7 +927,6 @@ export async function collectCcusageUsageAsync(
   throw new PricingUnavailableError("Live pricing collection did not produce a result.");
 }
 
-/** Installed ccusage version, or undefined when the dependency cannot be resolved. */
 export function getInstalledCcusageVersion(): string | undefined {
   try {
     return resolveInstalledCcusageCommand().version;

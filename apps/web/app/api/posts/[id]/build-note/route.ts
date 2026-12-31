@@ -22,7 +22,6 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     return NextResponse.json({ error: "Use one line of up to 100 characters." }, { status: 400 });
   }
   const { id } = await context.params;
-  // A sync receipt can stay open after another device has edited the same post.
   const { data, error } = await getServiceClient().from("posts")
     .update({ title, usage_generated_title: false })
     .eq("id", id).eq("user_id", userId).eq("usage_generated_title", true)

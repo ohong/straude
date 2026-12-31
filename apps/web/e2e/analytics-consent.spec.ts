@@ -5,13 +5,6 @@ import { gunzipSync } from "node:zlib";
 import { ANALYTICS_BROWSER_USE, assertAnalyticsBrowser, configureAnalyticsBrowser } from "./helpers/analytics-browser";
 import { loadWebEnv } from "./perf/env";
 
-/**
- * Requires the real loopback app/Auth/database/mail stack, built with the
- * synthetic analytics key, and capture-activation-evidence.mjs as POSTHOG_HOST.
- * SDK requests are recorded/aborted only at /ingest; auth/usage are never mocked.
- * API usage below is a handcrafted protocol fixture. The separate packaged CLI
- * journey supplies installed-collector proof; this suite isolates consent.
- */
 const env = loadWebEnv();
 const supabaseUrl = env.NEXT_PUBLIC_SUPABASE_URL ?? "";
 const publishableKey = env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ?? "";
@@ -75,8 +68,6 @@ async function sdkBoundary(page: Page, mode: "accept" | "fail" = "accept") {
     const isCapture = route.request().method() === "POST" && /\/e\/?$/.test(new URL(route.request().url()).pathname);
     if (isCapture) captures.push(...sdkCaptures(route.request().postDataBuffer()));
     if (fail && isCapture) return route.abort("failed");
-    // Acknowledge optional SDK transport only. No auth/application route is replaced.
-    // Block external executable assets; remote config falls back to JSON.
     if (new URL(route.request().url()).pathname.endsWith(".js")) return route.abort("failed");
     const body = new URL(route.request().url()).pathname.endsWith("/config")
       ? '{"hasFeatureFlags":false}' : '{"status":1,"featureFlags":{}}';
@@ -85,7 +76,6 @@ async function sdkBoundary(page: Page, mode: "accept" | "fail" = "accept") {
   return { requests, captures, recover: () => { fail = false; } };
 }
 async function changeConsent(page: Page, preference: "all" | "essential") {
-  // The public consent route and the same event used by CookieConsentModal.
   const status = await page.evaluate(async (value) => {
     const response = await fetch("/api/cookie-consent", {
       method: "POST", headers: { "Content-Type": "application/json" },
@@ -144,9 +134,6 @@ async function signOut(page: Page) {
   await expect(page).toHaveURL(/\/(?:login)?$/);
 }
 async function syncProtocolFixture(page: Page) {
-  // Isolate this direct protocol fixture's client-IP rate-limit bucket from
-  // installed-CLI journeys sharing loopback. Auth and the app limiter stay real;
-  // beforeEach refuses non-loopback app/backend URLs.
   const init = await page.request.post("/api/auth/cli/init", {
     headers: { "x-forwarded-for": "198.51.100.7" },
   });
@@ -186,9 +173,6 @@ async function syncProtocolFixture(page: Page) {
   };
 }
 
-// PostHog intentionally drops automation events (navigator.webdriver and
-// HeadlessChrome). Use Chromium's ordinary browser environment to exercise
-// actual SDK emission, without changing SDK/app consent checks or CSP.
 test.use(ANALYTICS_BROWSER_USE);
 
 test.describe("optional analytics consent and identity", () => {
@@ -256,8 +240,6 @@ test.describe("optional analytics consent and identity", () => {
         return lifecycleEvents.filter((event) => received.some((receipt) => receipt.event === event));
       }).toEqual(lifecycleEvents);
       await replay();
-      // Reload plus real endpoint retries can redeliver milestones. Assert their
-      // insertion identity rather than interpreting raw delivery count as people.
       await page.reload();
       expect((await page.request.get("/api/usage/status")).status()).toBe(200);
       expect((await page.request.patch("/api/users/me", { data: { onboarding_completed: true } })).status()).toBe(200);
@@ -276,8 +258,6 @@ test.describe("optional analytics consent and identity", () => {
         boundary: "browser SDK emitted; analytics-only route acknowledged locally; provider ingestion unverified",
         requests: sdk.requests, captures: sdk.captures,
       }, null, 2), contentType: "application/json" });
-      // Withdrawal must gate authenticated server lifecycle producers too.
-      // Retrying the real status/completion endpoints retains the product state.
       await changeConsent(page, "essential");
       const withdrawnStart = await receiptCount(page);
       expect((await page.request.get("/api/usage/status")).status()).toBe(200);
@@ -314,8 +294,6 @@ test.describe("optional analytics consent and identity", () => {
     await assertNoActivationCookie(page);
     const acceptedAtWithdrawal = await receiptCount(page);
     await page.context().unroute("**/ingest/**");
-    // Exercise the actual Next proxy matcher, including a pending SDK retry's
-    // endpoint shape. No test route answers these denied requests.
     for (const path of ["/ingest", "/ingest/e/", "/ingest/i/v0/e/"]) {
       const response = await page.request.post(path, { data: { event: "consent_withdrawal_probe" } });
       expect(response.status()).toBe(204);
@@ -327,9 +305,6 @@ test.describe("optional analytics consent and identity", () => {
         afterWithdrawal.push({ path: new URL(response.url()).pathname, status: response.status() });
       }
     });
-    // Keep the document alive so queued SDK requests retain their retry timers.
-    // PostHog retry backoff can reach 3s. Observe a complete backoff interval;
-    // either opt-out clears it, or the request gate must answer 204.
     await page.waitForTimeout(6_000);
     await page.goto("/privacy");
     expect(afterWithdrawal.every((response) => response.status === 204)).toBe(true);
@@ -348,7 +323,6 @@ test.describe("optional analytics consent and identity", () => {
     }, null, 2), contentType: "application/json" });
     expect(persistenceAfterWithdrawal.cookieNames, "Public withdrawal removes SDK identity cookie").toEqual([]);
     expect(persistenceAfterWithdrawal.localStorageKeys, "Public withdrawal removes SDK identity local storage").toEqual([]);
-    // Reaccepting permits fresh analytics without reviving the previous identity.
     const reacceptedSdk = await sdkBoundary(page);
     await changeConsent(page, "all");
     await expect.poll(() => reacceptedSdk.captures.length).toBeGreaterThan(0);

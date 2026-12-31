@@ -74,13 +74,11 @@ export async function updateSession(request: NextRequest) {
     authMs = Date.now() - authStart;
   }
 
-  // Surfaced to the perf harness and RUM via the Server-Timing response header
   supabaseResponse.headers.set(
     "Server-Timing",
     `mw-auth;dur=${authMs}`
   );
 
-  // Redirect authenticated users from landing to feed
   const redirectWithSession = (pathname: string) => {
     const url = request.nextUrl.clone();
     url.pathname = pathname;
@@ -103,7 +101,6 @@ export async function updateSession(request: NextRequest) {
     return redirectWithSession("/feed");
   }
 
-  // Protect app routes
   const protectedPaths = ["/settings", "/post/new", "/search", "/messages", "/notifications", "/admin", "/usage"];
   const isProtected = request.nextUrl.pathname === "/recap" || protectedPaths.some((p) =>
     request.nextUrl.pathname.startsWith(p)

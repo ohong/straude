@@ -5,7 +5,6 @@ test.describe("Cross-page navigation and theme", () => {
     await page.goto("/");
     await page.waitForLoadState("domcontentloaded");
 
-    // Navbar text is "Feed" (CSS uppercase), inside a <nav> or navigation area
     const feedLink = page.locator('a[href="/feed"]').first();
     await expect(feedLink).toBeVisible();
     await feedLink.click();
@@ -96,7 +95,6 @@ test.describe("Cross-page navigation and theme", () => {
     page.on("console", (msg) => {
       if (msg.type() === "error") {
         const text = msg.text();
-        // Ignore known benign errors
         if (
           text.includes("Failed to load resource") ||
           text.includes("net::ERR_") ||
@@ -123,11 +121,9 @@ test.describe("Cross-page navigation and theme", () => {
     await page.goto("/");
     await page.waitForLoadState("domcontentloaded");
 
-    // Navigate to feed
     await page.locator('a[href="/feed"]').first().click();
     await page.waitForURL(/\/feed/);
 
-    // Go back
     await page.goBack();
     await page.waitForURL(/\/$/);
     expect(page.url()).toMatch(/\/$/);

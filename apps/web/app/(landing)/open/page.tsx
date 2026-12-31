@@ -5,7 +5,7 @@ import { getOpenStatsForPage, getOpenStatsFreshness } from "@/lib/open-stats";
 import { formatCurrency, formatTokens } from "@/lib/utils/format";
 import type { Metadata } from "next";
 
-export const revalidate = 3600; // keep snapshot age visible within an hour
+export const revalidate = 3600;
 
 export const metadata: Metadata = {
   title: { absolute: "Global AI Token Usage Statistics | Straude" },
@@ -26,9 +26,6 @@ export const metadata: Metadata = {
   },
 };
 
-/* -------------------------------------------------------------------------- */
-/*  Formatting helpers                                                         */
-/* -------------------------------------------------------------------------- */
 
 function fmtUsd(n: number): string {
   return `$${Math.round(n).toLocaleString("en-US")}`;
@@ -61,9 +58,6 @@ function serializeJsonLd(data: unknown): string {
     .replace(/\u2029/g, "\\u2029");
 }
 
-/* -------------------------------------------------------------------------- */
-/*  Page component                                                             */
-/* -------------------------------------------------------------------------- */
 
 export default async function OpenStatsPage() {
   const stats = await getOpenStatsForPage();
@@ -161,7 +155,6 @@ export default async function OpenStatsPage() {
 
       <main id="main-content" className="bg-background py-32 text-foreground md:py-40">
         <article className="mx-auto max-w-3xl px-6 md:px-8">
-          {/* ---- Header -------------------------------------------------- */}
           <h1 className="text-3xl font-bold tracking-tight md:text-4xl">
             AI Coding Usage Statistics
           </h1>
@@ -180,7 +173,6 @@ export default async function OpenStatsPage() {
                 : "Showing the latest successful snapshot."}
           </p>
 
-          {/* ---- Big Number Grid ----------------------------------------- */}
           <div className="mt-12 grid grid-cols-1 gap-6 sm:grid-cols-3">
             <StatCard label="Estimated Usage Cost" value={available ? fmtUsd(stats.totalSpend) : "—"} />
             <StatCard
@@ -194,7 +186,6 @@ export default async function OpenStatsPage() {
             />
           </div>
 
-          {/* ---- Spending Distribution ----------------------------------- */}
           <div className="mt-16 space-y-10 text-[0.9375rem] leading-relaxed text-foreground/80">
             {available && <section>
               <h2 className="text-lg font-bold text-foreground">
@@ -258,7 +249,6 @@ export default async function OpenStatsPage() {
               )}
             </section>}
 
-            {/* ---- Model Popularity -------------------------------------- */}
             {stats.models.length > 0 && (
               <section>
                 <h2 className="text-lg font-bold text-foreground">
@@ -289,7 +279,6 @@ export default async function OpenStatsPage() {
               </section>
             )}
 
-            {/* ---- CTA --------------------------------------------------- */}
             <section>
               <h2 className="text-lg font-bold text-foreground">
                 Track Your Own Usage
@@ -319,7 +308,6 @@ export default async function OpenStatsPage() {
               </p>
             </section>
 
-            {/* ---- Cross-links ------------------------------------------- */}
             <nav aria-label="Related pages" className="flex flex-wrap gap-4 text-sm">
               <Link href="/leaderboard" className="font-medium text-accent hover:underline">
                 Global Leaderboard →
@@ -332,7 +320,6 @@ export default async function OpenStatsPage() {
               </Link>
             </nav>
 
-            {/* ---- Last Updated ------------------------------------------ */}
             <div className="pt-4 text-xs text-muted">
               {available && <time data-open-stats-capture="" dateTime={stats.fetchedAt}>
                 Last successful capture: {updatedHuman}
@@ -347,9 +334,6 @@ export default async function OpenStatsPage() {
   );
 }
 
-/* -------------------------------------------------------------------------- */
-/*  StatCard — inline to avoid creating a separate component file              */
-/* -------------------------------------------------------------------------- */
 
 function StatCard({
   label,

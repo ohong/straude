@@ -1,13 +1,11 @@
 import { devices, expect, type Page } from "@playwright/test";
 
-/** Test browser environment only; app/SDK bot and consent guards stay enabled. */
 export const ANALYTICS_BROWSER_USE = {
   userAgent: devices["Desktop Chrome"].userAgent,
   launchOptions: { args: ["--disable-blink-features=AutomationControlled"] },
 };
 
 export async function configureAnalyticsBrowser(page: Page) {
-  // Chromium's UA override does not replace HeadlessChrome client-hint brands.
   const session = await page.context().newCDPSession(page);
   await session.send("Emulation.setUserAgentOverride", {
     userAgent: ANALYTICS_BROWSER_USE.userAgent,
@@ -19,7 +17,6 @@ export async function configureAnalyticsBrowser(page: Page) {
 }
 
 export async function assertAnalyticsBrowser(page: Page) {
-  // Check the real origin: client hints can be absent on about:blank.
   const markers = await page.evaluate(() => {
     const browser = navigator as Navigator & { userAgentData?: { brands?: { brand: string }[] } };
     return { webdriver: navigator.webdriver, userAgent: navigator.userAgent,

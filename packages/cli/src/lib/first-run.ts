@@ -23,8 +23,5 @@ export function markFirstRun(configDir: string = CONFIG_DIR): void {
       mode: 0o600,
     });
   } catch {
-    // Read-only home directory: skip marker write. Means we may re-fire
-    // cli_first_run on every invocation for this machine — annoying but never
-    // breaks the CLI.
   }
 }

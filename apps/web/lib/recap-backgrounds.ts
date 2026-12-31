@@ -74,7 +74,6 @@ export function getBackgroundById(id: string): RecapBackground {
   );
 }
 
-/** Color tokens for the recap card, swapped based on whether the background is dark. */
 export type RecapPalette = {
   overlay: string;
   text: string;

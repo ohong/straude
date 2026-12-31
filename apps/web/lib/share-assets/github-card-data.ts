@@ -70,7 +70,7 @@ export async function getGithubCardData(
   today.setHours(0, 0, 0, 0);
 
   const heatmapStart = new Date(today);
-  heatmapStart.setDate(heatmapStart.getDate() - 83); // 84 days including today
+  heatmapStart.setDate(heatmapStart.getDate() - 83);
 
   const thirtyDaysAgo = new Date(today);
   thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 29);
@@ -99,18 +99,15 @@ export async function getGithubCardData(
     queryLeaderboardRank("week", profile.id, null, supabase),
   ]);
 
-  // Contribution data for heatmap (84 days)
   const contribution_data = (recentRows ?? []).map((row) => ({
     date: row.date as string,
     cost_usd: Number(row.cost_usd),
   }));
 
-  // Active days in last 30
   const active_days_last_30 = (recentRows ?? []).filter(
     (row) => (row.date as string) >= thirtyDaysAgoStr
   ).length;
 
-  // Primary model from recent rows
   const primary_model = resolvePrimaryModel(recentRows ?? []);
 
   return {

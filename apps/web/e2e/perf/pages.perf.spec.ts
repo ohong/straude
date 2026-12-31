@@ -10,7 +10,6 @@ import {
   type RunMetrics,
 } from "./scorecard";
 
-// Optional historical targets; functional checks always run.
 const GATE = process.env.PERF_GATE === "1";
 
 type Targets = { profileUsername: string; postId: string };
@@ -38,7 +37,6 @@ async function measureRun(page: Page, url: string): Promise<RunMetrics> {
   const response = await page.goto(url, { waitUntil: "load" });
   expect(response?.ok(), `${url}: navigation failed`).toBeTruthy();
   await expect(page).toHaveURL(url);
-  // A fast login, onboarding redirect, or error document is not a page result.
   await expect(page.locator("#__perf-server-timing")).toBeAttached();
   await expect(page.getByText("Application error:", { exact: false })).toHaveCount(0);
   return page.evaluate(async () => {
@@ -54,7 +52,6 @@ async function measureRun(page: Page, url: string): Promise<RunMetrics> {
         for (const entry of list.getEntries()) last = entry.startTime;
       });
       po.observe({ type: "largest-contentful-paint", buffered: true });
-      // allow late LCP candidates (client-fetched content) to land
       setTimeout(() => {
         po.disconnect();
         resolve(last);
@@ -92,8 +89,6 @@ for (const target of PAGES) {
     const result = summarizePage(target.name, runs);
     results.push(result);
 
-    // LCP must exist: a page whose LCP never fires is a bug in the harness,
-    // not a pass. (Recorded above so the scorecard still includes the page.)
     expect(result.lcp, `${target.name}: no LCP entry recorded`).not.toBeNull();
   });
 }

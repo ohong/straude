@@ -35,7 +35,6 @@ export async function POST(request: Request) {
     return NextResponse.json({ status: "expired" });
   }
 
-  // Check if expired
   if (new Date(authCode.expires_at) < new Date()) {
     if (authCode.status === "pending" || authCode.status === "completed") {
       await supabase
@@ -72,7 +71,6 @@ export async function POST(request: Request) {
       return NextResponse.json({ status: "expired" });
     }
 
-    // Fetch username for the token payload
     const { data: user } = await supabase
       .from("users")
       .select("username")

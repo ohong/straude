@@ -58,7 +58,6 @@ const FALLBACK_COLORS = [
   inkColor(70),
 ];
 
-/** Colours keyed off the all-time ranking so a tool keeps its colour across windows and metrics. */
 export function toolColors(rankedTools: readonly string[]): Map<string, string> {
   const colors = new Map<string, string>();
   let fallbackIndex = 0;

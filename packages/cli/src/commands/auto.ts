@@ -63,7 +63,6 @@ function configureAutoPush(
     && (next.mechanism === "hooks" || previous.scheduler === next.scheduler);
   const rollbacks: (() => void)[] = [];
   try {
-    // Both schedulers share the wrapper, which removing the old scheduler deletes.
     if (previous && !sameInstallation) rollbacks.push(uninstallConfiguredAutoPush(previous));
     rollbacks.push(installConfiguredAutoPush(syncAccountKey(config), next));
     persistAutoPush(config, next);
@@ -73,7 +72,6 @@ function configureAutoPush(
       try {
         rollback();
       } catch {
-        // Preserve the original error and continue restoring earlier changes.
       }
     }
     throw error;
@@ -94,7 +92,7 @@ export function enableAutoPush(
     const next = {
       enabled: true,
       time: time ?? AUTO_PUSH_DEFAULT_TIME,
-      scheduler: detectScheduler(), // stored but not used for hooks
+      scheduler: detectScheduler(),
       mechanism: "hooks",
     } satisfies NonNullable<StraudeConfig["auto_push"]>;
     configureAutoPush(config, next);
@@ -110,7 +108,6 @@ export function enableAutoPush(
     return;
   }
 
-  // Scheduler mechanism (default)
   const resolvedTime = time ?? AUTO_PUSH_DEFAULT_TIME;
 
   if (process.platform === "win32") {
@@ -153,7 +150,6 @@ export function disableAutoPush(config: StraudeConfig): void {
     try {
       rollback();
     } catch {
-      // Preserve the configuration write failure.
     }
     throw error;
   }
@@ -180,7 +176,6 @@ export function autoCommand(subcommand: string | null): void {
     return;
   }
 
-  // Default: show status
   const config = loadConfig();
   if (!config) {
     console.log("Auto-push: disabled (not logged in)");

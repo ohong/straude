@@ -160,7 +160,6 @@ export function UsageChart({
     return metric === "cost" ? entry.cost : entry.totalTokens;
   };
 
-  // Layered series each start at zero; summing peaks would waste plot height.
   const peak = tools.reduce(
     (max, tool) =>
       days.reduce((inner, day) => Math.max(inner, valueFor(day, tool)), max),

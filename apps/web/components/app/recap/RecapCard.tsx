@@ -35,20 +35,16 @@ export function RecapCard({
         : "relative overflow-hidden"}
       style={{ borderRadius: 8 }}
     >
-      {/* Background gradient */}
       <div
         className="absolute inset-0"
         style={{ background: bg.css }}
       />
-      {/* Overlay for legibility */}
       <div
         className="absolute inset-0"
         style={{ backgroundColor: palette.overlay }}
       />
 
-      {/* Content */}
       <div className="relative p-8">
-        {/* Header */}
         <div className="flex items-start justify-between">
           <svg width="24" height="24" viewBox="0 0 32 32">
             <polygon points="6.4,0 25.6,0 32,32 0,32" fill="#DF561F" />
@@ -61,7 +57,6 @@ export function RecapCard({
         {data.highlight && <p className="mt-6 break-words text-xl font-semibold" style={{ color: palette.text }}>
           <Link href={`/post/${data.highlight.id}`}>{data.highlight.title}</Link>
         </p>}
-        {/* Hero stat */}
         <div className="mt-8">
           <p
             className={clsx(
@@ -80,7 +75,6 @@ export function RecapCard({
           </p>
         </div>
 
-        {/* Stats grid */}
         <div className="mt-8 grid grid-cols-3 gap-2 sm:gap-4">
           <div>
             <p
@@ -135,7 +129,6 @@ export function RecapCard({
           </div>
         </div>
 
-        {/* Model */}
         <p
           className="mt-6 text-xs font-medium"
           style={{ color: palette.textSubtle }}
@@ -143,7 +136,6 @@ export function RecapCard({
           {data.primary_model && `Powered by ${data.primary_model}`}
         </p>
 
-        {/* Contribution strip */}
         <div className="mt-6 flex gap-[3px]">
           {allDays.map((day) => (
             <div
@@ -158,7 +150,6 @@ export function RecapCard({
           ))}
         </div>
 
-        {/* Footer */}
         <div className="mt-6 flex items-center justify-between text-xs font-medium">
           <span style={{ color: palette.textMuted }}>@{data.username}</span>
           <span style={{ color: palette.textSubtle }}>straude.com</span>

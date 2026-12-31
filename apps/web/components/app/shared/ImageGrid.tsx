@@ -106,7 +106,6 @@ export function ImageGrid({ images, maxVisible = 5, onImageClick }: ImageGridPro
     );
   }
 
-  // 5+ images: tall left, 2x2 grid right with optional "+N" overlay
   return (
     <div className="mt-3 grid grid-cols-2 gap-1.5" style={{ height: "400px" }}>
       <button

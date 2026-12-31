@@ -1,7 +1,3 @@
-// ============================================
-// Straude — Shared TypeScript Types
-// ============================================
-
 export interface User {
   id: string;
   username: string | null;
@@ -57,7 +53,6 @@ export interface Post {
   images: string[];
   created_at: string;
   updated_at: string;
-  // Joined fields
   user?: User;
   daily_usage?: DailyUsage;
   kudos_count?: number;
@@ -127,13 +122,11 @@ export interface ContributionDay {
   has_post: boolean;
 }
 
-// Model breakdown for multi-source usage (Claude + Codex)
 export interface ModelBreakdownEntry {
   model: string;
   cost_usd: number;
 }
 
-// ccusage integration types
 export interface CcusageDailyEntry {
   date: string;
   agents?: string[];
@@ -154,9 +147,6 @@ export interface UsageCollectorMeta {
   ccusage_version?: string;
   ccusage_agents?: string[];
   pricing_mode?: string;
-  // Set when a row was repaired retroactively (legacy or previous native Codex inflation fix).
-  // Surfaced on the post card so kudos/comments stay attached but the user can
-  // see why their cost changed.
   repair?: string;
   previous_cost_usd?: number;
   previous_input_tokens?: number;
@@ -172,7 +162,6 @@ export interface UsageCollectorMeta {
   cost_before_claude_restore?: number;
 }
 
-// API response types
 export interface UsageSubmitResponse {
   results: Array<{
     date: string;

@@ -1,4 +1,3 @@
--- Membership shares a display name and progress. Posts keep their own audience.
 create table public.build_challenges (
   id uuid primary key default gen_random_uuid(),
   organizer_id uuid references public.users(id) on delete set null,
@@ -57,7 +56,6 @@ begin
       on conflict (organizer_id,start_date) do update set organizer_id = excluded.organizer_id returning id into target;
     action := 'join';
   end if;
-  -- Serialize capacity, submissions and departure within this group.
   select start_date into starts from public.build_challenges where id = target for update;
   if not found then raise exception 'This invitation is unavailable.'; end if;
   if action = 'leave' then
@@ -87,7 +85,6 @@ $$;
 revoke all on function public.update_build_challenge(text,uuid,uuid) from public,anon;
 grant execute on function public.update_build_challenge(text,uuid,uuid) to authenticated;
 
--- Straude account deletion soft-deletes the profile. Remove opt-ins at that transition.
 create function private.clear_build_challenge_memberships() returns trigger language plpgsql security definer set search_path = '' as $$
 begin
   delete from public.build_challenge_members where user_id = new.id;

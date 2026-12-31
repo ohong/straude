@@ -61,7 +61,6 @@ export function buildWorkspaceReport(input: WorkspaceReportInput, week: string |
         add(driver[side], model.cost_usd, model.total_tokens);
         drivers.set(key, driver);
       }
-      // Older collectors may not attribute all usage to models. Keep that gap visible.
       const attributedCost = agent.model_breakdown.reduce((n, m) => n + Number(m.cost_usd), 0);
       const attributedTokens = agent.model_breakdown.reduce((n, m) => n + Number(m.total_tokens), 0);
       if (agent.total_tokens > attributedTokens || agent.cost_usd > attributedCost + 0.000001) {
@@ -133,7 +132,6 @@ export function workspaceReportCsv(report: WorkspaceReport): string {
     }
   }
   return rows.map(row => row.map(value => {
-    // Quoting alone does not prevent formula execution in spreadsheet applications.
     const string = String(value);
     const safe = typeof value === "string" && /^[=+@\-\t\r]/.test(string) ? `'${string}` : string;
     return `"${safe.replaceAll('"', '""')}"`;

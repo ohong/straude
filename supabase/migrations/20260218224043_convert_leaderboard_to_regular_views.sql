@@ -1,11 +1,8 @@
-
--- Drop materialized views
 DROP MATERIALIZED VIEW IF EXISTS leaderboard_daily;
 DROP MATERIALIZED VIEW IF EXISTS leaderboard_weekly;
 DROP MATERIALIZED VIEW IF EXISTS leaderboard_monthly;
 DROP MATERIALIZED VIEW IF EXISTS leaderboard_all_time;
 
--- Recreate as regular views (real-time)
 CREATE VIEW leaderboard_daily AS
   SELECT u.id AS user_id,
     u.username,
@@ -74,7 +71,6 @@ CREATE VIEW leaderboard_all_time AS
   HAVING COALESCE(sum(d.cost_usd), 0::numeric) > 0::numeric
   ORDER BY COALESCE(sum(d.cost_usd), 0::numeric) DESC;
 
--- Remove the cron jobs (no longer needed)
 SELECT cron.unschedule('refresh-leaderboard-daily');
 SELECT cron.unschedule('refresh-leaderboard-weekly');
 SELECT cron.unschedule('refresh-leaderboard-monthly');

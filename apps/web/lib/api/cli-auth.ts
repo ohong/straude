@@ -8,17 +8,11 @@ interface JwtPayload {
   oiat?: number;
 }
 
-/**
- * If a verified token is older than this many days, the next CLI request
- * gets a fresh one returned in the X-Straude-Refreshed-Token response header.
- * This keeps active users from ever hitting the 30-day expiry cliff.
- */
 export const TOKEN_REFRESH_AFTER_DAYS = 7;
 
 export interface CliAuthResult {
   userId: string;
   username: string | null;
-  /** Set when the verified token is older than TOKEN_REFRESH_AFTER_DAYS. */
   refreshedToken: string | null;
 }
 
@@ -53,9 +47,6 @@ function sign(header: string, payload: string, secret: string): string {
     .replace(/=+$/, "");
 }
 
-/**
- * Create a signed JWT for CLI authentication.
- */
 export function createCliToken(userId: string, username: string | null, originalIat?: number): string {
   const secret = process.env.CLI_JWT_SECRET;
   if (!secret) throw new Error("CLI_JWT_SECRET not configured");
@@ -110,20 +101,10 @@ function decodeAndVerify(authHeader: string | null): JwtPayload | null {
   return decoded;
 }
 
-/**
- * Verify a CLI JWT from the Authorization header.
- * Returns the user_id (sub) if valid, null otherwise.
- */
 export function verifyCliToken(authHeader: string | null): string | null {
   return decodeAndVerify(authHeader)?.sub ?? null;
 }
 
-/**
- * Verify and, if the token is approaching expiry, mint a fresh one. CLI
- * routes attach `refreshedToken` to a response header so the CLI can rotate
- * its stored credential without the user ever seeing a "session expired"
- * error.
- */
 export function verifyCliTokenWithRefresh(authHeader: string | null): CliAuthResult | null {
   const decoded = decodeAndVerify(authHeader);
   if (!decoded) return null;
@@ -145,8 +126,6 @@ export function verifyCliTokenWithRefresh(authHeader: string | null): CliAuthRes
     try {
       refreshedToken = createCliToken(decoded.sub, username, originalIat);
     } catch {
-      // If we can't mint a refresh, the request still succeeds with the old
-      // token. The user just won't get the rotation this round.
       refreshedToken = null;
     }
   }

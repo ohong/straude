@@ -24,7 +24,6 @@ CREATE INDEX idx_device_usage_device ON public.device_usage(device_id);
 
 ALTER TABLE public.device_usage ENABLE ROW LEVEL SECURITY;
 
--- Users can only see/write their own device usage
 CREATE POLICY "Users can view own device usage" ON public.device_usage FOR SELECT USING (user_id = auth.uid());
 CREATE POLICY "Users can insert own device usage" ON public.device_usage FOR INSERT WITH CHECK (user_id = auth.uid());
 CREATE POLICY "Users can update own device usage" ON public.device_usage FOR UPDATE USING (user_id = auth.uid());

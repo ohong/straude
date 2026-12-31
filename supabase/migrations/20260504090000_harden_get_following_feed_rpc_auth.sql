@@ -1,4 +1,3 @@
--- Harden get_following_feed to prevent user impersonation via SECURITY DEFINER.
 CREATE OR REPLACE FUNCTION public.get_following_feed(
   p_user_id uuid,
   p_limit   int DEFAULT 20,
@@ -39,7 +38,6 @@ BEGIN
       USING ERRCODE = '42501';
   END IF;
 
-  -- Clamp the page size so a caller cannot request an unbounded result set.
   v_limit := LEAST(GREATEST(COALESCE(p_limit, 20), 1), 100);
 
   RETURN QUERY

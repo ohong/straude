@@ -1,4 +1,3 @@
--- One read-only snapshot. Return aggregate counts only.
 WITH calendar AS (
   SELECT date_trunc('day', now(), 'UTC') AS cutoff
 ), logged AS (

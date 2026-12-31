@@ -28,7 +28,6 @@ export const getAuthIdentity = cache(async (): Promise<AuthIdentity | null> => {
   if (!cookieStore.getAll().some(({ name }) => name.startsWith("sb-"))) return null;
 
   const supabase = await createClient();
-  // Keep the Auth server check before service-role reads of private user data.
   const { data, error } = await supabase.auth.getUser();
   const user = data?.user;
 

@@ -1,0 +1,8 @@
+{
+  "supabase/config.toml": "b4adb1519d3f3f6139e8141d17920d039fdc7ae90c359dbc09c5362ef0d92b0e",
+  "supabase/migrations/20260506120000_create_corrections_log.sql": "11da273693a99d46f841fa0ca9733077e108163f3c50e581b8e5183fb350ad22",
+  "supabase/migrations/20260506120100_repair_legacy_codex_inflation.sql": "014f771c9615e282197f758eddbe84f25586ca3ade6d319a662a6e0084b11315",
+  "supabase/migrations/20260506120200_repair_native_v1_codex_inflation.sql": "368793eb80acd22c7357b09144d7a743b9ad0b240c02398c9fdc09a4e0ac2ce3",
+  "supabase/migrations/20260507000000_restore_claude_costs_after_codex_repair.sql": "42baf99bc92ac73197f3d229029bb2f4ae75c9b36f21b1054c07174486a0ee1a",
+  "supabase/migrations/20260507000100_repair_codex_only_v3.sql": "6f17e5a4288b77cabfb5a820a64c5d387efe7b4f009193a866ffcefb58dfc5dc"
+}

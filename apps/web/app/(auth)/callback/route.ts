@@ -8,7 +8,6 @@ import { getServiceClient } from "@/lib/supabase/service";
 
 function authenticatedRedirect(url: string) {
   const response = NextResponse.redirect(url);
-  // The anonymous identity is linked at most once, before any account switch.
   response.cookies.delete(ACTIVATION_ANONYMOUS_COOKIE);
   return response;
 }
@@ -24,7 +23,6 @@ export async function GET(request: Request) {
     const supabase = await createClient();
     const { error } = await supabase.auth.exchangeCodeForSession(code);
     if (!error) {
-      // For GitHub OAuth: try to claim GitHub handle as Straude username
       const {
         data: { user },
       } = await supabase.auth.getUser();
@@ -75,7 +73,6 @@ export async function GET(request: Request) {
             .replace(/^_+|_+$/g, "")
             .slice(0, 20);
           if (/^[a-zA-Z0-9_]{3,20}$/.test(sanitized)) {
-            // Best-effort: if taken, onboarding will handle it
             await db
               .from("users")
               .update({ username: sanitized })
@@ -83,7 +80,6 @@ export async function GET(request: Request) {
           }
         }
 
-        // Send new users to onboarding instead of feed
         if (profile && !profile.onboarding_completed && next === "/feed") {
           return authenticatedRedirect(`${origin}/onboarding`);
         }

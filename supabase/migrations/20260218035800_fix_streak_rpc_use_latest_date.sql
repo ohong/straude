@@ -10,23 +10,18 @@ DECLARE
   has_usage BOOLEAN;
   latest_date DATE;
 BEGIN
-  -- Find the user's most recent usage date
   SELECT MAX(date) INTO latest_date
   FROM public.daily_usage
   WHERE user_id = p_user_id;
 
-  -- No usage at all
   IF latest_date IS NULL THEN
     RETURN 0;
   END IF;
 
-  -- If latest usage is more than 2 days old, streak is broken.
-  -- 2-day grace covers all timezone offsets (UTC-12 to UTC+14).
   IF latest_date < CURRENT_DATE - 2 THEN
     RETURN 0;
   END IF;
 
-  -- Count consecutive days backward from latest date
   current_date_check := latest_date;
   LOOP
     SELECT EXISTS(

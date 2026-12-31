@@ -5,13 +5,6 @@ import { getResend } from "@/lib/email/resend";
 import { createUnsubscribeToken } from "@/lib/email/unsubscribe";
 import NudgeEmail from "@/lib/email/nudge-email";
 
-/**
- * Cron job: send a single nudge email to users who signed up ~24 hours ago
- * but have never pushed usage data.
- *
- * Protected by CRON_SECRET (standard Vercel cron pattern).
- * Runs hourly; queries a 23-25h window so each user is caught exactly once.
- */
 export async function GET(request: NextRequest) {
   const authHeader = request.headers.get("authorization");
   const expected = process.env.CRON_SECRET;
@@ -40,10 +33,6 @@ export async function GET(request: NextRequest) {
   const windowStart = new Date(now.getTime() - 25 * 60 * 60 * 1000);
   const windowEnd = new Date(now.getTime() - 23 * 60 * 60 * 1000);
 
-  // Find users who:
-  // 1. Signed up between 23-25 hours ago
-  // 2. Have email_notifications enabled
-  // 3. Have NO rows in daily_usage
   const { data: candidates, error: queryError } = await loadAllPages((start, end) =>
     db.from("users")
       .select("id, username, daily_usage(id)")
@@ -85,7 +74,6 @@ export async function GET(request: NextRequest) {
   let nextIndex = 0;
 
   async function processUser(user: (typeof eligibleUsers)[number]) {
-    // Fetch email from Supabase Auth admin API
     const { data: authData } = await db.auth.admin.getUserById(user.id);
     const email = authData?.user?.email;
     if (!email) {

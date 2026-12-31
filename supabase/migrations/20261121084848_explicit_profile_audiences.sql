@@ -1,8 +1,5 @@
--- Existing profiles keep their audience. An unattended first sync stays private.
 alter table public.users alter column is_public set default false;
 
--- Only accepted relationships belong in follows. Existing feed, DM, and RLS
--- checks can continue treating a follow row as permission to read.
 create table public.follow_requests (
   id uuid primary key default gen_random_uuid(),
   follower_id uuid not null references public.users(id) on delete cascade,
@@ -24,8 +21,6 @@ alter table public.notifications drop constraint notifications_type_check;
 alter table public.notifications add constraint notifications_type_check
   check (type in ('follow','kudos','comment','mention','message','referral','follow_request'));
 
--- Lock the recipient while checking visibility, so a concurrent privacy change
--- cannot grant a new follow after the account has gone private.
 create function public.change_follow(p_actor uuid, p_target uuid, p_action text)
 returns text language plpgsql security invoker set search_path = '' as $$
 declare
@@ -76,7 +71,6 @@ begin
   if not found then raise exception 'Account unavailable'; end if;
   delete from public.follow_requests where id = p_request and following_id = p_owner
     returning follower_id into requester;
-  -- Repeated decisions and withdrawn requests cannot create new access.
   if found and p_approve then
     insert into public.follows(follower_id,following_id) values(requester,p_owner)
       on conflict (follower_id,following_id) do nothing;
@@ -88,7 +82,6 @@ revoke all on function public.change_follow(uuid,uuid,text),
 grant execute on function public.change_follow(uuid,uuid,text),
   public.review_follow_request(uuid,uuid,boolean) to service_role;
 
--- Account deletion keeps a tombstone in users, so ON DELETE alone is insufficient.
 create function public.clear_deleted_follow_requests() returns trigger
 language plpgsql security invoker set search_path = '' as $$
 begin

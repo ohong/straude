@@ -4,7 +4,6 @@ export function exceedsUsageLimit(request: object): boolean {
   return Buffer.byteLength(JSON.stringify(request)) > MAX_USAGE_BODY_BYTES;
 }
 
-/** Keep a day indivisible. Callers report oversized singletons separately. */
 export function partitionUsage<T>(request: { entries: T[] }): T[][] {
   const parts: T[][] = [];
   const overhead = Buffer.byteLength(JSON.stringify({ ...request, entries: [] }));

@@ -11,13 +11,9 @@ const DEFAULT_API_RETRIES = 2;
 const MAX_RETRY_DELAY_MS = 5_000;
 
 export interface ApiRequestOptions extends RequestInit {
-  /** Total wall-clock budget for the request, including retries and backoff. */
   timeoutMs?: number;
-  /** Absolute epoch deadline. The earlier of this and timeoutMs wins. */
   deadlineAt?: number;
-  /** Defaults to two for GET/HEAD and zero for mutation requests. */
   maxRetries?: number;
-  /** Non-2xx statuses whose JSON body is part of the caller's typed protocol. */
   acceptedStatuses?: readonly number[];
   onInteractiveLogin?: () => void;
   onAcceptedError?: (error: ApiHttpError) => void;
@@ -223,7 +219,6 @@ async function errorForResponse(
     message = apiErrorMessage(body) ?? message;
   } catch (error) {
     if (error instanceof ApiTimeoutError) throw error;
-    // Preserve the status fallback when the error body is not JSON.
   }
   if (response.status === 401) return new SessionExpiredError();
   if (response.status === 404) {
@@ -306,8 +301,6 @@ async function doRequest<T>(
     const skipRefresh = Symbol("authentication changed");
     try {
       updateConfig((current) => {
-        // A concurrent sign-in may have a new absolute lifetime even when its
-        // account is unchanged. A response from the old chain must not replace it.
         if (!current || syncAccountKey(current) !== accountKey
           || current.token !== requestToken) throw skipRefresh;
         return { ...current, token: refreshed };
@@ -330,9 +323,6 @@ export async function apiRequest<T>(
   try {
     return await doRequest<T>(config, path, options);
   } catch (error) {
-    // Usage submission holds the sync lease. Preserve the rejected sign-in
-    // even when the subsequent browser login fails before push sees a 401.
-    // Only a completed, accepted submission may clear this notice.
     if (error instanceof SessionExpiredError && (path === "/api/usage/submit" || /^\/api\/workspaces\/[^/]+\/sync$/.test(path))) {
       recordSyncHealth(config, "auth_required");
     }

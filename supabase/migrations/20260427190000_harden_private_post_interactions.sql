@@ -1,7 +1,3 @@
--- Tie post interaction visibility and writes to the parent post's visibility.
--- The original policies made comments, kudos, and comment reactions directly
--- readable through PostgREST even when the parent post was private.
-
 DROP POLICY IF EXISTS "Anyone can view kudos" ON public.kudos;
 CREATE POLICY "Anyone can view kudos on visible posts"
   ON public.kudos FOR SELECT

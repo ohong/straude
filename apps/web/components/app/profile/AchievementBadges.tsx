@@ -25,7 +25,6 @@ export function AchievementBadges({
 
   return (
     <div>
-      {/* Collapsed: compact emoji row with toggle */}
       <button
         onClick={() => setExpanded(!expanded)}
         className="flex items-center gap-2 rounded border border-border px-3 py-1.5 text-sm hover:bg-subtle transition-colors"
@@ -50,7 +49,6 @@ export function AchievementBadges({
         )}
       </button>
 
-      {/* Expanded: detail grid */}
       <AnimatePresence>
         {expanded && (
           <motion.div

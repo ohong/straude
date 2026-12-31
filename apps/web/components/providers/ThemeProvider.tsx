@@ -60,7 +60,6 @@ function persistThemePreference(theme: ThemePreference) {
 
     window.localStorage.setItem(THEME_STORAGE_KEY, theme);
   } catch {
-    // Ignore storage failures; the theme still applies for this session.
   }
 }
 

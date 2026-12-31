@@ -12,14 +12,10 @@ export async function runBundledCcusage(
   fixtureHome: string,
   sourceRoots: Record<string, string> = {},
 ) {
-  // The official launcher resolves the platform binary and repairs executable
-  // permissions when a package manager extracts it without execute bits.
   return promisify(execFile)(process.execPath, [launcher, ...args], {
     cwd: fixtureHome,
     timeout: 10_000,
     encoding: "utf8",
-    // An allowlist prevents inherited source overrides, XDG paths, configuration,
-    // and pricing caches from loading a developer's real usage into fixtures.
     env: {
       HOME: fixtureHome,
       USERPROFILE: fixtureHome,

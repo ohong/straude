@@ -156,7 +156,6 @@ export function parseCliArgs(args: string[]): ParsedCliArgs {
         options.version = true;
         break;
       case "--debug":
-        // Accepted as a backwards-compatible no-op for older scripts/invocations.
         options.debug = true;
         break;
       case "--non-interactive":

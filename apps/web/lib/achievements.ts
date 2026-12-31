@@ -354,13 +354,6 @@ function fetchIf<T>(condition: boolean, fn: () => PromiseLike<T>): Promise<T | n
   return condition ? Promise.resolve(fn()) : Promise.resolve(null);
 }
 
-/**
- * Check and award achievements for a user, filtered by trigger type.
- *
- * - "usage" trigger: called from POST /api/usage/submit
- * - "kudos" trigger: called from POST /api/posts/[id]/kudos (for both giver and post owner)
- * - "comment" trigger: called from POST /api/posts/[id]/comments (for both commenter and post owner)
- */
 export async function checkAndAwardAchievements(
   userId: string,
   trigger?: AchievementTrigger,
@@ -449,7 +442,6 @@ export async function checkAndAwardAchievements(
     syncCount: Number(usageRow?.sync_count ?? 0),
     verifiedSyncCount: Number(usageRow?.verified_sync_count ?? 0),
     syncsInFirstWeek: (firstWeekResult as FirstWeekStats | null)?.count ?? 0,
-    // Self-interactions (kudos/comments on own posts) are counted intentionally.
     kudosReceived: Number(socialRow?.kudos_received ?? 0),
     kudosSent: Number(socialRow?.kudos_sent ?? 0),
     commentsReceived: Number(socialRow?.comments_received ?? 0),

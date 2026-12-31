@@ -110,9 +110,7 @@ describe("buildUsageViewRows", () => {
         output_tokens: 50,
         cost_usd: 5,
         model_breakdown: [
-          // Exceeds row's input_tokens (100) and leaves cost remainder (2) and output remainder (50)
           { model: "gpt-6.2-sol", input_tokens: 999, output_tokens: 0, cost_usd: 3 },
-          // Ignored: empty model name
           { model: "", input_tokens: 10, cost_usd: 1 },
         ],
       }),
@@ -233,7 +231,6 @@ describe("summarizeUsage and rankTools", () => {
     expect(summary.cost).toBeCloseTo(42.5, 6);
     expect(summary.totalTokens).toBe(30_000);
     expect(summary.activeDays).toBe(2);
-    // cacheRead = 8300 + 16500 = 24800; allInput = 3000 + 24800 + 200 = 28000
     expect(summary.cacheHitRate).toBeCloseTo(24_800 / 28_000, 6);
     expect(summary.days.map((d) => d.date)).toEqual(["2026-11-23", "2026-11-24", "2026-11-25"]);
     expect(summary.days[0]).toEqual({ date: "2026-11-23", cost: 0, totalTokens: 0, byTool: new Map() });

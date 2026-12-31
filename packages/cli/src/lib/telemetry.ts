@@ -18,8 +18,6 @@ export function errorMessage(error: unknown): string {
   return "Unknown error";
 }
 
-// Error names, messages, and causes are untrusted. Only these fixed labels and
-// validated HTTP statuses become readable diagnostics; original stacks stay local.
 const ERROR_CATEGORIES = new Map([
   ["ApiHttpError", "api_http"],
   ["SessionExpiredError", "authentication_required"],
@@ -40,7 +38,6 @@ const SYSTEM_ERROR_CODES = new Set([
   "EACCES", "EPERM", "ENOENT", "ENOSPC", "EMFILE",
 ]);
 
-// These prefixes are authored by ccusage.ts, not extracted from collector stderr.
 const COLLECTOR_FAILURES = [
   ["ccusage timed out.", "collector_timeout"],
   ["ccusage exceeded the configured local scan deadline.", "collector_timeout"],
@@ -67,8 +64,6 @@ function errorDiagnostics(error: unknown) {
     && typeof status === "number" && Number.isInteger(status) && status >= 100 && status <= 599
     ? status
     : undefined;
-  // Node fetch wraps network errors in TypeError.cause. Keep only known errno
-  // codes; arbitrary cause messages and properties must not enter the payload.
   const candidates = error instanceof Error ? [error, error.cause] : [];
   const system_error_code = candidates
     .map((candidate) => candidate instanceof Error && "code" in candidate ? candidate.code : undefined)
@@ -119,8 +114,6 @@ export function reportCliException(
 ): void {
   const diagnostics = errorDiagnostics(error);
   const fingerprint = errorFingerprint(error, diagnostics);
-  // Use a fresh Error so PostHog retains Error Tracking metadata without reading
-  // the original message, causes, extra properties, or local source context.
   const sanitized = new Error(diagnostics.error_category);
   sanitized.name = diagnostics.error_name;
   sanitized.stack = `${sanitized.name}: ${sanitized.message}`;
@@ -141,7 +134,6 @@ export async function shutdownTelemetryWithTimeout(
   try {
     try {
       await Promise.race([
-        // Let the CLI exit before the SDK logs its own shutdown timeout.
         posthog._shutdown(timeoutMs * 2),
         new Promise<void>((resolve) => {
           timer = setTimeout(resolve, timeoutMs);
@@ -149,7 +141,6 @@ export async function shutdownTelemetryWithTimeout(
         }),
       ]);
     } catch {
-      // Telemetry must never change a command's result or exit code.
     }
   } finally {
     if (timer) clearTimeout(timer);

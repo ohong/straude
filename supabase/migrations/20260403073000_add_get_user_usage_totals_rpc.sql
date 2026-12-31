@@ -1,5 +1,3 @@
--- Fast per-user usage totals for app chrome and profile surfaces.
--- Prevents transferring full daily_usage history to the app server.
 CREATE OR REPLACE FUNCTION public.get_user_usage_totals(p_user_id uuid)
 RETURNS TABLE (
   total_cost numeric,

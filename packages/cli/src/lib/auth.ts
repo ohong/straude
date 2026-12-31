@@ -22,9 +22,9 @@ const LOCK_RETRY_MS = 25;
 
 interface AutoPushConfig {
   enabled: boolean;
-  time: string; // "HH:MM"
+  time: string;
   scheduler: "launchd" | "cron";
-  mechanism?: "scheduler" | "hooks"; // defaults to "scheduler" for existing configs
+  mechanism?: "scheduler" | "hooks";
 }
 
 export interface StraudeConfig {
@@ -37,13 +37,7 @@ export interface StraudeConfig {
   usage_protocol_v2_migration_through?: string;
   previous_device_id_migrated_at?: string;
   codex_native_repair_completed_at?: string;
-  // Set after the one-time 30-day backfill that re-collects Codex sessions with
-  // the last_token_usage accounting fix. Distinct from the older repair flag
-  // because users who already ran that repair can still have inflated rows.
   codex_native_last_token_usage_repair_completed_at?: string;
-  // ccusage version that produced the last full-window push. A newer installed
-  // ccusage re-submits the whole backfill window so its corrected counts can
-  // replace rows written by an older collector (the server permits this).
   ccusage_version_pushed?: string;
   device_id?: string;
   device_name?: string;
@@ -209,22 +203,18 @@ function atomicWriteConfig(config: StraudeConfig): void {
         closeSync(directory);
       }
     } catch {
-      // Windows and some filesystems do not support fsync on directories.
     }
   } finally {
     if (fd !== undefined) {
       try {
         closeSync(fd);
       } catch {
-        // Preserve the original write error.
       }
     }
     try {
       unlinkSync(temporary);
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
-        // The destination rename already succeeded or the original error is
-        // more useful than a temporary-file cleanup failure.
       }
     }
   }

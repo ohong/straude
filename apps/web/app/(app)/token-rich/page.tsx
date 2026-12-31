@@ -6,7 +6,7 @@ import { createClient } from "@/lib/supabase/server";
 import { getAuthIdentity } from "@/lib/supabase/auth";
 import type { Metadata } from "next";
 
-export const revalidate = 300; // revalidate every 5 minutes
+export const revalidate = 300;
 
 const DESCRIPTION =
   "Companies fueling unlimited AI spend for their engineers. Verified policies, public sources.";

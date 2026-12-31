@@ -1,6 +1,4 @@
--- Row locks on the account require UPDATE on at least one column.
 GRANT SELECT (id, deleted_at, timezone), UPDATE (updated_at) ON public.users TO service_role;
--- recalculate_user_level runs with the caller's privileges.
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.user_levels TO service_role;
 
 CREATE OR REPLACE FUNCTION public.recalculate_user_level(p_user_id uuid)
@@ -27,7 +25,6 @@ BEGIN
     RETURN NULL;
   END IF;
 
-  -- Gracefully handle invalid timezone values by falling back to UTC
   BEGIN
     user_today := (now() AT TIME ZONE user_tz)::date;
   EXCEPTION WHEN OTHERS THEN
@@ -161,7 +158,6 @@ DECLARE
   v_possible_duplicate_device_id UUID;
   v_candidate_status TEXT;
 BEGIN
-  -- Concurrent submissions can share this lock. Account deletion takes FOR UPDATE.
   PERFORM FROM public.users WHERE id = p_user_id AND deleted_at IS NULL FOR KEY SHARE;
   IF NOT FOUND THEN
     RAISE EXCEPTION 'Account unavailable' USING ERRCODE = '42501';
@@ -224,8 +220,6 @@ BEGIN
     );
   END IF;
 
-  -- A pending candidate blocks the device until it is merged or resolved. Each
-  -- blocked date adds token-only evidence; proof merges the pair in place.
   LOOP
     SELECT candidate.id
     INTO v_reconciliation_candidate_id
@@ -378,8 +372,6 @@ BEGIN
           v_canonical_device_id, v_possible_duplicate_device_id
         );
       IF v_reconciliation_candidate_id IS NOT NULL THEN
-        -- Token-identical overlap may merge a pending pair. User decisions
-        -- remain separate while their evidence is refreshed.
         v_candidate_status := public.apply_usage_device_overlap_evidence(
           p_user_id,
           v_reconciliation_candidate_id,
@@ -415,10 +407,6 @@ BEGIN
   FOR UPDATE;
   v_action := CASE WHEN FOUND THEN 'updated' ELSE 'created' END;
 
-  -- Fence every deletion target as well as the incoming sources below. A
-  -- partial authoritative snapshot can omit a source from a newer collector;
-  -- partitioned replacement can also implicitly remove a legacy source.
-  -- Lock the device-day inventory before evaluating either deletion predicate.
   PERFORM 1 FROM public.usage_agent_daily
   WHERE user_id = p_user_id AND date = v_date
     AND device_id = v_canonical_device_id
@@ -450,8 +438,6 @@ BEGIN
     );
   END IF;
 
-  -- Decide the whole date before writing any agent. A skipped component must
-  -- never be reported as committed or seal the CLI's contiguous watermark.
   FOR v_agent IN
     SELECT value FROM jsonb_array_elements(p_entry -> 'agents')
   LOOP
@@ -470,8 +456,6 @@ BEGIN
     END IF;
 
     IF v_agent ->> 'agent' = 'legacy-unpartitioned' THEN
-      -- The old server can write after the migration backfill. Compare its
-      -- current device total, so a stale legacy retry cannot erase those writes.
       SELECT cost_usd, input_tokens, output_tokens, reasoning_output_tokens,
         cache_creation_tokens, cache_read_tokens, total_tokens,
         (
@@ -495,9 +479,6 @@ BEGIN
       v_existing_collector := v_existing_agent.collector;
     END IF;
 
-    -- Check collector provenance before any override or monotonic-growth rule.
-    -- An older snapshot can contain the very overcount a newer collector fixed.
-    -- Keep the whole date unchanged, including otherwise valid new sources.
     IF FOUND
       AND p_source = 'cli'
       AND v_existing_collector ->> 'name' = 'ccusage'
@@ -521,13 +502,8 @@ BEGIN
     IF FOUND AND NOT (
       v_authoritative
       OR (v_legacy_authoritative AND v_agent ->> 'agent' = 'legacy-unpartitioned')
-      -- Trusted complete source snapshots may reprice or redistribute tokens.
-      -- Total tokens measures snapshot progress; prices and categories do not.
       OR (v_trusted_partitioned_snapshot
         AND (v_agent ->> 'total_tokens')::BIGINT >= v_existing_agent.total_tokens)
-      -- A newer ccusage collector is the source of truth for rows an older one
-      -- wrote, even when the corrected snapshot is smaller. An unparseable or
-      -- missing stored version counts as older.
       OR (v_trusted_partitioned_snapshot
         AND COALESCE(
           public.usage_collector_version(v_existing_collector ->> 'version'),

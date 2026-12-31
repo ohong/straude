@@ -91,7 +91,6 @@ function isV2Request(value: unknown): boolean {
 }
 
 function isLegacyProtocolSunset(): boolean {
-  // Retire v1 only after a compatible CLI is published and adoption is verified.
   const configured = process.env.STRAUDE_USAGE_V1_CUTOFF;
   if (!configured || !/^\d{4}-\d{2}-\d{2}$/.test(configured)) return false;
   const cutoff = Date.parse(`${configured}T00:00:00Z`);
@@ -668,8 +667,6 @@ export async function POST(request: Request): Promise<NextResponse> {
     usageRequest = adapted.request;
   }
 
-  // CLI usage must come from a ccusage release at or above the floor. Web
-  // imports are pasted ccusage JSON with no version, so they are exempt.
   if (
     usageRequest.source === "cli"
     && !isSupportedCcusageVersion(usageRequest.collector.version)
@@ -771,7 +768,6 @@ export async function POST(request: Request): Promise<NextResponse> {
     }, { status, headers });
   }
 
-  // Keep the legacy response contract until current clients adopt protocol v2.
   const response: UsageSubmitResponse = { results };
   return NextResponse.json(response, { headers });
 }

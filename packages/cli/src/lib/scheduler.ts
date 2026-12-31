@@ -203,7 +203,6 @@ function attemptRollback(action: () => void): void {
   try {
     action();
   } catch {
-    // Preserve the original failure and continue with other rollback steps.
   }
 }
 

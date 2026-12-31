@@ -1,4 +1,3 @@
--- This chart aggregates estimated API-equivalent usage value, not customer revenue.
 CREATE FUNCTION public.admin_usage_value_concentration()
 RETURNS TABLE (
   segment text,

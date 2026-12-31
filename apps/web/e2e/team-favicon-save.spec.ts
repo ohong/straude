@@ -21,8 +21,6 @@ const test = base.extend<object, { cachedIcons: CachedIcons }>({
     };
     const created: string[] = [];
     try {
-      // Keep both objects until the worker finishes. The local Storage backend
-      // removes empty parent directories when it deletes the last object.
       for (const format of ["svg", "png"] as const) {
         const bytes = format === "svg"
           ? Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 64" width="128" height="64"><rect width="128" height="64" fill="#DF561F"/></svg>')

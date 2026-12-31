@@ -17,7 +17,6 @@ const WEEK_COLS = ["week_0", "week_1", "week_2", "week_3", "week_4"] as const;
 
 function cellColor(pct: number | null, isDark: boolean): string {
   if (pct === null || pct === 0) return "transparent";
-  // Accent color (#DF561F) with opacity proportional to retention %
   const opacity = Math.min(pct / 100, 1) * (isDark ? 0.6 : 0.45);
   return `rgba(223, 86, 31, ${opacity})`;
 }

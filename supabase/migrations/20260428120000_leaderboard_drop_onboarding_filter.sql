@@ -1,10 +1,3 @@
--- The leaderboard is public — viewable to logged-out website visitors. The
--- `onboarding_completed` column is not in the column-level grant on
--- `public.users` for anon/authenticated (see 20260413034500), so the
--- `security_invoker` views error with `permission denied for table users`
--- and the page silently renders "No entries yet." Drop the predicate; the
--- public-visibility filter (`is_public = true`) is sufficient.
-
 CREATE OR REPLACE VIEW public.leaderboard_all_time
 WITH (security_invoker = on) AS
 SELECT

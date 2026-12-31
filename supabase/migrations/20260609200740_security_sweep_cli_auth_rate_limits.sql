@@ -1,8 +1,3 @@
--- Security sweep: close CLI device-flow token hijacking and add durable API rate limits.
-
--- Expire legacy login codes because the protocol now requires per-flow secrets
--- that older rows do not have. These are short-lived, one-time login artifacts,
--- not durable user credentials.
 UPDATE public.cli_auth_codes
 SET status = 'expired'
 WHERE status <> 'expired';

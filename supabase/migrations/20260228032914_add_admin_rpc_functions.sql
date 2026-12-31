@@ -1,5 +1,3 @@
-
--- admin_cumulative_spend: daily totals with running cumulative sum
 CREATE OR REPLACE FUNCTION admin_cumulative_spend()
 RETURNS TABLE(date date, daily_total numeric, cumulative_total numeric)
 LANGUAGE sql
@@ -16,7 +14,6 @@ AS $$
   ORDER BY d.date;
 $$;
 
--- admin_top_users: top users by total spend
 CREATE OR REPLACE FUNCTION admin_top_users(p_limit int DEFAULT 20)
 RETURNS TABLE(
   user_id uuid,
@@ -49,7 +46,6 @@ AS $$
   LIMIT p_limit;
 $$;
 
--- admin_activation_funnel: stage counts for user activation
 CREATE OR REPLACE FUNCTION admin_activation_funnel()
 RETURNS TABLE(stage text, count bigint)
 LANGUAGE sql
@@ -70,7 +66,6 @@ AS $$
   ) sub;
 $$;
 
--- admin_growth_metrics: daily signups with cumulative total
 CREATE OR REPLACE FUNCTION admin_growth_metrics()
 RETURNS TABLE(date date, signups bigint, cumulative_users bigint)
 LANGUAGE sql
@@ -92,7 +87,6 @@ AS $$
   ORDER BY d.date;
 $$;
 
--- Restrict to service_role only
 REVOKE EXECUTE ON FUNCTION admin_cumulative_spend() FROM anon, authenticated;
 REVOKE EXECUTE ON FUNCTION admin_top_users(int) FROM anon, authenticated;
 REVOKE EXECUTE ON FUNCTION admin_activation_funnel() FROM anon, authenticated;

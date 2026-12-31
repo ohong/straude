@@ -1,5 +1,3 @@
-
--- Create the function with the name the code expects
 CREATE OR REPLACE FUNCTION calculate_user_streak(p_user_id UUID)
 RETURNS INTEGER AS $$
 DECLARE

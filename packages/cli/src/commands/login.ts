@@ -26,7 +26,6 @@ function openBrowser(url: string): void {
   try {
     parsed = new URL(url);
   } catch {
-    // malformed URL — caller already prints it for manual fallback, no spawn needed
     return;
   }
 
@@ -55,10 +54,8 @@ function openBrowser(url: string): void {
     });
     child.unref();
     child.on("error", () => {
-      // ignore errors — user can open the URL manually
     });
   } catch {
-    // ignore errors — user can open the URL manually
   }
 }
 
@@ -67,9 +64,7 @@ function sleep(ms: number): Promise<void> {
 }
 
 export interface LoginOptions {
-  /** Reject before opening a browser when invoked by a background process. */
   requireInteractive?: boolean;
-  /** Useful for remote terminals where the URL must be opened manually. */
   openBrowser?: boolean;
 }
 
@@ -196,8 +191,6 @@ async function runLoginFlow(apiUrl: string, options: LoginOptions): Promise<void
 
       const username = pollRes.username ?? "";
       if (username) {
-        // Alias the pre-login machine UUID to the username so the user's
-        // anonymous CLI events get attributed to their account.
         posthog.alias({ distinctId: username, alias: getMachineId() });
         posthog.identify({ distinctId: username, properties: { username } });
       }
@@ -217,7 +210,6 @@ async function runLoginFlow(apiUrl: string, options: LoginOptions): Promise<void
       throw new LoginCommandError("Login code expired. Run `straude login` to get a new one.");
     }
 
-    // Still pending, continue polling
     process.stdout.write(".");
   }
 

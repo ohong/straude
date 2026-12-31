@@ -30,7 +30,6 @@ export async function resolveTeamFavicon(rawUrl: string): Promise<ResolveTeamFav
     }
     if (cached?.retry_after && new Date(cached.retry_after).getTime() > Date.now()) return fallback;
 
-    // Existing PNGs remain valid without a refresh or a metadata backfill migration.
     const legacyPath = `${domain}.png`;
     const { data: legacyExists } = await bucket.exists(legacyPath);
     if (legacyExists) {
@@ -41,7 +40,6 @@ export async function resolveTeamFavicon(rawUrl: string): Promise<ResolveTeamFav
     const favicon = await discoverFavicon(new URL(teamUrl), controller.signal);
     if (!favicon) {
       const miss = { domain, object_path: null, retry_after: new Date(Date.now() + NEGATIVE_CACHE_MS).toISOString() };
-      // A slower failed lookup cannot overwrite a concurrent successful result.
       await db.from("team_favicon_cache").upsert(miss, { ignoreDuplicates: true });
       await db.from("team_favicon_cache").update({ retry_after: miss.retry_after })
         .eq("domain", domain).is("object_path", null);
