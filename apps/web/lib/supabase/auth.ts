@@ -1,3 +1,4 @@
+import { cookies } from "next/headers";
 import { cache } from "react";
 import { getServiceClient } from "./service";
 import { createClient } from "./server";
@@ -23,6 +24,9 @@ export type AuthContext = {
 };
 
 export const getAuthIdentity = cache(async (): Promise<AuthIdentity | null> => {
+  const cookieStore = await cookies();
+  if (!cookieStore.getAll().some(({ name }) => name.startsWith("sb-"))) return null;
+
   const supabase = await createClient();
   // Keep the Auth server check before service-role reads of private user data.
   const { data, error } = await supabase.auth.getUser();

@@ -26,22 +26,37 @@ export async function GET() {
   }
 
   const service = getServiceClient();
-
-  const [{ data: topUsers }, { data: following }, usageTotals] = await Promise.all([
+  const [{ data: topUsers }, { suggested, usageTotals }] = await Promise.all([
     supabase
       .from("leaderboard_weekly")
       .select("user_id, username, avatar_url, total_cost")
       .order("total_cost", { ascending: false })
       .limit(5),
+    loadSuggestionsAndUsage(supabase, service, user.id),
+  ]);
+
+  return NextResponse.json({
+    suggested,
+    topUsers: (topUsers ?? []) as RightSidebarTopUser[],
+    totalOutputTokens: usageTotals.totalTokens,
+  });
+}
+
+async function loadSuggestionsAndUsage(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  service: ReturnType<typeof getServiceClient>,
+  userId: string,
+) {
+  const [{ data: following }, usageTotals] = await Promise.all([
     supabase
       .from("follows")
       .select("following_id")
-      .eq("follower_id", user.id),
-    loadUsageTotals(supabase, user.id),
+      .eq("follower_id", userId),
+    loadUsageTotals(supabase, userId),
   ]);
 
   const followingIds = following?.map((f) => f.following_id) ?? [];
-  const excludeIds = [user.id, ...followingIds];
+  const excludeIds = [userId, ...followingIds];
   const excludeFilter = `(${excludeIds.join(",")})`;
 
   const [{ data: pinnedUsers }, { data: recentlyActive }, { data: newSignups }] =
@@ -110,9 +125,5 @@ export async function GET() {
   const organicLimit = Math.max(0, 5 - pinnedList.length);
   const suggested = [...merged.slice(0, organicLimit), ...pinnedList].slice(0, 5);
 
-  return NextResponse.json({
-    suggested,
-    topUsers: (topUsers ?? []) as RightSidebarTopUser[],
-    totalOutputTokens: usageTotals.totalTokens,
-  });
+  return { suggested, usageTotals };
 }
