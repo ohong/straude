@@ -92,13 +92,15 @@ Run tests:
 
 ```bash
 bun --cwd apps/web test                  # runtime (local HTTP transport and native image processing)
-bun --cwd apps/web test:integration      # integration (vitest + real Supabase)
+bun run --cwd apps/web --env-file=.env.local test:integration  # integration (vitest + real Supabase)
 (cd apps/web && bunx playwright install chromium webkit)  # First time only
 bun --cwd apps/web test:e2e              # Playwright
 bun --cwd packages/cli test              # built CLI, native collector, HTTP and disk integration
 ```
 
-Integration tests in `apps/web/__tests__/integration/` exercise the real route handlers against a real local Supabase stack — full migration history, real Postgres, real PostgREST, real CLI JWT signing. Avoid `vi.mock` in this directory; that's the whole point. Start the stack with `bun run local:up` (or `bunx supabase start`) before running them. This suite is optional and clears its test database. Never point it at a shared database. See `apps/web/__tests__/integration/usage-submit.test.ts` for the pattern.
+Integration tests in `apps/web/__tests__/integration/` exercise the real route handlers against a real local Supabase stack — full migration history, real Postgres, real PostgREST, real CLI JWT signing. Avoid `vi.mock` in this directory; that's the whole point. See `apps/web/__tests__/integration/usage-submit.test.ts` for the pattern.
+
+The optional integration suite resets the database. Use a disposable local stack. Run `bun run local:stack:setup --runtime native` first. For legacy Docker, run `bun run local:up` and omit `--env-file=.env.local` from the test command.
 
 ## Code Style
 

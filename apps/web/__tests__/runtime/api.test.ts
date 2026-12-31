@@ -28,6 +28,9 @@ import { getServiceClient } from "@/lib/supabase/service";
 import { mentionsToMarkdownLinks, parseMentions } from "@/lib/utils/mentions";
 import { buildHeatmapGrid } from "@/lib/share-assets/heatmap";
 
+vi.mock("next/headers", () => ({
+  cookies: async () => ({ getAll: () => [{ name: "sb-test-auth-token", value: "test" }] }),
+}));
 vi.mock("@/lib/admin", () => ({ isAdmin: () => true }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: vi.fn() }));
 vi.mock("@/lib/supabase/service", () => ({ getServiceClient: vi.fn() }));
