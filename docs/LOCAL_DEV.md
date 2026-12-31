@@ -39,8 +39,10 @@ For integration tests that use custom endpoints, supply both
 
 Database integration and browser tests require the local Supabase stack. Run them on demand from the repo root. `bun run ci` skips both suites.
 
+The integration suite resets the database. Use a disposable native stack from [Quick Start](#quick-start). For the legacy Docker stack, omit `--env-file=.env.local`.
+
 ```bash
-bun run --cwd apps/web test:integration  # database integration
+bun run --cwd apps/web --env-file=.env.local test:integration  # database integration
 bun run --cwd apps/web test:e2e:core     # core browser journeys
 bun run --cwd apps/web test:e2e          # full browser suite
 ```

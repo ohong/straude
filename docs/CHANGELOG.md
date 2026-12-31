@@ -41,6 +41,7 @@ Published CLI 0.3.0 includes private workspace sync and requires ccusage 20.0.26
 
 ### Fixed
 
+- Local integration tests retry transient Auth failures and wait for usage submission jobs before clearing fixtures.
 - Retrying a split CLI sync skips unchanged days that already synced and sends any newer usage.
 - CLI sync shows permanently rejected dates and reasons even when another date fails to retry.
 - The CLI chart uses the same seven days as the weekly total in your profile time zone.
