@@ -335,7 +335,7 @@ describe("local Antigravity, Gemini CLI, and OpenCode collectors", () => {
       expect(formatDetectedSources(detected)).toBe("Antigravity, Gemini CLI, OpenCode");
 
       // Conservative pricing checks
-      expect(estimateLocalModelCostUsd("gemini-4-neon-high", { inputTokens: 1_000_000, outputTokens: 100_000, reasoningOutputTokens: 0, cacheCreationTokens: 0, cacheReadTokens: 0 })).toBe(0);
+      expect(estimateLocalModelCostUsd("gemini-4-neon-high", { inputTokens: 1_000_000, outputTokens: 100_000, reasoningOutputTokens: 0, cacheCreationTokens: 0, cacheReadTokens: 0 })).toBe(4.5);
       expect(estimateLocalModelCostUsd("deepseek-v4.1-flash-free", { inputTokens: 1_000_000, outputTokens: 100_000, reasoningOutputTokens: 0, cacheCreationTokens: 0, cacheReadTokens: 0 })).toBe(0);
       expect(estimateLocalModelCostUsd("gemini-2.5-pro", { inputTokens: 800, outputTokens: 100, reasoningOutputTokens: 50, cacheCreationTokens: 0, cacheReadTokens: 200 })).toBeGreaterThan(0);
 
@@ -343,7 +343,7 @@ describe("local Antigravity, Gemini CLI, and OpenCode collectors", () => {
       const ag = collectAntigravityUsage(opts).get("2026-07-09")!;
       expect(ag.totalTokens).toBe(161_700);
       expect(ag.models).toEqual(["claude-sonnet-4-6-high", "gemini-4-neon-high"]);
-      expect(ag.modelBreakdown.find((m) => m.model === "gemini-4-neon-high")!.cost_usd).toBe(0);
+      expect(ag.modelBreakdown.find((m) => m.model === "gemini-4-neon-high")!.cost_usd).toBeCloseTo(0.006075, 9);
       expect(ag.modelBreakdown.find((m) => m.model === "claude-sonnet-4-6-high")!.cost_usd).toBeCloseTo(0.465, 6);
 
       const gem = collectGeminiCliUsage(opts).get("2026-07-09")!;

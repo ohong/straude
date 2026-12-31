@@ -1,5 +1,7 @@
 import type { AgentUsageComponent } from "@straude/shared/usage-protocol";
 
+export const WORKSPACE_COLLECTION_SCOPE = "Connected sources include Antigravity, Gemini CLI, and OpenCode. For these tools, tokens count even when the price is unknown and the estimate is $0. Missing local logs can leave a received day incomplete.";
+
 interface ReportSource {
   id: string; user_id: string; start_date: string;
   first_sync_at: string | null; last_received_at: string | null; revoked_at: string | null;
@@ -114,7 +116,7 @@ export function workspaceReportCsv(report: WorkspaceReport): string {
     ["period", "through", "", "", report.period.through, report.period.previous_through, "UTC date"],
     ["period", "incomplete_week", "", "", String(report.period.incomplete), "", "boolean"],
     ["metadata", "generated_at", "", "", report.generated_at, "", "UTC timestamp"],
-    ["metadata", "collection_scope", "", "", "Locally available priced usage; unpriced external models may be omitted. A received day does not prove complete activity.", "", "limitation"],
+    ["metadata", "collection_scope", "", "", WORKSPACE_COLLECTION_SCOPE, "", "limitation"],
     ["total", "estimated_value", "", "", report.current.estimated_value_usd, report.previous.estimated_value_usd, "estimated value USD at API prices; actual billed charges unknown"],
     ["total", "tokens", "", "", report.current.tokens, report.previous.tokens, "tokens"],
     ["participation", "contributors", "", "", report.contributors.current, report.contributors.previous, "people with received days, including zero usage"],

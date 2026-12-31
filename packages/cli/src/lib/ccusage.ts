@@ -988,9 +988,29 @@ export function mergeLocalUsage(
           existingAgents[index] = localAgent;
           usedLocalAgents.add("antigravity");
         }
+      } else {
+        // ccusage can drop just the unpriced models from a mixed day. Only
+        // use the local snapshot if it covers the entire priced breakdown.
+        const existing = existingAgents[index]!;
+        if (localAgent.totalTokens <= existing.totalTokens) continue;
+        const localModels = new Map(localAgent.modelBreakdown.map((m) => [m.model, m]));
+        if (!existing.modelBreakdown.every((m) => localModels.get(m.model)?.totalTokens === m.totalTokens)) continue;
+        if (localAgent.agent === "opencode") {
+          // OpenCode records costs itself, including explicit zeroes.
+          existingAgents[index] = localAgent;
+          usedLocalAgents.add("opencode");
+        } else {
+          // Keep live prices on overlapping Gemini models.
+          for (const model of existing.modelBreakdown) localModels.set(model.model, model);
+          const modelBreakdown = [...localModels.values()];
+          existingAgents[index] = {
+            ...localAgent,
+            modelBreakdown,
+            costUSD: modelBreakdown.reduce((sum, m) => sum + m.cost_usd, 0),
+          };
+          usedLocalAgents.add("gemini");
+        }
       }
-      // For opencode and gemini, preserve ccusage's priced entry when already
-      // present to avoid double-counting and keep live LiteLLM pricing.
     }
     if (existingAgents.length > 0) {
       byDate.set(date, existingAgents);

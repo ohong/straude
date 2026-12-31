@@ -1,5 +1,11 @@
 # Architecture & Design Decisions
 
+## Count supplemental local usage alongside ccusage (2026-12-31)
+
+**Decision:** Read-only collectors for Antigravity, Gemini CLI, and OpenCode supplement ccusage. Personal syncs count toward leaderboards and streaks. Already connected work sources include all three tools under the existing sharing dates and stay private.
+
+**Pricing:** Keep recorded OpenCode costs, including zero. Otherwise use published API rates and count tokens at $0 for free or unknown models. This updates the September exclusion rule for these collectors. Claude Code and Codex pricing checks are unchanged.
+
 ## Move pull request checks off GitHub Actions (2026-12-25)
 
 **Decision:** Use Vercel preview builds and `bun run ci` on the owner's Mac mini for pull requests. Keep release publishing and other non-CI workflows on GitHub Actions.
@@ -74,7 +80,7 @@ The review compares matching elapsed weekdays in UTC. It uses the personal daily
 
 **Decision:** Use UTC Monday-start weeks for private reports. The current week ends at today; its comparison ends on the corresponding weekday of the previous week. Explicitly label the current day and week incomplete. Count people with any received day, including a recorded zero, as contributors. Show total change alongside change for people represented in both periods and counts of new/absent contributors. This avoids implying that participation growth means every person changed behavior. The same-contributor comparison can still have unequal coverage; the report says so.
 
-**Coverage:** Count received versus expected source days from consent through removal, including weekends, and distinguish no source, no receipt, stale receipt, and stale data dates. Retained contributions remain part of historical reports after removal. A receipt confirms locally recorded priced usage only: missing local logs and unpriced external models limit completeness. A source cannot silently replace positive token counts with smaller snapshots; restore its logs to retry. Explicit collector corrections remain separate work.
+**Coverage:** Count received versus expected source days from consent through removal, including weekends, and distinguish no source, no receipt, stale receipt, and stale data dates. Retained contributions remain part of historical reports after removal. A receipt confirms that the source sent a snapshot. Missing local logs can leave it incomplete. A source cannot silently replace positive token counts with smaller snapshots; restore its logs to retry. Explicit collector corrections remain separate work.
 
 **Export:** Screen and CSV use one authorized snapshot and aggregation function with identical filters and boundaries. All dollar columns state estimated API-price value; actual billing remains unknown. Export aggregate tool/model figures and participation counts, without employee rankings. Escape spreadsheet formulas in collector labels. Personal recap improvements remain authenticated, while existing community comparisons and public recap behavior remain available.
 
@@ -190,7 +196,7 @@ The review compares matching elapsed weekdays in UTC. It uses the personal daily
 
 Exercise user journeys in Playwright and the packaged CLI. Use integration tests for database grants, concurrent writes, transport behavior, native decoding, and collection from real log fixtures. Run the full local Supabase migration chain before testing database behavior.
 
-## Skip unpriced third-party models; fail closed on first-party ones (2026-09-22)
+## Skip unpriced third-party models in ccusage and require first-party prices (2026-09-22)
 
 **Decision:** Narrow the 2026-07-23 pricing rule from "any Claude or Codex model" to "the agent's own vendor models": `claude-*` in Claude Code, and `gpt-*`, `o<digit>*` or `codex-*` in Codex. When one of those has tokens and zero cost, the push still fails with `PricingUnavailableError` and retries later. Any other model with tokens and zero cost, whether or not ccusage flags it with `missingPricing`, is left out of the push without a message: its tokens come off the agent and daily totals, and a day or agent with nothing else left is dropped. The first-party table lives in `FIRST_PARTY_MODELS` in `packages/cli/src/lib/ccusage.ts`.
 

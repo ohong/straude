@@ -75,30 +75,37 @@ const MAX_SQLITE_BUFFER = 20 * 1024 * 1024;
 const SQLITE_TIMEOUT_MS = 10_000;
 const DATE_BUFFER_MS = 36 * 60 * 60 * 1000;
 
-/**
- * Conservative published API pricing (USD per 1M tokens) for well-known
- * catalogued models. Unknown, internal, preview codename, or `-free` models
- * intentionally resolve to $0 so local collectors never invent spend or block
- * Claude/Codex accounting.
- */
+// Standard text rates in USD per 1M tokens. Use the short-context tier and
+// shortest cache retention. Zero means no separate published token charge.
 const CONSERVATIVE_MODEL_PRICING: Record<string, ModelPricePerMillion> = {
-  // Gemini API published standard-tier rates
+  // https://ai.google.dev/gemini-api/docs/pricing
+  // https://cloud.google.com/model-garden/pricing
   "gemini-2.0-flash": { input: 0.1, output: 0.4, cacheRead: 0.025, cacheCreation: 0 },
   "gemini-2.0-flash-exp": { input: 0.1, output: 0.4, cacheRead: 0.025, cacheCreation: 0 },
   "gemini-2.0-flash-lite": { input: 0.075, output: 0.3, cacheRead: 0.01875, cacheCreation: 0 },
-  "gemini-2.5-flash": { input: 0.3, output: 2.5, cacheRead: 0.075, cacheCreation: 0 },
-  "gemini-2.5-flash-preview": { input: 0.3, output: 2.5, cacheRead: 0.075, cacheCreation: 0 },
-  "gemini-2.5-flash-lite": { input: 0.1, output: 0.4, cacheRead: 0.025, cacheCreation: 0 },
-  "gemini-2.5-flash-lite-preview": { input: 0.1, output: 0.4, cacheRead: 0.025, cacheCreation: 0 },
-  "gemini-2.5-pro": { input: 1.25, output: 10.0, cacheRead: 0.3125, cacheCreation: 0 },
-  "gemini-2.5-pro-exp": { input: 1.25, output: 10.0, cacheRead: 0.3125, cacheCreation: 0 },
-  "gemini-2.5-pro-preview": { input: 1.25, output: 10.0, cacheRead: 0.3125, cacheCreation: 0 },
+  "gemini-2.5-flash": { input: 0.3, output: 2.5, cacheRead: 0.03, cacheCreation: 0 },
+  "gemini-2.5-flash-preview": { input: 0.3, output: 2.5, cacheRead: 0.03, cacheCreation: 0 },
+  "gemini-2.5-flash-lite": { input: 0.1, output: 0.4, cacheRead: 0.01, cacheCreation: 0 },
+  "gemini-2.5-flash-lite-preview": { input: 0.1, output: 0.4, cacheRead: 0.01, cacheCreation: 0 },
+  "gemini-2.5-pro": { input: 1.25, output: 10.0, cacheRead: 0.125, cacheCreation: 0 },
+  "gemini-2.5-pro-exp": { input: 1.25, output: 10.0, cacheRead: 0.125, cacheCreation: 0 },
+  "gemini-2.5-pro-preview": { input: 1.25, output: 10.0, cacheRead: 0.125, cacheCreation: 0 },
   "gemini-3-flash": { input: 0.5, output: 3.0, cacheRead: 0.05, cacheCreation: 0 },
   "gemini-3-flash-preview": { input: 0.5, output: 3.0, cacheRead: 0.05, cacheCreation: 0 },
   "gemini-3-pro": { input: 2.0, output: 12.0, cacheRead: 0.2, cacheCreation: 0 },
   "gemini-3-pro-preview": { input: 2.0, output: 12.0, cacheRead: 0.2, cacheCreation: 0 },
   "gemini-3.1-pro-preview": { input: 2.0, output: 12.0, cacheRead: 0.2, cacheCreation: 0 },
-  // Anthropic Claude API published rates (for Claude models routed inside Antigravity/OpenCode)
+  "gemini-3.1-flash-lite": { input: 0.25, output: 1.5, cacheRead: 0.025, cacheCreation: 0 },
+  "gemini-3.5-flash-lite": { input: 0.3, output: 2.5, cacheRead: 0.03, cacheCreation: 0 },
+  "gemini-3.5-flash": { input: 1.5, output: 9, cacheRead: 0.15, cacheCreation: 0 },
+  "gemini-3.6-flash": { input: 0.75, output: 3.75, cacheRead: 0.075, cacheCreation: 0 },
+  "gemini-3.8-flash": { input: 0.75, output: 3.75, cacheRead: 0.075, cacheCreation: 0 },
+  "gemini-4-argon": { input: 4, output: 20, cacheRead: 0.2, cacheCreation: 0 },
+  "gemini-4-carbon": { input: 4, output: 20, cacheRead: 0.2, cacheCreation: 0 },
+  "gemini-4-neon": { input: 3, output: 15, cacheRead: 0.15, cacheCreation: 0 },
+  "gemini-4-hydrogen": { input: 1.5, output: 7.5, cacheRead: 0.075, cacheCreation: 0 },
+  "gemini-helium": { input: 1.5, output: 7.5, cacheRead: 0.075, cacheCreation: 0 },
+  // https://platform.claude.com/docs/en/about-claude/pricing (5-minute writes)
   "claude-3-5-haiku": { input: 0.8, output: 4.0, cacheRead: 0.08, cacheCreation: 1.0 },
   "claude-3-5-sonnet": { input: 3.0, output: 15.0, cacheRead: 0.3, cacheCreation: 3.75 },
   "claude-3-7-sonnet": { input: 3.0, output: 15.0, cacheRead: 0.3, cacheCreation: 3.75 },
@@ -110,6 +117,60 @@ const CONSERVATIVE_MODEL_PRICING: Record<string, ModelPricePerMillion> = {
   "claude-opus-4-1": { input: 15.0, output: 75.0, cacheRead: 1.5, cacheCreation: 18.75 },
   "claude-opus-4-5": { input: 5.0, output: 25.0, cacheRead: 0.5, cacheCreation: 6.25 },
   "claude-opus-4-6": { input: 5.0, output: 25.0, cacheRead: 0.5, cacheCreation: 6.25 },
+  "claude-opus-4-7": { input: 5, output: 25, cacheRead: 0.5, cacheCreation: 6.25 },
+  "claude-opus-4-8": { input: 5, output: 25, cacheRead: 0.5, cacheCreation: 6.25 },
+  "claude-opus-5": { input: 5, output: 25, cacheRead: 0.5, cacheCreation: 6.25 },
+  "claude-opus-5-5": { input: 4, output: 20, cacheRead: 0.2, cacheCreation: 5 },
+  "claude-opus-5-6": { input: 4, output: 20, cacheRead: 0.2, cacheCreation: 5 },
+  "claude-sonnet-5": { input: 2, output: 10, cacheRead: 0.2, cacheCreation: 2.5 },
+  "claude-sonnet-5-5": { input: 2, output: 10, cacheRead: 0.1, cacheCreation: 2.5 },
+  "claude-sonnet-5-6": { input: 2, output: 10, cacheRead: 0.1, cacheCreation: 2.5 },
+  "claude-haiku-5-5": { input: 0.1, output: 0.5, cacheRead: 0.01, cacheCreation: 0.125 },
+  "claude-fable-5": { input: 10, output: 50, cacheRead: 1, cacheCreation: 12.5 },
+  "claude-mythos-5": { input: 10, output: 50, cacheRead: 1, cacheCreation: 12.5 },
+  "claude-fable-5-1": { input: 10, output: 50, cacheRead: 0.25, cacheCreation: 12.5 },
+  "claude-mythos-5-1": { input: 10, output: 50, cacheRead: 0.25, cacheCreation: 12.5 },
+  "claude-fable-5-2": { input: 8, output: 40, cacheRead: 0.2, cacheCreation: 10 },
+  "claude-mythos-5-2": { input: 8, output: 40, cacheRead: 0.2, cacheCreation: 10 },
+  // https://developers.openai.com/api/docs/pricing.md (30-minute writes)
+  "gpt-5.3-codex": { input: 1.75, output: 14, cacheRead: 0.175, cacheCreation: 0 },
+  "gpt-5.4": { input: 2.5, output: 15, cacheRead: 0.25, cacheCreation: 0 },
+  "gpt-5.4-mini": { input: 0.75, output: 4.5, cacheRead: 0.075, cacheCreation: 0 },
+  "gpt-5.4-nano": { input: 0.2, output: 1.25, cacheRead: 0.02, cacheCreation: 0 },
+  "gpt-5.4-pro": { input: 30, output: 180, cacheRead: 0, cacheCreation: 0 },
+  "gpt-5.5": { input: 5, output: 30, cacheRead: 0.5, cacheCreation: 0 },
+  "gpt-5.5-pro": { input: 30, output: 180, cacheRead: 0, cacheCreation: 0 },
+  "gpt-5.6-sol": { input: 5, output: 30, cacheRead: 0.5, cacheCreation: 6.25 },
+  "gpt-5.6-terra": { input: 2, output: 12, cacheRead: 0.2, cacheCreation: 2.5 },
+  "gpt-5.6-luna": { input: 0.2, output: 1.2, cacheRead: 0.02, cacheCreation: 0.25 },
+  "gpt-6-astra": { input: 10, output: 50, cacheRead: 1, cacheCreation: 12.5 },
+  "gpt-6-sol": { input: 2, output: 10, cacheRead: 0.2, cacheCreation: 2.5 },
+  "gpt-6-luna": { input: 0.1, output: 0.5, cacheRead: 0.01, cacheCreation: 0.125 },
+  "gpt-6.1-sol": { input: 2, output: 10, cacheRead: 0.1, cacheCreation: 2.5 },
+  "gpt-6.1-terra": { input: 1, output: 5, cacheRead: 0.05, cacheCreation: 1.25 },
+  "gpt-6.2-astra": { input: 8, output: 40, cacheRead: 0.4, cacheCreation: 10 },
+  "gpt-6.2-sol": { input: 2, output: 10, cacheRead: 0.1, cacheCreation: 2.5 },
+  "gpt-6.3-astra": { input: 8, output: 40, cacheRead: 0.4, cacheCreation: 10 },
+  // https://fireworks.ai/pricing and the retired Turbo router's last published
+  // price at https://asozal.com/vendor-pricing/fireworks-ai/
+  "accounts/fireworks/models/kimi-k3p1-pro": { input: 2, output: 10, cacheRead: 0.2, cacheCreation: 0 },
+  "accounts/fireworks/routers/kimi-k2p5-turbo": { input: 0.99, output: 4.94, cacheRead: 0.16, cacheCreation: 0 },
+  // https://api-docs.deepseek.com/quick_start/pricing/ (off-peak)
+  "deepseek-v4.1-flash-1214": { input: 0.15, output: 0.6, cacheRead: 0.003, cacheCreation: 0 },
+  // https://docs.mistral.ai/inference/pricing
+  "mistral-5-flash": { input: 0.21, output: 0.6, cacheRead: 0.025, cacheCreation: 0 },
+  // https://docs.z.ai/guides/overview/pricing
+  "glm-5.4": { input: 1.4, output: 4.4, cacheRead: 0.26, cacheCreation: 0 },
+};
+
+const MODEL_ALIASES: Record<string, string> = {
+  "gemini-4-hydrogen-tiered": "gemini-4-hydrogen",
+  "gemini-3.1-pro-preview-customtools": "gemini-3.1-pro-preview",
+  "gpt-5.6": "gpt-5.6-sol",
+  "zai-glm-5-4": "glm-5.4",
+  "mistral-5-0-flash": "mistral-5-flash",
+  "deepseek-flash": "deepseek-v4.1-flash-1214",
+  "deepseek-v4.1-flash": "deepseek-v4.1-flash-1214",
 };
 
 const SOURCE_LABELS: Record<string, string> = {
@@ -199,21 +260,26 @@ function normalizeModelId(value: unknown): string {
   return trimmed.length <= MAX_MODEL_LENGTH ? trimmed : trimmed.slice(0, MAX_MODEL_LENGTH);
 }
 
-function lookupConservativePrice(model: string): ModelPricePerMillion | undefined {
-  const normalized = model.trim().toLowerCase();
-  if (!normalized || normalized === "unknown") return undefined;
-  if (/(?:-|\/|:)free$/i.test(normalized)) return undefined;
+function lookupConservativePrice(model: string, timestampMs: number): ModelPricePerMillion | undefined {
+  const id = model.trim().toLowerCase()
+    .replace(/^(?:google|anthropic|openai|vertex_ai|deepseek-ai|deepseek|mistralai|mistral|zai|z-ai|fireworks)\//, "")
+    .replace(/^models\//, "")
+    .replace(/-(?:xhigh|high|medium|low|max)$/, "")
+    .replace(/-(?:\d{8}|(?:\d{4}-)?\d{2}-\d{2})$/, "")
+    .replace(/^(claude-\w+-\d+)\.(\d+)$/, "$1-$2");
+  if (!id || /[-/:]free$/.test(id)) return undefined;
+  const key = MODEL_ALIASES[id] ?? id;
+  const price = CONSERVATIVE_MODEL_PRICING[key];
+  if (!price) return undefined;
 
-  const withoutVendor = normalized.replace(/^(?:google|anthropic|openai|vertex_ai|models)\//, "");
-  const direct = CONSERVATIVE_MODEL_PRICING[withoutVendor];
-  if (direct) return direct;
-
-  // Strip optional dated snapshot (-YYYYMMDD / -MM-DD) or Antigravity reasoning effort suffix
-  const stripped = withoutVendor
-    .replace(/-(?:xhigh|high|medium|low)$/, "")
-    .replace(/-\d{8}$/, "")
-    .replace(/-\d{2}-\d{2}$/, "");
-  return CONSERVATIVE_MODEL_PRICING[stripped];
+  // Apply Google's published changes by request date, even on a later backfill.
+  if ((key === "gemini-3.6-flash" || key === "gemini-3.8-flash") && timestampMs >= Date.UTC(2027, 0, 1)) {
+    return { input: 1.5, output: 7.5, cacheRead: 0.15, cacheCreation: 0 };
+  }
+  if ((key.startsWith("gemini-4-") || key === "gemini-helium") && timestampMs >= Date.UTC(2027, 0, 12)) {
+    return { ...price, cacheCreation: price.input * 1.25 };
+  }
+  return price;
 }
 
 export function estimateLocalModelCostUsd(
@@ -225,8 +291,9 @@ export function estimateLocalModelCostUsd(
     cacheCreationTokens: number;
     cacheReadTokens: number;
   },
+  timestampMs = Date.now(),
 ): number {
-  const rates = lookupConservativePrice(model);
+  const rates = lookupConservativePrice(model, timestampMs);
   if (!rates) return 0;
   const cost = (
     tokens.inputTokens * rates.input
@@ -585,7 +652,7 @@ export async function collectOpenCodeUsage(
     // recorded 0 (e.g. free tier or uncatalogued router), keep 0.
     const costUSD = entry.recordedCost !== null
       ? entry.recordedCost
-      : estimateLocalModelCostUsd(entry.model, entry);
+      : estimateLocalModelCostUsd(entry.model, entry, entry.timestampMs);
 
     addBucket(buckets, date, entry.model, {
       inputTokens: entry.inputTokens,
@@ -820,7 +887,7 @@ export function collectAntigravityUsage(
         reasoningOutputTokens,
         cacheCreationTokens,
         cacheReadTokens,
-      });
+      }, timestampMs);
 
       addBucket(buckets, date, model, {
         inputTokens,
@@ -943,7 +1010,7 @@ export function collectGeminiCliUsage(
       reasoningOutputTokens,
       cacheCreationTokens,
       cacheReadTokens,
-    });
+    }, timestampMs);
 
     addBucket(buckets, date, model, {
       inputTokens,
