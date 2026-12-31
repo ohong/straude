@@ -33,6 +33,10 @@
   --app-hover: rgba(223, 86, 31, 0.06);
   --app-overlay: rgba(9, 9, 9, 0.48);
 
+  --og-description: #bbb;
+  --og-terminal: #aaa;
+  --og-domain: #777;
+
   --landing-bg: #050505;
   --landing-surface: #111111;
   --landing-border: #222222;
