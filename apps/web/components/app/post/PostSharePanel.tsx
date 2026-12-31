@@ -58,7 +58,7 @@ export function PostSharePanel({
       setCopied("image");
       window.setTimeout(() => setCopied(null), 2000);
     } catch {
-      setFeedback("Could not copy the post image. Try Download PNG.");
+      setFeedback("Could not copy the PNG. Try Download PNG instead.");
     } finally {
       setBusy(null);
     }
@@ -126,7 +126,7 @@ export function PostSharePanel({
       anchor.remove();
       window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
     } catch {
-      setFeedback("Could not generate the session card PNG.");
+      setFeedback("Could not generate the session card PNG. Try again.");
     } finally {
       setBusy(null);
     }

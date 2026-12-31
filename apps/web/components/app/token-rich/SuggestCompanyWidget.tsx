@@ -5,6 +5,7 @@ import { Dialog } from "@base-ui-components/react/dialog";
 import Link from "next/link";
 import { X } from "lucide-react";
 import { Button } from "@/components/ui/Button";
+import { Input } from "@/components/ui/Input";
 import { Textarea } from "@/components/ui/Textarea";
 
 interface SuggestCompanyWidgetProps {
@@ -53,7 +54,7 @@ export function SuggestCompanyWidget({ isLoggedIn, children }: SuggestCompanyWid
       });
       const body = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setError(body.error ?? "Failed to submit suggestion");
+        setError(body.error ?? "Could not submit suggestion. Try again.");
         return;
       }
       setCompanyName("");
@@ -61,9 +62,9 @@ export function SuggestCompanyWidget({ isLoggedIn, children }: SuggestCompanyWid
       setPolicyDescription("");
       setSourceUrl("");
       setOpen(false);
-      setFlash("Thanks for suggesting. We'll verify and update the list accordingly.");
+      setFlash("Suggestion submitted. We’ll review it before updating the list.");
     } catch {
-      setError("Submission failed. Check your connection and try again.");
+      setError("Could not submit suggestion. Check your connection and try again.");
     } finally {
       setSubmitting(false);
     }
@@ -77,7 +78,7 @@ export function SuggestCompanyWidget({ isLoggedIn, children }: SuggestCompanyWid
   return (
     <>
       {flash && (
-        <div role="status" aria-live="polite" className="fixed right-3 bottom-[124px] z-40 rounded-[4px] border border-border bg-background px-3 py-2 text-xs text-foreground shadow-sm sm:right-4 sm:bottom-[72px]">
+        <div role="status" aria-live="polite" className="fixed right-3 bottom-[124px] z-40 rounded-(--radius-control) border border-border bg-background px-3 py-2 text-xs text-foreground shadow-sm sm:right-4 sm:bottom-[72px]">
           {flash}
         </div>
       )}
@@ -94,16 +95,16 @@ export function SuggestCompanyWidget({ isLoggedIn, children }: SuggestCompanyWid
             <div className="flex items-start justify-between border-b border-border px-5 py-4 sm:px-6 sm:py-5">
               <div>
                 <Dialog.Title className="text-xl font-semibold">
-                  Add a company
+                  Suggest a company
                 </Dialog.Title>
                 <p className="mt-1 text-sm text-muted">
-                  Does your company empower employees with high token budgets? Add it.
+                  Submissions are reviewed before being added to the list.
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setOpen(false)}
-                className="rounded-[4px] border border-border p-2 text-muted hover:text-foreground"
+                className="rounded-(--radius-control) border border-border p-2 text-muted hover:text-foreground"
                 aria-label="Close"
               >
                 <X size={16} />
@@ -116,7 +117,7 @@ export function SuggestCompanyWidget({ isLoggedIn, children }: SuggestCompanyWid
                   <Link href="/login" className="font-medium text-accent hover:underline">
                     Sign in
                   </Link>{" "}
-                  to add a company.
+                  to suggest a company.
                 </p>
               </div>
             ) : (
@@ -131,7 +132,8 @@ export function SuggestCompanyWidget({ isLoggedIn, children }: SuggestCompanyWid
                   <label htmlFor="company-name" className="mb-1 block text-sm font-semibold">
                     Company Name
                   </label>
-                  <input
+                  <Input
+                    variant="compact"
                     id="company-name"
                     ref={firstInputRef}
                     type="text"
@@ -139,7 +141,6 @@ export function SuggestCompanyWidget({ isLoggedIn, children }: SuggestCompanyWid
                     maxLength={200}
                     value={companyName}
                     onChange={(e) => setCompanyName(e.target.value)}
-                    className="w-full rounded-[4px] border border-border bg-input px-3 py-2 text-sm text-foreground placeholder:text-muted outline-none transition-[border-color,box-shadow] duration-150 focus:border-accent focus:ring-3 focus:ring-accent/15"
                     placeholder="e.g., Acme Corp"
                   />
                 </div>
@@ -148,14 +149,14 @@ export function SuggestCompanyWidget({ isLoggedIn, children }: SuggestCompanyWid
                   <label htmlFor="company-url" className="mb-1 block text-sm font-semibold">
                     Company URL
                   </label>
-                  <input
+                  <Input
+                    variant="compact"
                     id="company-url"
                     type="url"
                     required
                     maxLength={500}
                     value={companyUrl}
                     onChange={(e) => setCompanyUrl(e.target.value)}
-                    className="w-full rounded-[4px] border border-border bg-input px-3 py-2 text-sm text-foreground placeholder:text-muted outline-none transition-[border-color,box-shadow] duration-150 focus:border-accent focus:ring-3 focus:ring-accent/15"
                     placeholder="https://company.com"
                   />
                 </div>
@@ -188,14 +189,14 @@ export function SuggestCompanyWidget({ isLoggedIn, children }: SuggestCompanyWid
                   <label htmlFor="source-url" className="mb-1 block text-sm font-semibold">
                     Source
                   </label>
-                  <input
+                  <Input
+                    variant="compact"
                     id="source-url"
                     type="url"
                     required
                     maxLength={500}
                     value={sourceUrl}
                     onChange={(e) => setSourceUrl(e.target.value)}
-                    className="w-full rounded-[4px] border border-border bg-input px-3 py-2 text-sm text-foreground placeholder:text-muted outline-none transition-[border-color,box-shadow] duration-150 focus:border-accent focus:ring-3 focus:ring-accent/15"
                     placeholder="Link to careers page, CEO tweet, etc."
                   />
                 </div>
@@ -208,7 +209,7 @@ export function SuggestCompanyWidget({ isLoggedIn, children }: SuggestCompanyWid
 
                 <div className="flex justify-end border-t border-border pt-4">
                   <Button type="submit" disabled={submitting}>
-                    {submitting ? "Submitting..." : "Submit \u2318\u21B5"}
+                    {submitting ? "Submitting..." : "Submit suggestion \u2318\u21B5"}
                   </Button>
                 </div>
               </form>

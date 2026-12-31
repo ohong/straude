@@ -35,7 +35,7 @@ export function NotificationsList() {
       const params = new URLSearchParams({ limit: String(PAGE_SIZE), offset: String(pageParam) });
       if (typeFilter) params.set("type", typeFilter);
       const response = await fetch(`/api/notifications?${params}`, { signal });
-      if (!response.ok) throw new Error("Failed to load notifications.");
+      if (!response.ok) throw new Error("Could not load notifications.");
       return response.json();
     },
     getNextPageParam: (page, _, offset) =>
@@ -157,7 +157,7 @@ export function NotificationsList() {
 
       {error && (
         <p role="alert" className="p-4 text-center text-sm text-error">
-          Failed to load notifications.{" "}
+          Could not load notifications.{" "}
           <button
             type="button"
             className="underline"

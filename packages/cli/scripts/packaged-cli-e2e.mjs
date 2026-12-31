@@ -81,7 +81,7 @@ let server;
 let dashboardRequests = 0;
 let httpRequests = 0;
 let submitRequests = 0;
-let transientDashboardFailure = false;
+const slowDashboards = new Map();
 let rejectAuthentication = false;
 let regressionDate;
 const acceptedRequestIds = [];
@@ -199,6 +199,7 @@ try {
 
   server = createServer(async (request, response) => {
     httpRequests += 1;
+    const scenario = slowDashboards.get(request.headers.authorization);
     response.setHeader("Content-Type", "application/json");
     if (request.url === "/api/auth/cli/init") {
       authInitRequests += 1;
@@ -207,6 +208,7 @@ try {
     }
     if (request.url === "/api/usage/submit" && request.method === "POST") {
       submitRequests += 1;
+      if (scenario) scenario.submits += 1;
       const chunks = [];
       for await (const chunk of request) chunks.push(chunk);
       const submission = JSON.parse(Buffer.concat(chunks).toString("utf8"));
@@ -244,7 +246,7 @@ try {
             usage_id: "usage-e2e",
             post_id: "post-e2e",
             post_url: "http://straude.test/post/post-e2e",
-            action: "created",
+            action: scenario ? "updated" : "created",
           },
         });
       const rejected = outcomes.filter(outcome => outcome.status === "permanent_error").length;
@@ -260,11 +262,14 @@ try {
     }
 
     dashboardRequests += 1;
-    if (transientDashboardFailure && dashboardRequests === 1) {
-      response.writeHead(503).end(JSON.stringify({ error: "Temporarily unavailable" }));
-      return;
+    if (scenario) {
+      scenario.dashboards += 1;
+      if (scenario.transientFailure && scenario.dashboards === 1) {
+        response.writeHead(503).end(JSON.stringify({ error: "Temporarily unavailable" }));
+        return;
+      }
+      await new Promise((resolveDelay) => setTimeout(resolveDelay, dashboardDelayMs));
     }
-    await new Promise((resolveDelay) => setTimeout(resolveDelay, dashboardDelayMs));
     response.end(JSON.stringify({
       username: "packaged-e2e",
       level: 7,
@@ -291,15 +296,22 @@ try {
     { name: "date-slow-dashboard", args: ["push", "--date", date], transientFailure: false },
     { name: "default-transient-dashboard", args: [], transientFailure: true },
   ];
-  for (const scenario of scenarios) {
-    activeScenario = scenario.name;
-    dashboardRequests = 0;
-    submitRequests = 0;
-    transientDashboardFailure = scenario.transientFailure;
+  // Snapshot the pristine fixture before any command writes its config, lock or outbox.
+  // The first successful sync seeds the account used by the recovery checks below.
+  for (const scenario of scenarios.slice(1)) {
+    await cp(homeDir, join(root, scenario.name), { recursive: true });
+  }
+  // execFile uses pipes. Simulate terminal detection only for the dashboard cases.
+  const terminal = "data:text/javascript," + encodeURIComponent("process.stdin.isTTY = process.stdout.isTTY = true");
+  const results = await Promise.allSettled(scenarios.map(async (scenario, index) => {
+    const home = index === 0 ? homeDir : join(root, scenario.name);
+    const token = `e2e-token-${scenario.name}`;
+    const counters = { submits: 0, dashboards: 0, transientFailure: scenario.transientFailure };
+    slowDashboards.set(`Bearer ${token}`, counters);
     await writeFile(
-      join(homeDir, ".straude", "config.json"),
+      join(home, ".straude", "config.json"),
       JSON.stringify({
-        token: "e2e-token",
+        token,
         username: "packaged-e2e",
         api_url: `http://127.0.0.1:${address.port}`,
         last_push_date: date,
@@ -310,10 +322,16 @@ try {
     const startedAt = performance.now();
     const { stdout, stderr } = await execFileAsync(
       process.execPath,
-      [cli, ...scenario.args, "--debug"],
+      ["--import", terminal, cli, ...scenario.args, "--debug"],
       {
         cwd: installDir,
-        env: childEnvironment,
+        env: {
+          ...childEnvironment,
+          HOME: home,
+          USERPROFILE: home,
+          CODEX_HOME: join(home, "codex"),
+          CLAUDE_CONFIG_DIR: join(home, ".claude"),
+        },
         maxBuffer: 10 * 1024 * 1024,
       },
     );
@@ -324,27 +342,36 @@ try {
       && output.includes("5.0M lifetime output tokens")
       && output.includes("$12.50 this week")
       && !output.includes("dashboard unavailable")
-      && submitRequests === 1
+      && counters.submits === 1
+      && counters.dashboards === (scenario.transientFailure ? 2 : 1)
       && elapsedMs >= dashboardDelayMs;
-    report.scenarios.push({
+    return {
       name: scenario.name,
       args: scenario.args,
       passed,
       elapsed_ms: elapsedMs,
-      submit_requests: submitRequests,
-      dashboard_requests: dashboardRequests,
+      submit_requests: counters.submits,
+      dashboard_requests: counters.dashboards,
       stdout,
       stderr,
-    });
+    };
+  }));
+  slowDashboards.clear();
+  for (const [index, result] of results.entries()) {
+    activeScenario = scenarios[index].name;
+    if (result.status === "rejected") throw result.reason;
+    const { passed, stdout, stderr, elapsed_ms: elapsedMs } = result.value;
+    report.scenarios.push(result.value);
     await saveReport();
     if (!passed) {
-      throw new Error(`Packaged CLI failed ${scenario.name}:\n${output}\nReport: ${reportPath}`);
+      throw new Error(`Packaged CLI failed ${activeScenario}:\n${stdout}\n${stderr}\nReport: ${reportPath}`);
     }
-    console.log(`${scenario.name} passed on Node ${process.version} (${elapsedMs}ms)`);
+    console.log(`${activeScenario} passed on Node ${process.version} (${elapsedMs}ms)`);
   }
+  assert.equal(submitRequests, scenarios.length, "Unexpected submission outside the dashboard fixtures");
+
   activeScenario = "synthetic-401-pending-recovery";
   rejectAuthentication = true;
-  transientDashboardFailure = false;
   submitRequests = 0;
   dashboardRequests = 0;
   acceptedRequestIds.length = 0;
@@ -422,6 +449,7 @@ try {
   await writeFile(configPath, originalConfig);
   rejectAuthentication = false;
   const recovered = await execFileAsync(process.execPath, [cli, ...recoveryArgs], { cwd: installDir, env: childEnvironment });
+  assert.equal(dashboardRequests, 0, "Background recovery must skip the dashboard");
   const recoveredHealth = JSON.parse(await readFile(healthPath, "utf8"));
   const recoveredStatus = await execFileAsync(process.execPath, [cli, "auto"], { cwd: installDir, env: childEnvironment });
   if (recoveredHealth.auth_required_at || !recoveredHealth.last_success_at
@@ -498,8 +526,10 @@ try {
       throw new Error("Installed CLI did not install its durable background hook.");
     }
     const submissionsBeforeHook = submitRequests;
+    const dashboardsBeforeHook = dashboardRequests;
     const hookResult = await execFileAsync("/bin/sh", ["-c", hook.command], { cwd: installDir, env: childEnvironment, maxBuffer: 10 * 1024 * 1024 });
     if (submitRequests !== submissionsBeforeHook + 1 || authInitRequests !== 0
+        || dashboardRequests !== dashboardsBeforeHook
         || !hookResult.stdout.includes("Synced 1 day")) {
       throw new Error("The installed background hook did not collect and submit usage without login.");
     }

@@ -1,12 +1,12 @@
 import { NotificationsList } from "@/components/app/notifications/NotificationsList";
-import { getAuthContext } from "@/lib/supabase/auth";
+import { getAuthIdentity } from "@/lib/supabase/auth";
 import { redirect } from "next/navigation";
 import type { Metadata } from "next";
 
 export const metadata: Metadata = { title: "Notifications" };
 
 export default async function NotificationsPage() {
-  const { identity } = await getAuthContext();
+  const identity = await getAuthIdentity();
 
   if (!identity) {
     redirect("/login");

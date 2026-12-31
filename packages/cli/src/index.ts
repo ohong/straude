@@ -55,7 +55,7 @@ const HELP = `
 straude v${CLI_VERSION} — Push your AI coding-agent usage to Straude
 
 Usage:
-  straude                Sync latest stats (login if needed)
+  straude                Sync latest stats (log in if needed)
   straude <command>      Run a specific command
 
 Commands:

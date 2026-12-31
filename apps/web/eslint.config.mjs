@@ -1,10 +1,22 @@
 import { defineConfig, globalIgnores } from "eslint/config";
 import nextVitals from "eslint-config-next/core-web-vitals";
 import nextTs from "eslint-config-next/typescript";
+import { uiRules } from "./components/ui/lint.mjs";
 
 const eslintConfig = defineConfig([
   ...nextVitals,
   ...nextTs,
+  {
+    files: ["app/**/*.tsx", "components/**/*.tsx", "components/ui/**/*.ts"],
+    // ImageResponse renders without the browser's theme and CSS variables.
+    ignores: ["app/**/{opengraph-image,twitter-image,icon,apple-icon,route}.tsx"],
+    plugins: { "straude-ui": { rules: uiRules } },
+    rules: {
+      "straude-ui/use-tokens": "error",
+      "straude-ui/no-style-overrides": "error",
+      "straude-ui/no-copied-controls": "error",
+    },
+  },
   {
     files: ["__tests__/**/*.{ts,tsx}"],
     rules: {

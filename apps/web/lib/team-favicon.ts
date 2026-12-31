@@ -1,5 +1,4 @@
 import { getServiceClient } from "@/lib/supabase/service";
-import { discoverFavicon } from "@/lib/favicons/discover";
 import { publicHttpUrl } from "@/lib/favicons/public-fetch";
 
 const BUCKET = "team-favicons";
@@ -38,6 +37,7 @@ export async function resolveTeamFavicon(rawUrl: string): Promise<ResolveTeamFav
       return { ok: true, teamUrl, teamFaviconUrl: bucket.getPublicUrl(legacyPath).data.publicUrl };
     }
 
+    const { discoverFavicon } = await import("./favicons/discover");
     const favicon = await discoverFavicon(new URL(teamUrl), controller.signal);
     if (!favicon) {
       const miss = { domain, object_path: null, retry_after: new Date(Date.now() + NEGATIVE_CACHE_MS).toISOString() };

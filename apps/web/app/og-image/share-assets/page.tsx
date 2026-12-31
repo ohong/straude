@@ -43,7 +43,7 @@ const PANEL_IMAGE_URL = "/qa-share-preview.svg";
 
 export default function ShareAssetsPreviewPage() {
   return (
-    <div className="min-h-screen bg-[#f6ede4] px-6 py-10">
+    <div className="min-h-screen bg-stats-preview px-6 py-10">
       <style>{`
         [data-nextjs-dialog-overlay],
         [data-nextjs-dialog],
@@ -56,16 +56,16 @@ export default function ShareAssetsPreviewPage() {
 
       <div className="mx-auto flex max-w-7xl flex-col gap-10">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.24em] text-[#8B6B57]">
+          <p className="text-xs font-semibold uppercase tracking-[0.24em] text-stats-label">
             Share Asset Preview
           </p>
           <h1
-            className="mt-3 text-4xl font-semibold text-[#1f1a16]"
+            className="mt-3 text-4xl font-semibold text-stats-heading"
             style={{ letterSpacing: "-0.04em" }}
           >
             Manual QA Harness
           </h1>
-          <p className="mt-2 max-w-3xl text-sm text-[#705D4F]">
+          <p className="mt-2 max-w-3xl text-sm text-stats-body">
             This route exists only to verify the new cards and inline share
             panels in a browser when the local machine does not have Supabase
             credentials loaded.
@@ -73,10 +73,10 @@ export default function ShareAssetsPreviewPage() {
         </div>
 
         <section>
-          <h2 className="mb-4 text-lg font-semibold text-[#1f1a16]">
+          <h2 className="mb-4 text-lg font-semibold text-stats-heading">
             Stats Card
           </h2>
-          <div className="overflow-hidden rounded-[28px] border border-[#d9c3af] bg-white shadow-[0_20px_80px_rgba(92,48,21,0.10)]">
+          <div className="overflow-hidden rounded-stats-card border border-stats-border bg-white shadow-stats-card">
             <div
               style={{
                 width: 1200,
@@ -92,10 +92,10 @@ export default function ShareAssetsPreviewPage() {
         </section>
 
         <section>
-          <h2 className="mb-4 text-lg font-semibold text-[#1f1a16]">
+          <h2 className="mb-4 text-lg font-semibold text-stats-heading">
             Session Card
           </h2>
-          <div className="overflow-hidden rounded-[28px] border border-[#d9c3af] bg-white shadow-[0_20px_80px_rgba(92,48,21,0.10)]">
+          <div className="overflow-hidden rounded-stats-card border border-stats-border bg-white shadow-stats-card">
             <div
               style={{
                 width: 1200,
@@ -112,7 +112,7 @@ export default function ShareAssetsPreviewPage() {
 
         <section className="grid gap-8 lg:grid-cols-2">
           <div>
-            <h2 className="mb-4 text-lg font-semibold text-[#1f1a16]">
+            <h2 className="mb-4 text-lg font-semibold text-stats-heading">
               Profile Share Panel
             </h2>
             <ProfileSharePanel
@@ -126,7 +126,7 @@ export default function ShareAssetsPreviewPage() {
           </div>
 
           <div>
-            <h2 className="mb-4 text-lg font-semibold text-[#1f1a16]">
+            <h2 className="mb-4 text-lg font-semibold text-stats-heading">
               Post Share Panel
             </h2>
             <PostSharePanel

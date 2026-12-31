@@ -130,7 +130,7 @@ export function ShareMenu({ post }: { post: Post }) {
       console.error("Copy link failed:", error);
       setFeedback({
         tone: "error",
-        message: "Could not copy the link on this browser.",
+        message: "Could not copy the link.",
       });
     }
   }
@@ -178,7 +178,7 @@ export function ShareMenu({ post }: { post: Post }) {
       console.error("Download failed:", error);
       setFeedback({
         tone: "error",
-        message: "Could not generate the PNG share card.",
+        message: "Could not generate the share card PNG. Try again.",
       });
     } finally {
       setBusyAction(null);
@@ -223,7 +223,7 @@ export function ShareMenu({ post }: { post: Post }) {
       console.error("Native share failed:", error);
       setFeedback({
         tone: "error",
-        message: "Could not open the native share sheet.",
+        message: "Could not open the share sheet. Copy the link or download the PNG instead.",
       });
     } finally {
       setBusyAction(null);

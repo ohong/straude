@@ -59,7 +59,7 @@ test.describe("CLI verify page", () => {
     await page.waitForLoadState("domcontentloaded");
 
     await expect(
-      page.getByText("No authorization code provided")
+      page.getByText("Missing authorization code.")
     ).toBeVisible();
   });
 });

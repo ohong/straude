@@ -52,38 +52,65 @@ export function buildWorkspaceReport(input: WorkspaceReportInput, week: string |
     for (const day of days) for (const agent of day.agents) {
       add(total, agent.cost_usd, agent.total_tokens);
       if (common.has(day.user_id)) add(commonTotal, agent.cost_usd, agent.total_tokens);
-      const tool = tools.get(agent.agent) ?? { tool: agent.agent, current: emptyTotal(), previous: emptyTotal() };
+      let tool = tools.get(agent.agent);
+      if (!tool) {
+        tool = { tool: agent.agent, current: emptyTotal(), previous: emptyTotal() };
+        tools.set(agent.agent, tool);
+      }
       add(tool[side], agent.cost_usd, agent.total_tokens);
-      tools.set(agent.agent, tool);
+      let attributedCost = 0;
+      let attributedTokens = 0;
       for (const model of agent.model_breakdown) {
-        const key = JSON.stringify([agent.agent, model.model]);
-        const driver = drivers.get(key) ?? { tool: agent.agent, model: model.model, current: emptyTotal(), previous: emptyTotal() };
-        add(driver[side], model.cost_usd, model.total_tokens);
-        drivers.set(key, driver);
+        const modelCost = Number(model.cost_usd);
+        const modelTokens = Number(model.total_tokens);
+        attributedCost += modelCost;
+        attributedTokens += modelTokens;
+        const key = `${agent.agent}\0${model.model}`;
+        let driver = drivers.get(key);
+        if (!driver) {
+          driver = { tool: agent.agent, model: model.model, current: emptyTotal(), previous: emptyTotal() };
+          drivers.set(key, driver);
+        }
+        add(driver[side], modelCost, modelTokens);
       }
       // Older collectors may not attribute all usage to models. Keep that gap visible.
-      const attributedCost = agent.model_breakdown.reduce((n, m) => n + Number(m.cost_usd), 0);
-      const attributedTokens = agent.model_breakdown.reduce((n, m) => n + Number(m.total_tokens), 0);
       if (agent.total_tokens > attributedTokens || agent.cost_usd > attributedCost + 0.000001) {
-        const key = JSON.stringify([agent.agent, null]);
-        const driver = drivers.get(key) ?? { tool: agent.agent, model: "Unattributed", current: emptyTotal(), previous: emptyTotal() };
+        const key = `${agent.agent}\0`;
+        let driver = drivers.get(key);
+        if (!driver) {
+          driver = { tool: agent.agent, model: "Unattributed", current: emptyTotal(), previous: emptyTotal() };
+          drivers.set(key, driver);
+        }
         add(driver[side], Math.max(0, agent.cost_usd - attributedCost), Math.max(0, agent.total_tokens - attributedTokens));
-        drivers.set(key, driver);
       }
     }
   }
   function coverage(start: string, through: string, days: ReportDay[]) {
     let expected = 0;
-    const received = new Set(days.map(d => `${d.source_id}:${d.date}`));
+    const received = new Set<string>();
+    for (const d of days) received.add(`${d.source_id}:${d.date}`);
+    const startMs = Date.parse(start);
+    const throughMs = Date.parse(through);
+    const windowDays = Math.floor((throughMs - startMs) / DAY) + 1;
     for (const source of input.sources) {
-      for (let date = start; date <= through; date = shiftDate(date, 1)) {
-        if (date >= source.start_date && (!source.revoked_at || date <= source.revoked_at.slice(0, 10))) expected++;
+      const revokedDate = source.revoked_at ? source.revoked_at.slice(0, 10) : null;
+      if (source.start_date <= start && (!revokedDate || revokedDate >= through)) {
+        if (windowDays > 0) expected += windowDays;
+        continue;
+      }
+      const effStart = source.start_date > start ? source.start_date : start;
+      const effEnd = revokedDate && revokedDate < through ? revokedDate : through;
+      if (effStart <= effEnd) {
+        expected += Math.floor((Date.parse(effEnd) - Date.parse(effStart)) / DAY) + 1;
       }
     }
     return { received_source_days: received.size, expected_source_days: expected };
   }
   const activeSources = input.sources.filter(s => !s.revoked_at);
+  const activeSourceUsers = new Set(activeSources.map(s => s.user_id));
   const activeMembers = input.members.filter(m => !m.removed_at);
+  const nowMs = now.getTime();
+  const yesterday = shiftDate(now.toISOString().slice(0, 10), -1);
   return {
     workspace: input.workspace, generated_at: now.toISOString(), period,
     current, previous, delta_estimated_value_usd: current.estimated_value_usd - previous.estimated_value_usd,
@@ -95,11 +122,11 @@ export function buildWorkspaceReport(input: WorkspaceReportInput, week: string |
     coverage: { current: coverage(period.start, period.through, currentDays),
       previous: coverage(period.previous_start, period.previous_through, previousDays),
       active_members: activeMembers.length,
-      unconnected_members: activeMembers.filter(m => !activeSources.some(s => s.user_id === m.user_id)).length,
+      unconnected_members: activeMembers.filter(m => !activeSourceUsers.has(m.user_id)).length,
       never_synced_sources: activeSources.filter(s => !s.last_received_at).length,
       stale_sources: activeSources.filter(s => s.last_received_at && (
-        now.getTime() - Date.parse(s.last_received_at) > 2 * DAY
-        || !s.latest_usage_date || s.latest_usage_date < shiftDate(now.toISOString().slice(0, 10), -1)
+        nowMs - Date.parse(s.last_received_at) > 2 * DAY
+        || !s.latest_usage_date || s.latest_usage_date < yesterday
       )).length },
     tools: [...tools.values()].sort((a, b) => b.current.estimated_value_usd - a.current.estimated_value_usd),
     models: [...drivers.values()].sort((a, b) => b.current.estimated_value_usd - a.current.estimated_value_usd),

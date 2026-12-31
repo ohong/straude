@@ -218,12 +218,12 @@ export function CommentThread({
       } else {
         setComments((prev) => prev.filter((comment) => comment.id !== tempId));
         opts.setDraft(trimmed);
-        opts.setError(await readErrorMessage(res, "Couldn't post comment."));
+        opts.setError(await readErrorMessage(res, "Could not post comment. Try again."));
       }
     } catch {
       setComments((prev) => prev.filter((comment) => comment.id !== tempId));
       opts.setDraft(trimmed);
-      opts.setError("Couldn’t post your comment. Try again.");
+      opts.setError("Could not post comment. Try again.");
     } finally {
       opts.setSubmittingState(false);
     }
@@ -320,10 +320,10 @@ export function CommentThread({
         setEditingId(null);
         setEditContent("");
       } else {
-        setEditError(await readErrorMessage(res, "Couldn't save comment."));
+        setEditError(await readErrorMessage(res, "Could not save comment. Try again."));
       }
     } catch {
-      setEditError("Couldn’t save comment. Try again.");
+      setEditError("Could not save comment. Try again.");
     } finally {
       setSavingEdit(false);
     }
@@ -356,10 +356,10 @@ export function CommentThread({
         setDeleteTargetId(null);
         router.refresh();
       } else {
-        setDeleteError(await readErrorMessage(res, "Couldn't delete comment."));
+        setDeleteError(await readErrorMessage(res, "Could not delete comment. Try again."));
       }
     } catch {
-      setDeleteError("Couldn’t delete comment. Try again.");
+      setDeleteError("Could not delete comment. Try again.");
     } finally {
       setDeletingId(null);
     }
@@ -370,7 +370,7 @@ export function CommentThread({
 
     const nextReacted = !comment.has_reacted;
     const previousCount = comment.reaction_count ?? 0;
-    let errorMessage = "Couldn’t update reaction. Try again.";
+    let errorMessage = "Could not update reaction. Try again.";
 
     setActionErrors((prev) => {
       const next = { ...prev };
@@ -642,8 +642,8 @@ export function CommentThread({
                             </AlertDialog.Title>
                             <AlertDialog.Description className="mt-2 text-sm text-pretty text-muted">
                               {comment.reply_count
-                                ? "This comment and its replies will be removed."
-                                : "This action cannot be undone."}
+                                ? "Permanently deletes this comment and its replies. This cannot be undone."
+                                : "Permanently deletes this comment. This cannot be undone."}
                             </AlertDialog.Description>
                             {deleteError && deleteTargetId === comment.id && (
                               <p
@@ -664,7 +664,7 @@ export function CommentThread({
                                 disabled={deletingId === comment.id}
                                 className="rounded-sm bg-error px-3 py-2 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
                               >
-                                {deletingId === comment.id ? "Deleting..." : "Delete"}
+                                {deletingId === comment.id ? "Deleting..." : "Delete comment"}
                               </button>
                             </div>
                           </AlertDialog.Popup>
@@ -772,7 +772,7 @@ export function CommentThread({
               >
                 {loadingMore ? "Loading comments…" : "Load more comments"}
               </button>
-              {loadError && <p role="alert">Couldn’t load comments. Try again.</p>}
+              {loadError && <p role="alert">Could not load comments. Try again.</p>}
             </div>
           )}
         </>

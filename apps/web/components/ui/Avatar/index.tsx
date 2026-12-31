@@ -14,7 +14,7 @@ interface AvatarProps {
 }
 
 const sizeMap: Record<AvatarSize, { px: number; text: string }> = {
-  xs: { px: 24, text: "text-[10px]" },
+  xs: { px: 24, text: "text-2xs" },
   sm: { px: 32, text: "text-xs" },
   md: { px: 40, text: "text-sm" },
   lg: { px: 80, text: "text-xl" },

@@ -54,24 +54,24 @@ export default async function StatsPage({
   const imageUrl = `/api/stats/${profile.username}/image`;
 
   return (
-    <main id="main-content" className="flex min-h-screen flex-col items-center justify-center bg-[#f8efe5] px-4 py-10">
+    <main id="main-content" className="flex min-h-screen flex-col items-center justify-center bg-stats-background px-4 py-10">
       <div className="w-full max-w-5xl">
         <div className="mb-6 text-center">
-          <p className="text-xs font-semibold uppercase tracking-[0.24em] text-[#8B6B57]">
+          <p className="text-xs font-semibold uppercase tracking-[0.24em] text-stats-label">
             Straude Stats
           </p>
           <h1
-            className="mt-3 text-3xl font-semibold text-[#1f1a16] sm:text-4xl"
+            className="mt-3 text-3xl font-semibold text-stats-heading sm:text-4xl"
             style={{ letterSpacing: "-0.04em" }}
           >
             {profile.display_name?.trim() || `@${profile.username}`}
           </h1>
-          <p className="mt-2 text-sm text-[#705D4F] sm:text-base">
+          <p className="mt-2 text-sm text-stats-body sm:text-base">
             52 weeks of coding agent usage. Tracked, visualized, shareable.
           </p>
         </div>
 
-        <div className="overflow-hidden rounded-[28px] border border-[#d9c3af] bg-white/70 shadow-[0_20px_80px_rgba(92,48,21,0.10)]">
+        <div className="overflow-hidden rounded-stats-card border border-stats-border bg-white/70 shadow-stats-card">
           <Image
             src={imageUrl}
             alt={`@${profile.username}'s stats card`}
@@ -84,13 +84,13 @@ export default async function StatsPage({
         </div>
 
         <div className="mt-6 flex flex-col items-center gap-3 text-center">
-          <p className="max-w-2xl text-sm text-[#705D4F]">
+          <p className="max-w-2xl text-sm text-stats-body">
             Track your coding agent usage, publish your best sessions, and build
             a streak people can actually see.
           </p>
           <Link
             href="/"
-            className="inline-flex items-center justify-center rounded-full bg-[#DF561F] px-6 py-3 text-sm font-semibold text-white transition-opacity hover:opacity-90"
+            className="inline-flex items-center justify-center rounded-full bg-accent px-6 py-3 text-sm font-semibold text-white transition-opacity hover:opacity-90"
           >
             Join Straude
           </Link>

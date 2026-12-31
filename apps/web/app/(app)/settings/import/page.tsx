@@ -40,7 +40,7 @@ export default function ImportPage() {
     try {
       parsed = JSON.parse(json);
     } catch {
-      setError("Invalid JSON. Please paste the output of: ccusage daily --json");
+      setError("Invalid JSON. Paste the output of: ccusage daily --json");
       setLoading(false);
       return;
     }
@@ -117,14 +117,14 @@ export default function ImportPage() {
           </div>
           {copyFailed && <p role="alert" className="text-xs text-error">Select and copy the command above manually.</p>}
           <p className="mt-2 text-xs text-muted">
-            One command to login, sync your stats, and post to your feed. CLI posts are verified and count towards the leaderboard.
+            One command to log in, sync your stats, and post to your feed. CLI posts are verified and count toward the leaderboard.
           </p>
         </div>
 
         <div className="mb-6 border-l-2 border-l-border bg-subtle p-4">
           <p className="text-sm font-medium">Alternative: paste JSON manually</p>
           <p className="mt-1 text-xs text-muted">
-            Run <code className="rounded bg-foreground/5 px-1 py-0.5 font-mono">ccusage daily --json --since YYYYMMDD --until YYYYMMDD</code> and paste the output below. Manual imports are unverified and won&apos;t count towards the leaderboard &mdash; they only post to your feed.
+            Run <code className="rounded bg-foreground/5 px-1 py-0.5 font-mono">ccusage daily --json --since YYYYMMDD --until YYYYMMDD</code> and paste the output below. Manual imports are unverified. They post to your feed, but don&apos;t count toward the leaderboard.
           </p>
         </div>
 
@@ -135,7 +135,7 @@ export default function ImportPage() {
             onChange={(e) => setJson(e.target.value)}
             placeholder='{"daily":[...]}'
             rows={12}
-            className="font-mono text-sm"
+            variant="code"
           />
 
           {error && <p role="alert" className="text-sm text-error">{error}</p>}
@@ -158,8 +158,8 @@ export default function ImportPage() {
             </div>
           )}
 
-          <Button type="submit" disabled={loading || !json.trim()} className="w-full py-3">
-            {loading ? "Importing..." : "Import Data"}
+          <Button type="submit" disabled={loading || !json.trim()} size="tall" className="w-full">
+            {loading ? "Importing..." : "Import usage"}
           </Button>
         </form>
       </div>
