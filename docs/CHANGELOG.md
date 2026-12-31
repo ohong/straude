@@ -17,6 +17,7 @@ Published CLI 0.3.0 includes private workspace sync and requires ccusage 20.0.26
 
 ### Changed
 
+- Reduced redundant profile and guest authentication work and parallelized independent leaderboard and sidebar queries.
 - Pull requests now use Vercel preview builds and `bun run ci` on the owner's Mac mini. Database integration and browser tests run on demand. PRs no longer test the packaged CLI automatically on Linux and Windows.
 - **CLI startup lazy-loads UI and telemetry dependencies.** Enabled ESM code splitting for the CLI bundle (`dist/*.js`) so `PushSummary` (`ink` and `react`) stays out of `dist/index.js` until a dashboard actually renders, and deferred `posthog-node` loading until the first telemetry event.
 - The CLI requires Node.js `^20.20.0 || >=22.22.0` and labels lifetime output tokens in summaries.
@@ -41,6 +42,7 @@ Published CLI 0.3.0 includes private workspace sync and requires ccusage 20.0.26
 
 ### Fixed
 
+- Local integration tests retry transient Auth failures and wait for usage submission jobs before clearing fixtures.
 - Retrying a split CLI sync skips unchanged days that already synced and sends any newer usage.
 - CLI sync shows permanently rejected dates and reasons even when another date fails to retry.
 - The CLI chart uses the same seven days as the weekly total in your profile time zone.

@@ -23,6 +23,8 @@
       "cache": false,
       "persistent": true
     },
+    "//#knip": { "cache": false },
+    "//#lint:ci": { "cache": false },
     "lint": {
       "dependsOn": ["^build"]
     },

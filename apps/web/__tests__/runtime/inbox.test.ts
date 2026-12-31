@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { expect, it, vi } from "vitest";
 import { waitForUI } from "./wait-for-ui";
 import { MessagesInbox } from "@/components/app/messages/MessagesInbox";
+import { queryKeys } from "@/lib/query/keys";
 
 it.each([null, "alice"])("keeps UUID links, receipts and replies in one thread for username %s", async (name) => {
   const id = "00000000-0000-4000-8000-000000000001";
@@ -195,6 +196,10 @@ async function phoneInbox(run: (host: HTMLElement, scroll: ReturnType<typeof vi.
       initialUsername: null, initialThreads: { threads: threads(), unread_count: 0 },
     })));
     await waitForUI(() => expect(host.querySelector("aside button")).toBeTruthy());
+    // An idle client can also mean React hasn't installed the focus listener or started prefetching yet.
+    await waitForUI(() => expect(client.getQueryData(queryKeys.messageConversation("alice"))).toMatchObject({
+      messages: [{ id: "Original" }],
+    }));
     await waitForUI(() => expect(client.isFetching()).toBe(0));
     await run(host, scroll, () => {
       latest = "Updated";

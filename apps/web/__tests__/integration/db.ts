@@ -1,3 +1,4 @@
+import { isAuthRetryableFetchError } from "@supabase/supabase-js";
 import { Client } from "pg";
 import { getServiceClient } from "@/lib/supabase/service";
 
@@ -14,10 +15,8 @@ export async function openTestDb(): Promise<Client> {
 }
 
 /**
- * Reset the project's data tables to a clean slate. We TRUNCATE just the
- * tables tests write to and leave Supabase-managed schemas (auth, storage,
- * realtime, etc.) alone — those carry the running stack's machinery and
- * shouldn't be wiped by a unit-style cleanup.
+ * Truncate application data, then delete only @example.test Auth users.
+ * Supabase-managed tables must not be truncated.
  *
  * `RESTART IDENTITY CASCADE` resets serial sequences and drops dependent
  * rows in tables we don't list explicitly, so adding a new test table
@@ -37,7 +36,11 @@ const TRUNCATE_TABLES = [
   "users",
 ];
 
+// All users in a test or setup hook share one creation window.
+const authDeadlines = new WeakMap<Client, number>();
+
 export async function cleanDb(client: Client): Promise<void> {
+  authDeadlines.delete(client);
   const truncate = `TRUNCATE TABLE ${
     TRUNCATE_TABLES.map((t) => `public.${t}`).join(", ")
   } RESTART IDENTITY CASCADE`;
@@ -56,6 +59,48 @@ export async function cleanDb(client: Client): Promise<void> {
   );
 }
 
+// GoTrue initializes Auth fields that direct SQL inserts can leave invalid.
+async function createAuthUser(client: Client, id: string, email: string, username: string, password?: string) {
+  const started = Date.now();
+  const expiresAt = authDeadlines.get(client) ?? started + 28_000;
+  authDeadlines.set(client, expiresAt);
+  if (started >= expiresAt) throw new Error("Integration Auth fixture deadline exceeded");
+  const deadline = AbortSignal.timeout(expiresAt - started);
+  const attributes = { id, email, password, email_confirm: true, user_metadata: { user_name: username } };
+
+  for (let attempt = 1; ; attempt++) {
+    // Leave time to reconcile a lost response and create the remaining users.
+    const signal = AbortSignal.any([deadline, AbortSignal.timeout(12_000)]);
+    const { admin } = getServiceClient(signal).auth;
+    const { error } = await admin.createUser(attributes);
+    if (!error) return;
+    const retryable = isAuthRetryableFetchError(error);
+    if (!retryable && attempt === 1) throw error;
+
+    // A timed-out write can commit even between our lookup and a failed retry.
+    // Allow one short final read after the HTTP deadline.
+    const lookup = {
+      text: `SELECT 1 FROM auth.users
+             WHERE id = $1 AND email = $2 AND email_confirmed_at IS NOT NULL`,
+      values: [id, email],
+      query_timeout: Math.max(1, expiresAt + 500 - Date.now()),
+    };
+    const result = await client.query(lookup);
+    if (result.rowCount === 1) return;
+    if (!retryable) throw error;
+
+    const backoff = 100 * attempt;
+    if (attempt < 3 && Date.now() + backoff < expiresAt) {
+      await new Promise((resolve) => setTimeout(resolve, backoff));
+      if (!deadline.aborted) continue;
+    }
+    throw new Error(
+      `Failed to create integration Auth user (status=${error.status}, attempts=${attempt}, elapsed=${Date.now() - started}ms)`,
+      { cause: error },
+    );
+  }
+}
+
 /** Create a real Auth user and application profile. Returns the user UUID. */
 export async function insertUser(
   client: Client,
@@ -63,6 +108,7 @@ export async function insertUser(
     id: string;
     username: string;
     email: string;
+    password: string;
     is_public: boolean;
     onboarding_completed: boolean;
   }> = {},
@@ -71,17 +117,7 @@ export async function insertUser(
   const username = overrides.username ?? `user_${id.slice(0, 8)}`;
   const email = overrides.email ?? `${username}_${id}@example.test`;
 
-  // GoTrue initializes Auth fields that direct SQL inserts can leave invalid.
-  // Include the UUID in default emails because cleanDb preserves Auth users.
-  const { error } = await getServiceClient().auth.admin.createUser({
-    id,
-    email,
-    email_confirm: true,
-    user_metadata: { user_name: username },
-  });
-  if (error) {
-    throw new Error(`Failed to create integration Auth user: ${error.message}`);
-  }
+  await createAuthUser(client, id, email, username, overrides.password);
 
   await client.query(
     `INSERT INTO public.users (id, username, is_public, onboarding_completed, timezone)
