@@ -1196,7 +1196,9 @@ export async function pushCommand(
     );
     printSubmitSuccess(synced, submitted.results, latest);
     printProtectedUsage();
-    const dashboard = await renderDashboard(updatedConfig, latest?.post_url);
+    const dashboard = nonInteractive
+      ? { rendered: false, durationMs: 0 }
+      : await renderDashboard(updatedConfig, latest?.post_url);
     timings.dashboard_ms = dashboard.durationMs;
 
     posthog.capture({
