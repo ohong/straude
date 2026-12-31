@@ -3,6 +3,58 @@ import { createHash, randomBytes } from 'node:crypto';
 import { resolveUsageDevicesAuth, usageDevicesHeaders, type UsageDevicesAuth } from '@/app/api/usage/devices/auth';
 import { getServiceClient } from '@/lib/supabase/service';
 
+export type WorkspaceSummary = { id: string; name: string; role: string };
+export type WorkspaceSource = {
+  id: string;
+  user_id: string;
+  name: string;
+  start_date: string;
+  first_sync_at: string | null;
+  last_received_at: string | null;
+  latest_usage_date: string | null;
+  revoked_at: string | null;
+};
+type WorkspaceMember = {
+  user_id: string;
+  role: string;
+  joined_at: string;
+  removed_at: string | null;
+  email: string | null;
+  display_name: string | null;
+};
+type WorkspaceInvite = {
+  id: string;
+  email: string | null;
+  created_at: string;
+  expires_at: string;
+  accepted_at: string | null;
+  revoked_at: string | null;
+};
+export type WorkspaceDetail = {
+  workspace: { id: string; name: string };
+  role: string;
+  members: WorkspaceMember[];
+  invites: WorkspaceInvite[];
+  sources: WorkspaceSource[];
+};
+
+export function redactWorkspaceDetail<T extends Record<string, unknown>>(detail: T): T {
+  const removals = new Map<string, number>();
+  for (const member of (detail.members as { removed_at: string | null; email: string | null }[] | undefined) ?? []) {
+    if (member.removed_at && member.email) {
+      const email = member.email.toLowerCase();
+      removals.set(email, Math.max(removals.get(email) ?? 0, Date.parse(member.removed_at)));
+      member.email = null;
+    }
+  }
+  for (const invite of (detail.invites as { email: string | null; created_at: string }[] | undefined) ?? []) {
+    if (!invite.email) continue;
+    const removedAt = removals.get(invite.email.toLowerCase());
+    if (removedAt !== undefined && Date.parse(invite.created_at) <= removedAt) invite.email = null;
+  }
+  return detail;
+}
+
 export class WorkspaceError extends Error {
   constructor(message: string, readonly status = 400) { super(message); }
 }

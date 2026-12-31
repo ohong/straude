@@ -3,11 +3,19 @@
 import { useEffect, useState } from "react";
 import type { WorkspaceReport } from "@/lib/workspace-report";
 
-const money = (value: number) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(value);
-const number = (value: number) => new Intl.NumberFormat("en-US").format(value);
+const MONEY_FORMATTER = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
+const NUMBER_FORMATTER = new Intl.NumberFormat("en-US");
+const money = (value: number) => MONEY_FORMATTER.format(value);
+const number = (value: number) => NUMBER_FORMATTER.format(value);
 const delta = (value: number) => `${value > 0 ? "+" : ""}${money(value)}`;
 
-export default function WeeklyWorkspaceReport({ workspaceId }: { workspaceId: string }) {
+export default function WeeklyWorkspaceReport({
+  workspaceId,
+  initialReport,
+}: {
+  workspaceId: string;
+  initialReport?: WorkspaceReport;
+}) {
   const [week, setWeek] = useState("");
   const [refresh, setRefresh] = useState(0);
   const endpoint = `/api/workspaces/${encodeURIComponent(workspaceId)}/report`;
@@ -17,12 +25,13 @@ export default function WeeklyWorkspaceReport({ workspaceId }: { workspaceId: st
     refresh: number;
     data?: WorkspaceReport;
     error?: string;
-  } | null>(null);
+  } | null>(() => (initialReport ? { url: endpoint, refresh: 0, data: initialReport } : null));
   const loading = result?.url !== url || result.refresh !== refresh;
   const report = loading ? null : result.data;
   const error = loading ? null : result.error;
 
   useEffect(() => {
+    if (initialReport && url === endpoint && refresh === 0) return;
     const controller = new AbortController();
     fetch(url, { signal: controller.signal, cache: "no-store" })
       .then(async response => {
@@ -30,17 +39,17 @@ export default function WeeklyWorkspaceReport({ workspaceId }: { workspaceId: st
         if (!response.ok) throw new Error(body.error || "Unable to load the weekly report.");
         if (!controller.signal.aborted) setResult({ url, refresh, data: body });
       }).catch(e => {
-        if (!controller.signal.aborted) setResult({ url, refresh, error: e.message });
+        if (!controller.signal.aborted) setResult({ url, refresh, error: e instanceof Error ? e.message : "Unable to load the weekly report." });
       });
     return () => controller.abort();
-  }, [url, refresh]);
+  }, [url, refresh, endpoint, initialReport]);
   return <section aria-labelledby="weekly-report-heading" className="space-y-5 border-t border-border pt-8">
     <div className="flex flex-wrap items-end justify-between gap-4">
       <div><p className="text-xs font-mono uppercase tracking-wider text-muted">Private workspace</p>
         <h2 id="weekly-report-heading" className="text-2xl font-semibold">Weekly review</h2></div>
       <div className="flex flex-wrap items-end gap-3">
         <label className="grid gap-1 text-sm" htmlFor="report-week">Week starting Monday (UTC)
-          <input id="report-week" type="date" value={week} onChange={e => setWeek(e.target.value)} className="rounded border border-border bg-background p-2 text-foreground" /></label>
+          <input id="report-week" type="date" value={week} onChange={e => { setWeek(e.target.value); setRefresh(n => n + 1); }} className="rounded border border-border bg-background p-2 text-foreground" /></label>
         <button type="button" onClick={() => setRefresh(n => n + 1)} className="rounded border border-border px-3 py-2 text-sm">Refresh report</button>
         {report && <a href={`${endpoint}?week=${report.period.start}&format=csv`} className="rounded bg-accent px-3 py-2 text-sm text-accent-foreground">Export CSV</a>}
       </div>
