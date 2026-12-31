@@ -33,8 +33,7 @@ export default function WeeklyWorkspaceReport({
   useEffect(() => {
     if (initialReport && url === endpoint && refresh === 0) return;
     const controller = new AbortController();
-    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(15_000)]);
-    fetch(url, { signal, cache: "no-store" })
+    fetch(url, { signal: controller.signal, cache: "no-store" })
       .then(async response => {
         const body = await response.json();
         if (!response.ok) throw new Error(body.error || "Unable to load the weekly report.");

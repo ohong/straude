@@ -58,9 +58,7 @@ export function WorkspaceDetailClient({
   }, [detail]);
 
   const load = useCallback((signal?: AbortSignal) => {
-    const timeoutSignal = AbortSignal.timeout(15_000);
-    const fetchSignal = signal ? AbortSignal.any([signal, timeoutSignal]) : timeoutSignal;
-    return fetch(`/api/workspaces/${workspaceId}`, { cache: "no-store", signal: fetchSignal }).then(async response => {
+    return fetch(`/api/workspaces/${workspaceId}`, { cache: "no-store", signal }).then(async response => {
       const payload = await response.json();
       if (signal?.aborted) return;
       if (!response.ok) {
@@ -96,7 +94,6 @@ export function WorkspaceDetailClient({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
-        signal: AbortSignal.timeout(15_000),
       });
       const payload = await response.json();
       if (!response.ok) throw new Error(payload.error ?? "Could not save this change.");

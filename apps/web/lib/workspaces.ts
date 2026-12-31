@@ -14,7 +14,7 @@ export type WorkspaceSource = {
   latest_usage_date: string | null;
   revoked_at: string | null;
 };
-export type WorkspaceMember = {
+type WorkspaceMember = {
   user_id: string;
   role: string;
   joined_at: string;
@@ -22,7 +22,7 @@ export type WorkspaceMember = {
   email: string | null;
   display_name: string | null;
 };
-export type WorkspaceInvite = {
+type WorkspaceInvite = {
   id: string;
   email: string | null;
   created_at: string;

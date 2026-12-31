@@ -32,7 +32,7 @@ export default async function WorkspacePage({ params }: { params: Promise<{ id: 
       initialDetail = redactWorkspaceDetail(detailResult.value) as unknown as WorkspaceDetail;
       initialLoadedAt = now.getTime();
     }
-    if (reportResult.status === "fulfilled") {
+    if (initialDetail && reportResult.status === "fulfilled") {
       try {
         initialReport = buildWorkspaceReport(reportResult.value as unknown as WorkspaceReportInput, null, now);
       } catch {
@@ -43,6 +43,7 @@ export default async function WorkspacePage({ params }: { params: Promise<{ id: 
 
   return (
     <WorkspaceDetailClient
+      key={id}
       workspaceId={id}
       initialDetail={initialDetail}
       initialReport={initialReport}

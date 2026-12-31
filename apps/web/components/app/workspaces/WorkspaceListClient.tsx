@@ -24,14 +24,14 @@ export function WorkspaceListClient({ initialWorkspaces }: { initialWorkspaces?:
   useEffect(() => {
     if (attempt === 0 && initialWorkspaces !== undefined) return;
     const controller = new AbortController();
-    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(15_000)]);
+    const { signal } = controller;
     void fetch("/api/workspaces", { cache: "no-store", signal }).then(async response => {
       const payload = await response.json();
       if (!response.ok) throw new Error(payload.error ?? "Could not load workspaces.");
-      if (controller.signal.aborted) return;
+      if (signal.aborted) return;
       setWorkspaces(payload.workspaces);
     }).catch(cause => {
-      if (!controller.signal.aborted) setLoadError(cause instanceof Error ? cause.message : "Could not load workspaces.");
+      if (!signal.aborted) setLoadError(cause instanceof Error ? cause.message : "Could not load workspaces.");
     });
     return () => controller.abort();
   }, [attempt, initialWorkspaces]);
@@ -45,7 +45,6 @@ export function WorkspaceListClient({ initialWorkspaces }: { initialWorkspaces?:
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ name: name.trim() }),
-        signal: AbortSignal.timeout(15_000),
       });
       const payload = await response.json();
       if (!response.ok) throw new Error(payload.error ?? "Could not create workspace.");
