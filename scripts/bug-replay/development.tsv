@@ -38,7 +38,7 @@ case	fix-ordinal	symptom	provisional-group	baseline	seconds	evidence-or-exclusio
 97	5ade2cf-1	Dashboards did not render before a username was chosen.	shape	pending	-	-
 98	f79fdea-1	Status fallback dropped output tokens when the totals RPC failed.	totals	pending	-	-
 99	d38ef5a-1	Withdrawing analytics consent left the SDK identity on disk.	consent	pending	-	-
-100	8dbcd40-1	Equivalent installations could double-count overlapping per-day usage.	durability	pending	-	-
+100	8dbcd40-1	Equivalent installations could double-count overlapping per-day usage.	durability	green	8.68	-
 101	dd2a92f-1	An upgraded collector did not re-send the correction window.	calendar	pending	-	-
 102	180fec3-1	A dependency cap prevented compatible collector upgrades.	tooling	green	6.85	-
 103	beb5392-1	Claude 5.x Sonnet and Haiku were mislabeled.	models	pending	-	-
@@ -47,7 +47,7 @@ case	fix-ordinal	symptom	provisional-group	baseline	seconds	evidence-or-exclusio
 106	bdf3876-1	Old clients could no longer read queued upgrades.	durability	pending	-	-
 107	029de26-1	A failed initial profile read left settings stuck loading.	errors	pending	-	-
 108	029de26-2	A save failure left the settings form unusable.	errors	pending	-	-
-109	029de26-3	The activation flow reported browser events without consent.	consent	pending	-	-
+109	029de26-3	The activation flow reported browser events without consent.	consent	green	12.20	-
 110	f3659cd-1	CLI submissions could emit lifecycle analytics without browser consent.	consent	pending	-	-
 111	f3659cd-2	Malformed collector versions passed comparisons.	shape	caught	0.77	protocol-invariants.test.ts rejects malformed and prerelease semver suffixes.
 112	0a160a3-1	Browser analytics ran before consent had been established.	consent	pending	-	-
@@ -56,7 +56,7 @@ case	fix-ordinal	symptom	provisional-group	baseline	seconds	evidence-or-exclusio
 115	95db233-1	Account removal could finish with only some data deleted.	durability	pending	-	-
 116	95db233-2	Accounts without handles could not be deleted.	shape	pending	-	-
 117	362fed0-2	Imports dropped the period, model list or total cost from newer rows.	shape	pending	-	-
-118	362fed0-3	A failed upload left import busy.	errors	pending	-	-
+118	362fed0-3	A failed upload left import busy.	errors	green	8.37	-
 119	362fed0-4	Recap read errors appeared as empty usage.	errors	pending	-	-
 120	362fed0-5	Recaps invented a primary model for empty usage.	models	green	6.26	-
 121	362fed0-6	Tied leaderboard entries fell off subsequent pages.	paging	pending	-	-
@@ -65,7 +65,7 @@ case	fix-ordinal	symptom	provisional-group	baseline	seconds	evidence-or-exclusio
 124	33dfe3f-4	Mail delivery failures were treated as success.	errors	pending	-	-
 125	33dfe3f-5	Idempotency keys went into email headers instead of delivery options.	durability	pending	-	-
 126	e9de4ca-3	Stale reads could undo optimistic notification updates.	stale	pending	-	-
-127	68e6fb7-1	Late usage from the preceding sync day was lost.	calendar	pending	-	-
+127	68e6fb7-1	Late usage from the preceding sync day was lost.	calendar	caught	6.82	sync-state.integration.test.ts fails to settle queued usage when the sync boundary advances.
 128	68e6fb7-3	Expired or disjoint queued dates blocked valid uploads.	calendar	pending	-	-
 129	68e6fb7-4	Disabling auto-sync could start authentication or a push.	routing	green	6.68	-
 130	bbaef34-1	Deleted accounts retained their team URL and favicon (#166).	cleanup	pending	-	-
@@ -74,7 +74,7 @@ case	fix-ordinal	symptom	provisional-group	baseline	seconds	evidence-or-exclusio
 133	e56daa1-1	A missing npm release version failed preflight.	tooling	pending	-	-
 134	0a02393-1	Slow sync reads prevented CLI dashboard rendering.	errors	pending	-	-
 135	a1380fe-1	The profile route loaded an incompatible ESM dependency (#160).	-	excluded	-	Failure required a different installed jsdom and Vercel runtime. Reversing source alone cannot reproduce the loader.
-136	905981a-1	Unpriced third-party usage was counted as free.	totals	pending	-	-
+136	905981a-1	Unpriced third-party usage was counted as free.	totals	caught	8.22	accounting-invariants.test.ts fails to omit unpriced provider totals.
 137	ee484a3-1	CLI verification lost its return path during sign-in.	routing	pending	-	-
 138	931c6a2-1	Declared SVG favicons lost to manifest icons.	fallback	green	7.17	-
 139	1abd993-1	Parsing untrusted favicon pages built unbounded DOMs.	limits	pending	-	-
@@ -92,7 +92,7 @@ case	fix-ordinal	symptom	provisional-group	baseline	seconds	evidence-or-exclusio
 151	eaf5689-1	A cached leaderboard served stale ranks.	freshness	green	5.68	-
 152	eaf5689-2	An authenticated read could use stale profile visibility.	identity	green	6.07	-
 153	8235d0a-2	A redacted streak in a batch suppressed accessible users.	errors	green	6.55	-
-154	8235d0a-3	A declared image MIME type was accepted without checking the bytes.	shape	interrupted	-	-
+154	8235d0a-3	A declared image MIME type was accepted without checking the bytes.	shape	green	8.16	-
 155	8235d0a-4	Converted images bypassed payload validation.	limits	pending	-	-
 156	8235d0a-5	A lookup failure invalidated a CLI identity instead of reporting an outage.	errors	green	6.12	-
 157	8235d0a-6	Punctuation and underscores in searches changed match semantics.	shape	pending	-	-
@@ -101,7 +101,7 @@ case	fix-ordinal	symptom	provisional-group	baseline	seconds	evidence-or-exclusio
 160	eafdd9f-1	Landing copy lost the product name.	guidance	pending	-	-
 161	87f0754-1	Successful syncs could omit their scorecard.	errors	pending	-	-
 162	924b06a-1	CLI login instructions pointed at the wrong action.	guidance	pending	-	-
-163	924b06a-2	The Fable family was absent from the CLI scorecard.	models	pending	-	-
+163	924b06a-2	The Fable family was absent from the CLI scorecard.	models	green	7.27	-
 164	6c999da-1	The snapshot refresh schedule did not reach the application.	tooling	pending	-	-
 165	6c999da-3	Activation reporting lacked rate limiting.	limits	green	6.73	-
 166	66a08ec-1	Unsupported agent rows blocked remaining providers (#132).	shape	pending	-	-
@@ -110,7 +110,7 @@ case	fix-ordinal	symptom	provisional-group	baseline	seconds	evidence-or-exclusio
 169	8548182-3	Service-role usage writes failed on a fresh schema.	identity	pending	-	-
 170	8548182-4	Social DELETE actions lacked corresponding rate limits (#26, #33).	-	excluded	-	Closed as fixed on a branch, but the named DELETE handlers on main still lack the social limit. No landed fix to reverse.
 171	2fdf606-1	A refresh extended a CLI token past its original lifetime.	identity	pending	-	-
-172	0c31e66-1	The following feed accepted unbounded page sizes.	limits	pending	-	-
+172	0c31e66-1	The following feed accepted unbounded page sizes.	limits	green	8.02	-
 173	38fe1e4-1	The consent overlay obscured navigation.	keyboard	pending	-	-
 174	dae48d9-1	Rollback altered token buckets without audit evidence.	durability	green	7.04	-
 175	a87421e-1	Rollback left some audited token buckets unrestored.	durability	pending	-	-
@@ -119,27 +119,27 @@ case	fix-ordinal	symptom	provisional-group	baseline	seconds	evidence-or-exclusio
 178	6e57d5b-1	A published CLI could not resolve its shared workspace package.	tooling	pending	-	-
 179	64f80f7-1	Broken pipes hid nonzero CLI exits.	errors	pending	-	-
 180	64f80f7-3	Automatic installation could not resolve Windows shims.	-	excluded	-	The CLI no longer installs ccusage via shell shims.
-181	c9e7100-1	The CLI submitted backfills outside the accepted date window.	calendar	pending	-	-
+181	c9e7100-1	The CLI submitted backfills outside the accepted date window.	calendar	caught	6.13	accounting-invariants.test.ts accepts dates older than the allowed backfill window.
 182	be3edc1-1	A missing external collector made first run fail silently.	-	excluded	-	Local collector discovery was replaced with a bundled dependency.
-183	25de4bb-1	Piping CLI output into a closed reader crashed the process.	errors	pending	-	-
+183	25de4bb-1	Piping CLI output into a closed reader crashed the process.	errors	green	8.12	-
 184	ed65c1e-1	Feed thumbnail crops cut off uploaded images.	layout	pending	-	-
 185	f819bf3-1	Failed pushes did not report an accurate telemetry outcome.	events	green	7.41	-
 186	e35ec0b-1	Unsafe profile links could be saved.	shape	pending	-	-
 187	713ba2c-1	Client-only values caused hydration mismatches.	hydration	pending	-	-
 188	540d791-1	The inbox did not expose messages beyond its initial page.	paging	pending	-	-
 189	11e7515-1	Sidebars omitted older output tokens.	paging	pending	-	-
-190	21d349e-1	Unpriced usage appeared as zero-dollar usage.	totals	pending	-	-
+190	21d349e-1	Unpriced usage appeared as zero-dollar usage.	totals	green	7.01	-
 191	4a3d830-1	Completed usage was excluded from ranking by onboarding state.	visibility	pending	-	-
-192	a3ec70b-1	The latest activity list sorted backfills by upload time.	calendar	pending	-	-
+192	a3ec70b-1	The latest activity list sorted backfills by upload time.	calendar	green	9.41	-
 193	c87bf2d-1	Collapsing sidebars showed a horizontal scrollbar.	layout	pending	-	-
 194	6b653c0-1	Browser route changes were missing pageview events.	events	green	6.75	-
 195	0b97fad-1	Sending a message blocked the starting interaction.	stale	pending	-	-
 196	03e2921-1	Earlier comment threads were inaccessible after the page limit.	paging	pending	-	-
 197	03e2921-2	Contribution details were inaccessible by keyboard.	keyboard	pending	-	-
 198	364d3e4-1	GPT-5.5 Codex usage lacked pricing.	-	excluded	-	Static GPT pricing tables were removed when the CLI switched to upstream live prices.
-199	71edb0b-2	Large spend values were hard to read without grouping.	totals	pending	-	-
+199	71edb0b-2	Large spend values were hard to read without grouping.	totals	green	5.86	-
 200	d33ee9e-1	One-time repair diagnostics polluted routine sync output.	-	excluded	-	The one-off native Codex repair and its logging path were removed.
-201	0995bc9-1	The analytics endpoint went through page middleware.	routing	pending	-	-
+201	0995bc9-1	The analytics endpoint went through page middleware.	routing	green	8.29	-
 202	f5c8d22-1	Direct user reads exposed private columns (#82).	visibility	pending	-	-
 203	f6e424d-1	Read-receipt updates could change attachment data.	visibility	green	7.80	-
 204	32851c7-1	Message attachments were not restricted to their uploader (#81).	identity	pending	-	-
@@ -148,7 +148,7 @@ case	fix-ordinal	symptom	provisional-group	baseline	seconds	evidence-or-exclusio
 207	854e03d-1	The web app depended on an undeclared analytics package.	tooling	pending	-	-
 208	a8d8a68-1	The released CLI could not load a transitive analytics module.	-	excluded	-	The historical transitive resolution requires the old package graph, absent from the frozen lockfile.
 209	9eb1de0-1	Leaderboard previews had outdated metadata.	guidance	pending	-	-
-210	fef35af-1	Landing text lacked contrast.	layout	pending	-	-
+210	fef35af-1	Landing text lacked contrast.	layout	green	7.01	-
 211	b423248-1	Embed branding used the wrong mark.	layout	pending	-	-
 212	8187c7a-1	Embedded stats diverged from the profile card.	totals	green	6.98	-
 213	4500059-1	Profile posts did not load for the requested user.	routing	pending	-	-
@@ -157,7 +157,7 @@ case	fix-ordinal	symptom	provisional-group	baseline	seconds	evidence-or-exclusio
 216	6748b98-1	Share cards fetched images outside public storage.	visibility	pending	-	-
 217	13028ba-1	Direct messages did not require permission at insertion.	visibility	pending	-	-
 218	b5781e8-1	The public crew list included private referrals.	visibility	pending	-	-
-219	b133e17-1	Private statistics images were publicly cacheable.	visibility	pending	-	-
+219	b133e17-1	Private statistics images were publicly cacheable.	visibility	green	8.89	-
 220	f5c9359-1	Serialized structured data was unsafe in a script element.	shape	pending	-	-
 221	30d3872-1	A browser-only image converter broke server rendering.	hydration	caught	3.62	PostEditor, inbox, profile and post-page runtime imports fail without Worker or window.
 222	7b96552-1	A later schema definition stopped creating the application user on signup.	cleanup	pending	-	-
@@ -166,7 +166,7 @@ case	fix-ordinal	symptom	provisional-group	baseline	seconds	evidence-or-exclusio
 225	41a0ee7-1	A computed segment revalidation value broke Next builds.	tooling	pending	-	-
 226	4130c1b-1	Inconsistent migration versions blocked schema reconciliation.	-	excluded	-	The original linked migration version ledger is external. The files were renamed to match that database, which is outside this source-only gate.
 227	be8d90e-1	Compact mode removed the right sidebar.	layout	pending	-	-
-228	9501aa3-1	Message history would not scroll in a constrained shell.	layout	pending	-	-
+228	9501aa3-1	Message history would not scroll in a constrained shell.	layout	green	7.04	-
 229	9501aa3-2	Collapsed navigation controls were inaccessible.	layout	pending	-	-
 230	04730d1-1	An invalid Turbo key prevented configuration loading.	tooling	caught	0.15	Turbo rejected an unknown cache key in the root configuration.
 231	9bbf3f9-1	Repeated pushes claimed new activity for unchanged usage.	-	excluded	-	The previous-cost delta and the no-change message were removed in the v2 CLI. Repeated requests now use per-date outcomes.
@@ -175,7 +175,7 @@ case	fix-ordinal	symptom	provisional-group	baseline	seconds	evidence-or-exclusio
 234	ea50f03-1	An invalid timezone could abort level recalculation.	calendar	pending	-	-
 235	b9cb2b5-1	Radar reads used the wrong public origin.	-	excluded	-	The profile now calls computeRadarScores directly. There is no origin-dependent radar fetch.
 236	c2ce425-1	The post detail page showed duplicate sharing controls.	layout	pending	-	-
-237	235ae31-1	The brand mark did not match across pages.	layout	pending	-	-
+237	235ae31-1	The brand mark did not match across pages.	layout	green	7.30	-
 238	5c00894-1	Login replaced unrelated configuration fields.	durability	pending	-	-
 239	29bbb42-1	Account removal erased other users' related activity.	cleanup	green	6.24	-
 240	3d8c947-1	Company-list filters were unusable on small screens.	layout	pending	-	-
@@ -184,7 +184,7 @@ case	fix-ordinal	symptom	provisional-group	baseline	seconds	evidence-or-exclusio
 243	75e48c6-1	Keyboard navigation could escape modal dialogs.	keyboard	pending	-	-
 244	372090e-1	Oversized client uploads failed at the hosting limit.	limits	pending	-	-
 245	5af9dc5-1	A failed next page of notifications kept triggering pagination.	errors	pending	-	-
-246	2bd7918-3	Guests could enter account-only pages in an invalid state.	visibility	pending	-	-
+246	2bd7918-3	Guests could enter account-only pages in an invalid state.	visibility	green	7.16	-
 247	2bd7918-6	Private messages exposed permanent public attachment links.	visibility	pending	-	-
 248	2bd7918-7	One-click unsubscribe did not support POST.	routing	caught	3.87	api.test.ts cannot invoke the missing POST handler (TS7053).
 249	2bd7918-8	Unsubscribe reported success after failed writes.	errors	pending	-	-
@@ -193,7 +193,7 @@ case	fix-ordinal	symptom	provisional-group	baseline	seconds	evidence-or-exclusio
 252	61ed127-1	Invalid local configuration was accepted without validation.	tooling	pending	-	-
 253	bdade86-1	Local setup broke on alternate package-manager invocations.	tooling	pending	-	-
 254	f88a37d-1	Profile and ranking endpoints regressed by fetching redundant rows.	limits	pending	-	-
-255	b5663a5-1	Padded model identifiers failed classification.	models	pending	-	-
+255	b5663a5-1	Padded model identifiers failed classification.	models	green	8.59	-
 256	325a8ad-1	Smart sync omitted a day at a seven-day gap.	calendar	pending	-	-
 257	325a8ad-2	Latest activity used the insert timestamp instead of session day.	calendar	green	5.84	-
 258	992ccf6-1	Automatic sync overwrote titles edited by the user.	durability	pending	-	-
@@ -202,7 +202,7 @@ case	fix-ordinal	symptom	provisional-group	baseline	seconds	evidence-or-exclusio
 261	7705851-1	New users were redirected to the wrong onboarding state.	routing	pending	-	-
 262	2d948f0-1	The landing canvas obscured text.	layout	pending	-	-
 263	77e8b47-1	Auth signups failed to provision application users (March incident).	cleanup	pending	-	-
-264	77e8b47-3	Restricted profiles did not show the allowed limited view.	visibility	pending	-	-
+264	77e8b47-3	Restricted profiles did not show the allowed limited view.	visibility	green	7.31	-
 265	86b9e9c-1	External preview clients could not load social images.	tooling	pending	-	-
 266	119a1cf-1	Codex-only usage was lost when Claude data was absent.	collectors	caught	4.75	ccusage-sources.integration.test.ts fails to collect non-Claude sources independently.
 267	42da4ca-1	Message and comment controls were inaccessible at small sizes.	layout	pending	-	-
@@ -211,7 +211,7 @@ case	fix-ordinal	symptom	provisional-group	baseline	seconds	evidence-or-exclusio
 270	7c45330-1	The pending-post nudge disappeared outside My Sessions.	routing	pending	-	-
 271	505c60d-1	Cached Codex input was counted twice.	accounting	pending	-	-
 272	cc0a8b5-1	The pending-post list went stale after switching tabs.	freshness	pending	-	-
-273	871da29-1	Comment notifications could end before the asynchronous email send completed.	delivery	pending	-	-
+273	871da29-1	Comment notifications could end before the asynchronous email send completed.	delivery	green	8.72	-
 274	735fc02-1	Mention deduplication could not see existing notifications under RLS.	visibility	pending	-	-
 275	c945682-1	Empty MIME types caused valid HEIC uploads to fail.	shape	green	7.93	-
 276	c945682-2	Failed image uploads were not visible to the editor.	errors	pending	-	-
@@ -220,7 +220,7 @@ case	fix-ordinal	symptom	provisional-group	baseline	seconds	evidence-or-exclusio
 279	2bc75c5-2	Public post pages redirected guests.	routing	pending	-	-
 280	d06b2eb-1	Per-model cost was inferred instead of reading breakdown data.	accounting	pending	-	-
 281	3438965-1	Completeness tracks ignored the current theme.	theme	pending	-	-
-282	74a3687-1	Post descriptions lost mention tags.	models	pending	-	-
+282	74a3687-1	Post descriptions lost mention tags.	models	green	8.42	-
 283	74a3687-2	Paragraph breaks disappeared in activity descriptions.	layout	pending	-	-
 284	f554f87-1	Streak calculation used UTC instead of the user's day.	calendar	green	7.04	-
 285	2a972ec-1	Admin aggregates included dummy users.	visibility	pending	-	-
@@ -229,7 +229,7 @@ case	fix-ordinal	symptom	provisional-group	baseline	seconds	evidence-or-exclusio
 288	330214f-1	Mobile actions lacked accessible labels or usable touch targets.	keyboard	pending	-	-
 289	4e5f4df-1	An incompatible collector package broke installation.	-	excluded	-	The CLI no longer installs an unpinned package through npx or bunx. The v18 package protocol failure is external.
 290	f659cd6-1	Downloaded recap text was too small to read.	layout	pending	-	-
-291	721b9b5-1	Recap backgrounds depended on missing assets (#3).	layout	pending	-	-
+291	721b9b5-1	Recap backgrounds depended on missing assets (#3).	layout	green	7.04	-
 292	b8fa3c1-1	Activity cards displayed the wrong model.	models	pending	-	-
 293	b8fa3c1-2	Daily rankings omitted users across timezone boundaries.	calendar	green	6.11	-
 294	2fb6042-1	SVG avatars failed to render through the image optimizer.	layout	pending	-	-
@@ -238,4 +238,4 @@ case	fix-ordinal	symptom	provisional-group	baseline	seconds	evidence-or-exclusio
 297	94b31c1-1	Notification controls failed to expose unread activity.	freshness	pending	-	-
 298	d6b031b-2	Username availability rejected a user keeping their own handle.	visibility	pending	-	-
 299	0fb7d2f-3	The batch streak calculation relied on a mutable search path.	visibility	pending	-	-
-300	e4bc834-1	First-run CLI invocation was needlessly complex.	routing	pending	-	-
+300	e4bc834-1	First-run CLI invocation was needlessly complex.	routing	green	9.33	-

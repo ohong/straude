@@ -1,16 +1,14 @@
-# Historical bug replay handoff
+# Historical bug replay
 
-The baseline is incomplete. Work stopped for a machine transfer before any
-guard was written. No product code, CI configuration or existing tests changed.
-The pinned main revision is `031872ad1743c2e08ae945d60a9413c0723de594`.
+Work in progress. The pinned main revision is `031872ad1743c2e08ae945d60a9413c0723de594`.
 
 | Sample | Completed | Caught | Green | Unrelated red | Excluded | Unfinished |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Development | 44 of 240 | 15 (34.1% of completed) | 26 | 3 | 19 | 177 |
+| Development | 98 of 240 | 24 (24.5% of completed) | 71 | 3 | 15 | 127 |
 | Blind holdout | 60 of 60 | 43 (71.7%) | 17 | 0 reported | 0 | 0 |
 
-These are baseline results only. There is no after score, overall estimate,
-verified live fix, 100-commit false alarm result or CI overhead measurement yet.
+These are baseline results only. The first new checks cover deployment settings,
+account boundaries, pagination and database migration contracts.
 
 ## Evidence
 
@@ -29,11 +27,21 @@ then topological history order and symptom ordinal. The newest 60 form the
 holdout. The split falls within one large change, so it separates symptoms but
 does not guarantee disjoint commits. Keep this draw fixed.
 
-The inventory and unrun ports still need review. For example, case 170 records
-an issue closed against a branch with no corresponding landed change. Cases
-284 and 299 have historical references to check against the schema changes in
-`0e82786` and `4130c1b` respectively. Exclusions are provisional. No replacement
-was drawn for them.
+## Review of the original sample
+
+The IDs preserve the draw even when a commit described the change but did
+not contain the source fix. The initial settings error state (107) landed in
+`f5c8d22`, the timezone-aware streak SQL (284) in `0e82786`, and the batch
+streak search path (299) in `4130c1b`. Their current ports target the server
+settings view and the later RPC definitions.
+
+Four of 19 proposed exclusions have current equivalents. In addition to
+107, these are the missing fallback on ICO-only sites (140), authorizing
+mixed-source legacy corrections (177), and duplicate share controls on post
+detail (236). The inventory explains each of the 15 remaining exclusions.
+The digest and native collector were removed in `7c880ca` and `265cb01`.
+The v2 CLI dropped previous-cost messaging in `60fd5e2`. Case 170 has
+no landed DELETE limit to reverse. No replacement cases were drawn.
 
 ## Run record
 
@@ -46,20 +54,21 @@ controls passed all nine tasks. No database, hosted job or new service was used.
 | Bun 1.5.0, Node 26.15.0, cases 61–94 except 70 | 16.55 s | 8.33 s | 407.35 s |
 | Bun 1.3.3, Node 26.5.0, cases 143–153 | 9.14 s | Unmeasured | 73.58 s |
 
-The 44 completed development runs took 480.93 s in total. The holdout custodian
+The original 44 development runs took 480.93 s. On the new host the clean
+control passed in 9.43 s and the next 54 runs took 368.54 s. The holdout custodian
 reported 579.972 s of Turbo time, a different timing measure. Compare before and
 after on one host under matching conditions. Do not use the two rows as a speedup.
 
 Cases 85 and 86 failed unrelated CLI timing assertions. Case 150 triggered
 `prefer-const` after removing a query reassignment. All three count as misses.
-Correct that port before attributing any detection to regional ranking. Cases
-95 and 154 were interrupted during shutdown. Another 175 have no run. Neither
-interrupted nor pending cases count as green.
+The corrected recipe also changes the resulting constant binding.
+Cases 95 and 154 now have complete runs from a fresh archive. The 127
+unfinished cases receive no credit.
 
 ## Resume on a fresh archive
 
 Discard any interrupted archive as a source of results. From the repository
-root, use a new scratch directory. The runner defaults to the 177 unfinished
+root, use a new scratch directory. The runner defaults to the unfinished
 development cases, one CI invocation at a time. It refuses to overwrite logs.
 Keep logs outside Git and verify the reason for every red before scoring.
 
@@ -78,12 +87,9 @@ The runner records exit status and time. Inspect the logs before updating the
 inventory. Never count an unrelated failure, retry a failure to improve the
 score, skip tests or widen timeouts.
 
-Finish the baseline before grouping misses. Recheck the diffs of PRs 249–256
-and stay clear of their files. The original review used the fetched branch diff
-for 249 after GitHub rejected its oversized diff. For the largest remaining
-mistake, prefer a type constraint, then a structural rule, then a property or
-example test. Keep only checks that catch the group and pass clean main.
-Check each against the last 100 merged changes and fix any confirmed live bug
-in its own commit. Stop at 90% or three consecutive groups without gains.
-Freeze the guards before independent holdout scoring. Measure the 10% CI
-budget, update this record and leave the PR in draft.
+The eight PR diff checks yielded 422 protected paths. GitHub returned HTTP
+406 on the 325-file diff for #249, so its verified branch tip was diffed
+locally. The original holdout manifest was unavailable on the new machine.
+A separate custodian froze a new set on the same 60 IDs (25 direct reversals,
+35 ports). Its SHA-256 is `142ea281d62425f42a5d97366e181e78a6b1cf3d980e3cae1a3634e80c700703`.
+Report this pair separately from the original run.
