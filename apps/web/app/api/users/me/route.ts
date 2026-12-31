@@ -4,8 +4,6 @@ import { captureServerActivationEvent, hasServerAnalyticsConsent } from "@/lib/a
 import { createClient } from "@/lib/supabase/server";
 import { getServiceClient } from "@/lib/supabase/service";
 import { COUNTRY_TO_REGION } from "@/lib/constants/regions";
-import { sendWelcomeEmail } from "@/lib/email/send-welcome-email";
-import { attributeReferral } from "@/lib/referral";
 import { normalizeTeamUrl, resolveTeamFavicon } from "@/lib/team-favicon";
 import { isAllowedAvatarUrl } from "@/lib/storage";
 import { rateLimit } from "@/lib/rate-limit";
@@ -418,15 +416,20 @@ export async function PATCH(request: NextRequest) {
     }
 
     const refUsername = request.cookies.get("ref")?.value;
+    const userEmail = user.email;
     after(async () => {
       const results = await Promise.allSettled([
         autoFollowTopUsers(user.id),
-        refUsername && attributeReferral(user.id, refUsername),
-        user.email && sendWelcomeEmail({
-          userId: user.id,
-          email: user.email,
-          username: profile.username,
-        }),
+        refUsername && import("@/lib/referral").then(({ attributeReferral }) =>
+          attributeReferral(user.id, refUsername),
+        ),
+        userEmail && import("@/lib/email/send-welcome-email").then(({ sendWelcomeEmail }) =>
+          sendWelcomeEmail({
+            userId: user.id,
+            email: userEmail,
+            username: profile.username,
+          }),
+        ),
       ]);
       for (const result of results) {
         if (result.status === "rejected") console.error("[onboarding] deferred task failed", result.reason);
