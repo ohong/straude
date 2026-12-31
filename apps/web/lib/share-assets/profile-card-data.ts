@@ -1,5 +1,5 @@
-import type { SupabaseClient } from "@supabase/supabase-js";
 import { loadUsageTotals } from "@/lib/data/usage-totals";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { prettifyModel } from "@/lib/utils/post-share";
 import { formatDateKey } from "@/lib/utils/dates";
 
@@ -49,31 +49,33 @@ export async function getProfileShareCardData(
 
   const recentStart = new Date(today);
   recentStart.setDate(recentStart.getDate() - 29);
-  const recentStartStr = formatDateKey(recentStart);
 
   const heatmapStart = new Date(today);
   heatmapStart.setDate(heatmapStart.getDate() - 364);
 
-  const [{ data: usageRows }, { totalTokens: total_output_tokens }, { data: streakData }] =
+  const [{ data: contributionRows }, { totalTokens: total_output_tokens }, { data: recentRows }, { data: streakData }] =
     await Promise.all([
       supabase
         .from("daily_usage")
-        .select("date, cost_usd, output_tokens, models")
+        .select("date, cost_usd")
         .eq("user_id", profile.id)
         .gte("date", formatDateKey(heatmapStart))
         .order("date", { ascending: true }),
       loadUsageTotals(supabase, profile.id),
+      supabase
+        .from("daily_usage")
+        .select("date, output_tokens, models")
+        .eq("user_id", profile.id)
+        .gte("date", formatDateKey(recentStart)),
       supabase.rpc("calculate_user_streak", { p_user_id: profile.id }),
     ]);
 
-  const rows = usageRows ?? [];
-  const contribution_data = rows.map((row) => ({
+  const contribution_data = (contributionRows ?? []).map((row) => ({
     date: row.date,
     cost_usd: Number(row.cost_usd),
   }));
 
-  const recentRows = rows.filter((row) => row.date >= recentStartStr);
-  const recent_output_tokens = recentRows.reduce(
+  const recent_output_tokens = (recentRows ?? []).reduce(
     (sum, row) => sum + Number(row.output_tokens),
     0
   );
@@ -85,8 +87,8 @@ export async function getProfileShareCardData(
     streak: typeof streakData === "number" ? streakData : 0,
     total_output_tokens,
     recent_output_tokens,
-    active_days_last_30: recentRows.length,
-    primary_model: resolvePrimaryModel(recentRows),
+    active_days_last_30: recentRows?.length ?? 0,
+    primary_model: resolvePrimaryModel(recentRows ?? []),
     contribution_data,
   };
 }
