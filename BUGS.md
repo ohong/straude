@@ -1,10 +1,12 @@
 # Historical bug replay
 
-The sealed holdout gained one detection. The 225-case development baseline is complete. The final development pass is running on the same frozen checks.
+The frozen checks retained all 35 development detections and caught at least
+114 more. The independent holdout gained one detection. The remaining
+development replays are still running.
 
 | Matched cases | Before | After | Newly caught | Lost | Misses after |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Development | 35/225 (15.6%) | Pending | — | — | — |
+| Development | 35/225 (15.6%) | ≥149/225 | ≥114 | 0 | ≤76 |
 | Independent holdout | 39/60 (65.0%) | 40/60 (66.7%) | 1 | 0 | 20 |
 
 A catch requires a source reversal to make `bun run ci` fail for the original
@@ -94,31 +96,50 @@ the new checks generalize.
 I checked the 100 most recent first-parent PR merges through `ea9101ee`
 against the merged PR list. [The comparison](scripts/bug-replay/merged.tsv)
 records each merge, its first-parent result and newly failing assertions.
-For each of 17 groups I applied the relevant historical source inputs to
-the pinned harness and compared the new checks on both sides of the merge.
+For [17 groups](scripts/bug-replay/history-inputs.tsv) I applied historical
+source inputs to the pinned harness and compared the new checks on both
+sides of each merge. The group file records the Vitest targets, test name
+filters and input paths. A dash means all tests in that target. To reproduce
+a group, copy its historical inputs over a fresh frozen archive, then run
+`bun run test <target> -t <pattern>` from `apps/web`. Omit `-t` for a dash.
+Compare the failed assertion names with those from the first parent.
+
 Identical blob sets shared results, giving 192 distinct group snapshots.
-The SQL comparison used the entire migration directory at each revision.
-The harness kept other dependencies pinned. If a non-SQL module did not
-exist yet, its pinned version remained available. That makes comparisons
-at feature introductions less conclusive.
+The migration comparison replaced the entire migration directory at each
+revision. I rebuilt shared packages when their inputs changed. The harness
+kept dependencies pinned. If a non-SQL module did not exist yet, its
+pinned version remained available.
 
-Twenty-seven merged snapshots passed every group. Seventy-three were red on
+Of those 100 merges, 27 passed every group. The other 73 were red on
 at least one modern expectation, often before a feature or fix existed. Only
-two merges introduced failures relative to their parents.
+two merges showed new failures relative to their parents in this harness.
 
-- `81b5f50b` (#133) introduced three analytics failures. The older implementation
+- `81b5f50b` (#133) showed three analytics failures. The older implementation
   accepted capture without consent and initialized the browser SDK despite
   withdrawal during loading. Later changes include `6c999dad` and `0a160a3b`.
 - `f277f07c` (#147) exposed a failed settings save without recovery and repeated
   the first page of a tied leaderboard. Later fixes include `029de26f` and
   `362fed0e`.
 
+Two more changes landed during scoring. I included #250 and #259 through
+`4cc4af15` as two additional rows. Only the workspace UI inputs changed
+across the 17 groups. Both additional comparisons passed. The most recent
+100 in the table therefore contain 29 fully green and 71 red projections.
+
+The `missing-input-groups` column flags groups outside the migration sweep
+where at least one pinned input was absent on either side. I verified the
+source blob sets against Git. Of the latest 100 comparisons, 24 had all
+selected inputs and all 24 passed. Of 76 incomplete comparisons, five passed
+and 71 were red. Both merges with newly failing assertions introduced files
+that the harness supplied from the pin for the parent. The failures expose
+old defects, but the parent comparison cannot establish when each began.
+
 I found no confirmed rejection of a good change in these comparisons.
 The replay used selected historical inputs in a fixed harness. I did not
 run 100 complete historical builds. The comparison cannot rule out false
-alarms from historical dependencies, missing modules
-or a failing expectation that masked a second failure. During development I
-restored missing historical imports for the comparison, tested analytics
+alarms from historical dependencies, missing modules or a failing expectation
+that masked a second failure. During development I restored missing
+historical imports for the comparison, tested analytics
 through its public entry point, narrowed SQL checks to applicable reads and
 removed a fallback pagination check already covered by the existing suite.
 
