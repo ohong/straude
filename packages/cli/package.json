@@ -23,7 +23,7 @@
     "build:shared": "bun run --cwd ../shared build",
     "build": "bun run build:shared && tsup",
     "dev": "tsup --watch",
-    "typecheck": "bun run build:shared && tsc --noEmit -p tsconfig.check.json",
+    "typecheck": "(test -n \"$TURBO_HASH\" || bun run build:shared) && tsc --noEmit -p tsconfig.check.json",
     "prepack": "bun run build",
     "test": "vitest run",
     "test:packaged": "node scripts/packaged-cli-e2e.mjs",
