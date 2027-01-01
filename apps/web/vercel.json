@@ -1,6 +1,7 @@
 {
   "git": {
     "deploymentEnabled": {
+      "oh-holdout-transfer": false,
       "codex/dev-speed-2026-12-29": false,
       "codex/ci-speed-2026-12-29*": false
     }
