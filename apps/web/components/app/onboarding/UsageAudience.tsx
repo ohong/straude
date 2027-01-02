@@ -2,8 +2,9 @@
 
 import { useState } from "react";
 
-export function UsageAudience({ initialPublic, onSaving }: {
+export function UsageAudience({ initialPublic, disabled = false, onSaving }: {
   initialPublic: boolean;
+  disabled?: boolean;
   onSaving?: (saving: boolean) => void;
 }) {
   const [isPublic, setPublic] = useState(initialPublic);
@@ -36,7 +37,7 @@ export function UsageAudience({ initialPublic, onSaving }: {
       <p className="text-muted">{isPublic
         ? "Anyone can see your synced activity. You can appear on leaderboards."
         : "Only you and your followers can see your synced activity. New followers need your approval."}</p>
-      <button type="button" onClick={changeAudience} disabled={saving} className="underline underline-offset-2">
+      <button type="button" onClick={changeAudience} disabled={saving || disabled} className="underline underline-offset-2">
         {saving ? "Saving…" : isPublic ? "Make my profile private" : "Make my profile public"}
       </button>
       {error && <p role="alert" className="text-error">Could not save your audience. Try again.</p>}

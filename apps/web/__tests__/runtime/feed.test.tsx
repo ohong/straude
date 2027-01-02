@@ -60,3 +60,56 @@ it("waits for enough feed cards before restoring and saving a deep scroll positi
     vi.unstubAllGlobals();
   }
 });
+
+it("drops a page still loading when the feed changes", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  let intersect!: () => void;
+  vi.stubGlobal("IntersectionObserver", class {
+    constructor(callback: (entries: { isIntersecting: boolean }[]) => void) {
+      intersect = () => callback([{ isIntersecting: true }]);
+    }
+    observe() {}
+    disconnect() {}
+  });
+  const post = (title: string) => ({
+    id: title, user_id: "author", user: { username: "sam", is_public: true },
+    daily_usage_id: "usage", description: null, updated_at: "2026-12-20T12:00:00Z",
+    title, created_at: "2026-12-20T12:00:00Z", images: [],
+  }) as unknown as Post;
+  const pages: string[] = [];
+  let finishPage!: (response: Response) => void;
+  vi.stubGlobal("fetch", (url: string | URL) => {
+    if (!String(url).includes("cursor=")) {
+      return Promise.resolve(Response.json({ posts: [post("Following post")], next_cursor: "following-2" }));
+    }
+    pages.push(new URL(String(url)).searchParams.get("cursor")!);
+    return new Promise<Response>((resolve) => { finishPage = resolve; });
+  });
+  const main = document.createElement("main");
+  document.body.append(main);
+  const root = createRoot(main);
+  const originalUrl = location.href;
+  try {
+    await act(async () => root.render(
+      <FeedList initialPosts={[post("Global post")]} initialNextCursor="global-2" userId="viewer" />
+    ));
+    act(() => intersect());
+    expect(main.textContent).toContain("Loading…");
+    const finishGlobal = finishPage;
+    act(() => main.querySelector<HTMLButtonElement>("button[aria-expanded]")!.click());
+    await act(async () => {
+      [...main.querySelectorAll("button")].find(button => button.textContent === "Following")!.click();
+    });
+    await act(async () => finishGlobal(Response.json({ posts: [post("Late global post")], next_cursor: null })));
+    expect(main.textContent).toContain("Following post");
+    expect(main.textContent).not.toContain("Late global post");
+    expect(main.textContent).not.toContain("Loading…");
+    act(() => intersect());
+    expect(pages).toEqual(["global-2", "following-2"]);
+  } finally {
+    act(() => root.unmount());
+    main.remove();
+    history.replaceState(null, "", originalUrl);
+    vi.unstubAllGlobals();
+  }
+});

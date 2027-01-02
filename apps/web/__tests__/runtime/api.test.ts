@@ -146,6 +146,20 @@ it("allows reading, acknowledging and replying by ID only in an existing convers
   ]);
 });
 
+it.each([
+  ["2026-12-21T12:00:00.123456+00:00", "lte.2026-12-21T12:00:00.123456+00:00"],
+  [undefined, null],
+])("marks messages read only through the last one shown (%s)", async (through, bound) => {
+  const bounds: (string | null)[] = [];
+  database((table, params, init) => {
+    if (table === "users") return Response.json({ id: sender, username: "alice", is_public: true });
+    if (table === "direct_messages" && init?.method === "PATCH") bounds.push(params.get("created_at"));
+    return Response.json([{ id: "message", sender_id: sender, recipient_id: viewer }]);
+  });
+  expect((await markRead(request("api/messages", { with: sender, through }))).status).toBe(200);
+  expect(bounds).toEqual([bound]);
+});
+
 it.each(["GET", "POST"] as const)("unsubscribes only from mentions via %s", async (method) => {
   vi.stubEnv("UNSUBSCRIBE_SECRET", "test");
   const changes: unknown[] = [];

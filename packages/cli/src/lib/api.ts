@@ -19,7 +19,8 @@ export interface ApiRequestOptions extends RequestInit {
   maxRetries?: number;
   /** Non-2xx statuses whose JSON body is part of the caller's typed protocol. */
   acceptedStatuses?: readonly number[];
-  onInteractiveLogin?: () => void;
+  /** False leaves an expired session to the caller, so login never shares a request's deadline. */
+  reauthenticate?: boolean;
   onAcceptedError?: (error: ApiHttpError) => void;
 }
 
@@ -325,7 +326,7 @@ async function doRequest<T>(
 export async function apiRequest<T>(
   config: StraudeConfig,
   path: string,
-  { onInteractiveLogin, ...options }: ApiRequestOptions = {},
+  { reauthenticate = true, ...options }: ApiRequestOptions = {},
 ): Promise<T> {
   try {
     return await doRequest<T>(config, path, options);
@@ -337,6 +338,7 @@ export async function apiRequest<T>(
       recordSyncHealth(config, "auth_required");
     }
     if (
+      reauthenticate &&
       error instanceof SessionExpiredError &&
       authRefreshStrategy &&
       isInteractive()
@@ -345,7 +347,6 @@ export async function apiRequest<T>(
       if (!fresh || syncAccountKey(fresh) !== syncAccountKey(config)) throw error;
       config.token = fresh.token;
       config.username = fresh.username;
-      onInteractiveLogin?.();
       return doRequest<T>(config, path, { ...options, deadlineAt: undefined, maxRetries: 0 });
     }
     throw error;

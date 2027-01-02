@@ -62,9 +62,12 @@ export default function SettingsClient({
   const hydrated = useHydrated();
   const router = useRouter();
   const [profile, setProfile] = useState<SettingsProfile | null>(initialProfile);
-  const [saving, setSaving] = useState(false);
-  const [saved, setSaved] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  // One profile write at a time, so a slow response cannot undo a newer one.
+  const [write, setWrite] = useState<"save" | "clear-team" | "avatar" | null>(null);
+  const [notice, setNotice] = useState<"saved" | { error: string } | null>(null);
+  const saving = write === "save";
+  const avatarUploading = write === "avatar";
+  const locked = saving || write === "clear-team";
 
   const [username, setUsername] = useState(initialProfile.username ?? "");
   const [displayName, setDisplayName] = useState(initialProfile.display_name ?? "");
@@ -74,7 +77,6 @@ export default function SettingsClient({
   const [country, setCountry] = useState(initialProfile.country ?? "");
   const [githubUsername, setGithubUsername] = useState(initialProfile.github_username ?? "");
   const [teamUrl, setTeamUrl] = useState(initialProfile.team_url ?? "");
-  const [clearingTeam, setClearingTeam] = useState(false);
   const [isPublic, setIsPublic] = useState(initialProfile.is_public);
   const [emailNotifications, setEmailNotifications] = useState(initialProfile.email_notifications ?? true);
   const [emailMentionNotifications, setEmailMentionNotifications] = useState(initialProfile.email_mention_notifications ?? true);
@@ -85,12 +87,12 @@ export default function SettingsClient({
   const [copiedUsername, setCopiedUsername] = useState<string | null>(null);
   const [copyFailed, setCopyFailed] = useState(false);
   const refCopied = copied && !copyFailed && copiedUsername === profile?.username;
-  const [avatarUploading, setAvatarUploading] = useState(false);
   const avatarInputRef = useRef<HTMLInputElement>(null);
-  const [deleteOpen, setDeleteOpen] = useState(false);
-  const [deleteConfirm, setDeleteConfirm] = useState("");
-  const [deleting, setDeleting] = useState(false);
-  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [deletion, setDeletion] = useState<{
+    confirmation: string;
+    pending: boolean;
+    error: string | null;
+  } | null>(null);
   const deleteInputRef = useRef<HTMLInputElement>(null);
 
   async function handleAvatarUpload(e: React.ChangeEvent<HTMLInputElement>) {
@@ -98,8 +100,8 @@ export default function SettingsClient({
     if (!file) return;
     if (avatarInputRef.current) avatarInputRef.current.value = "";
 
-    setAvatarUploading(true);
-    setError(null);
+    setWrite("avatar");
+    setNotice(null);
 
     try {
       const compressed = await compressImage(file);
@@ -133,17 +135,16 @@ export default function SettingsClient({
       setProfile((prev) => (prev ? { ...prev, avatar_url: data.avatar_url } : prev));
       router.refresh();
     } catch (err) {
-      setError((err as Error).message);
+      setNotice({ error: (err as Error).message });
     } finally {
-      setAvatarUploading(false);
+      setWrite(null);
     }
   }
 
   async function handleSave(e: React.FormEvent) {
     e.preventDefault();
-    setSaving(true);
-    setError(null);
-    setSaved(false);
+    setWrite("save");
+    setNotice(null);
 
     try {
       const res = await fetch("/api/users/me", {
@@ -167,7 +168,7 @@ export default function SettingsClient({
       });
       const data = await res.json().catch(() => null);
       if (!res.ok || !data) {
-        setError(data?.error ?? "Could not save settings. Try again.");
+        setNotice({ error: data?.error ?? "Could not save settings. Try again." });
         return;
       }
 
@@ -183,19 +184,18 @@ export default function SettingsClient({
       setIsPublic(data.is_public);
       setTeamUrl(data.team_url ?? "");
       setTimezone(data.timezone ?? timezone);
-      setSaved(true);
+      setNotice("saved");
       void captureConsentedPostHogEvent("profile_saved", { is_public: isPublic });
     } catch {
-      setError("We could not save your changes. Check your connection and try again.");
+      setNotice({ error: "We could not save your changes. Check your connection and try again." });
     } finally {
-      setSaving(false);
+      setWrite(null);
     }
   }
 
   async function handleClearTeam() {
-    setClearingTeam(true);
-    setError(null);
-    setSaved(false);
+    setWrite("clear-team");
+    setNotice(null);
     try {
       const res = await fetch("/api/users/me", {
         method: "PATCH",
@@ -204,7 +204,7 @@ export default function SettingsClient({
       });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
-        setError(data.error ?? "Could not clear team. Try again.");
+        setNotice({ error: data.error ?? "Could not clear team. Try again." });
         return;
       }
       const data = await res.json();
@@ -212,9 +212,9 @@ export default function SettingsClient({
       router.refresh();
       setTeamUrl("");
     } catch {
-      setError("We could not clear your team. Check your connection and try again.");
+      setNotice({ error: "We could not clear your team. Check your connection and try again." });
     } finally {
-      setClearingTeam(false);
+      setWrite(null);
     }
   }
 
@@ -223,13 +223,9 @@ export default function SettingsClient({
   }
 
   return (
-    <AlertDialog.Root open={deleteOpen} onOpenChange={(open) => {
-      if (deleting) return;
-      if (open) {
-        setDeleteConfirm("");
-        setDeleteError(null);
-      }
-      setDeleteOpen(open);
+    <AlertDialog.Root open={deletion !== null} onOpenChange={(open) => {
+      if (deletion?.pending) return;
+      setDeletion(open ? { confirmation: "", pending: false, error: null } : null);
     }}>
       <header className="sticky top-0 z-10 flex h-14 flex-wrap items-center justify-between gap-3 border-b border-border bg-background px-[var(--app-page-padding-x)]">
         <h3 className="text-lg font-medium">Settings</h3>
@@ -241,7 +237,11 @@ export default function SettingsClient({
         </Link>
       </header>
 
-      <form onSubmit={handleSave} className="mx-auto min-w-0 w-full max-w-lg px-[var(--app-page-padding-x)] py-8">
+      <form
+        onSubmit={handleSave}
+        // "Settings saved." describes the fields as they were saved.
+        onChange={() => setNotice((current) => current === "saved" ? null : current)}
+        className="mx-auto min-w-0 w-full max-w-lg px-[var(--app-page-padding-x)] py-8">
         <div className="flex items-center gap-4 pb-6">
           <div className="relative">
             <Avatar
@@ -253,7 +253,7 @@ export default function SettingsClient({
             <button
               type="button"
               onClick={() => avatarInputRef.current?.click()}
-              disabled={avatarUploading}
+              disabled={write !== null}
               className="absolute -right-1 -bottom-1 flex size-8 items-center justify-center rounded-full border-2 border-background bg-subtle text-muted hover:bg-accent hover:text-accent-foreground disabled:opacity-60"
               aria-label="Upload profile picture"
             >
@@ -281,7 +281,7 @@ export default function SettingsClient({
         </div>
 
         {/* ── Profile ── */}
-        <fieldset disabled={saving} className="min-w-0 space-y-6 border-t border-border pt-6">
+        <fieldset disabled={locked} className="min-w-0 space-y-6 border-t border-border pt-6">
           <legend className="text-sm font-semibold uppercase tracking-widest text-muted">Profile</legend>
 
           <div>
@@ -361,7 +361,10 @@ export default function SettingsClient({
               id="settings-country"
               name="country"
               value={country}
-              onChange={setCountry}
+              onChange={(value) => {
+                setCountry(value);
+                setNotice((current) => current === "saved" ? null : current);
+              }}
             />
           </div>
 
@@ -414,7 +417,7 @@ export default function SettingsClient({
                 <button
                   type="button"
                   onClick={handleClearTeam}
-                  disabled={clearingTeam}
+                  disabled={write !== null}
                   aria-label="Clear team affiliation"
                   className="inline-flex items-center gap-1 rounded-sm px-2 py-1 text-xs text-muted hover:text-foreground disabled:opacity-50"
                 >
@@ -483,7 +486,7 @@ export default function SettingsClient({
         </fieldset>
 
         {/* ── Notifications ── */}
-        <fieldset disabled={saving} className="min-w-0 mt-8 space-y-4 border-t border-border pt-6">
+        <fieldset disabled={locked} className="min-w-0 mt-8 space-y-4 border-t border-border pt-6">
           <legend className="text-sm font-semibold uppercase tracking-widest text-muted">Notifications</legend>
 
           <div className="space-y-1.5">
@@ -542,7 +545,7 @@ export default function SettingsClient({
         </fieldset>
 
         {/* ── Privacy & Account ── */}
-        <fieldset disabled={saving} className="min-w-0 mt-8 space-y-4 border-t border-border pt-6">
+        <fieldset disabled={locked} className="min-w-0 mt-8 space-y-4 border-t border-border pt-6">
           <legend className="text-sm font-semibold uppercase tracking-widest text-muted">Privacy &amp; Account</legend>
 
           <div className="space-y-1.5">
@@ -567,10 +570,10 @@ export default function SettingsClient({
         </fieldset>
 
         <div className="mt-8 space-y-4">
-          {error && <p role="alert" className="text-sm text-error">{error}</p>}
-          {saved && <p role="status" className="text-sm text-accent">Settings saved.</p>}
+          {notice && notice !== "saved" && <p role="alert" className="text-sm text-error">{notice.error}</p>}
+          {notice === "saved" && <p role="status" className="text-sm text-accent">Settings saved.</p>}
 
-          <Button type="submit" disabled={saving} size="tall" className="w-full">
+          <Button type="submit" disabled={write !== null} size="tall" className="w-full">
             {saving ? "Saving\u2026" : "Save changes"}
           </Button>
 
@@ -611,15 +614,16 @@ export default function SettingsClient({
       <AlertDialog.Portal>
         <DeleteAccountDialog
           username={profile.username ?? ""}
-          confirmValue={deleteConfirm}
-          onConfirmChange={setDeleteConfirm}
-          deleting={deleting}
-          error={deleteError}
+          confirmValue={deletion?.confirmation ?? ""}
+          onConfirmChange={(confirmation) => setDeletion((current) => current && { ...current, confirmation })}
+          deleting={deletion?.pending ?? false}
+          error={deletion?.error ?? null}
           inputRef={deleteInputRef}
-          onClose={() => setDeleteOpen(false)}
+          onClose={() => setDeletion(null)}
           onDelete={async () => {
-            setDeleting(true);
-            setDeleteError(null);
+            const settle = (pending: boolean, error: string | null) =>
+              setDeletion((current) => current && { ...current, pending, error });
+            settle(true, null);
 
             try {
               const res = await fetch("/api/users/me", {
@@ -629,15 +633,14 @@ export default function SettingsClient({
               });
               if (!res.ok) {
                 const data = await res.json().catch(() => ({}));
-                setDeleteError(data.error ?? "Could not delete your account. Try again.");
+                settle(false, data.error ?? "Could not delete your account. Try again.");
                 return;
               }
               await createClient().auth.signOut();
+              // Stay pending until the landing page replaces this one.
               router.push("/");
             } catch {
-              setDeleteError("Could not confirm deletion. Check your connection and try again.");
-            } finally {
-              setDeleting(false);
+              settle(false, "Could not confirm deletion. Check your connection and try again.");
             }
           }}
         />

@@ -34,6 +34,29 @@ it("locks profile, notification and privacy edits until the save finishes", asyn
   expect(container.textContent).toContain("Settings saved.");
 });
 
+it("runs one profile write at a time and drops the saved notice after an edit", async () => {
+  const profile = { username: "sam", bio: "Hello", is_public: true, team_url: "https://team.test" } as SettingsProfile;
+  const request = vi.fn(async () => Response.json(profile));
+  vi.stubGlobal("fetch", request);
+  act(() => root.render(<SettingsClient initialProfile={profile} />));
+  const save = container.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+  await act(async () => save.form!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
+  expect(container.textContent).toContain("Settings saved.");
+  const bio = container.querySelector<HTMLTextAreaElement>("#settings-bio")!;
+  act(() => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(bio, "Edited");
+    bio.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  expect(container.textContent).not.toContain("Settings saved.");
+  let finish!: (response: Response) => void;
+  request.mockImplementationOnce(() => new Promise<Response>((resolve) => { finish = resolve; }));
+  act(() => container.querySelector<HTMLButtonElement>('[aria-label="Clear team affiliation"]')!.click());
+  expect(save.disabled).toBe(true);
+  await act(async () => finish(Response.json({ ...profile, team_url: null })));
+  expect(save.disabled).toBe(false);
+  expect(bio.value).toBe("Edited");
+});
+
 it("refreshes both the preview and download after another sync on the same day", async () => {
   const request = vi.fn().mockResolvedValue(new Response(null, { status: 500 }));
   vi.stubGlobal("fetch", request);

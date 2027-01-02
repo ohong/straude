@@ -88,3 +88,17 @@ it("includes an upload that finishes after the user starts editing", async () =>
     description: null, images: ["/image.png", "/shot.png"],
   });
 });
+
+it("keeps the delete dialog open until the post is gone", async () => {
+  let finish!: (response: Response) => void;
+  vi.stubGlobal("fetch", () => new Promise<Response>((resolve) => { finish = resolve; }));
+  const inDialog = (label: string) => [...document.querySelectorAll<HTMLButtonElement>('[role="alertdialog"] button')]
+    .find((el) => el.textContent === label)!;
+  act(() => button("Cancel").click());
+  await act(async () => button("Delete").click());
+  act(() => inDialog("Delete post").click());
+  expect(inDialog("Cancel").disabled).toBe(true);
+  await act(async () => finish(new Response(null, { status: 500 })));
+  expect(inDialog("Cancel").disabled).toBe(false);
+  expect(document.querySelector('[role="alertdialog"] [role="alert"]')?.textContent).toContain("Could not delete post");
+});

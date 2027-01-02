@@ -71,6 +71,21 @@ function CommentBody({ text }: { text: string }) {
   );
 }
 
+/** A composer's text, whether it is being sent, and why the last try failed. */
+interface ComposerState {
+  draft: string;
+  pending: boolean;
+  error: string | null;
+}
+
+const EMPTY_COMPOSER: ComposerState = { draft: "", pending: false, error: null };
+
+/** Only one comment can have an open reply or edit box. */
+type Panel = ComposerState & { commentId: string; parentId: string } & (
+  | { kind: "reply"; username: string | null }
+  | { kind: "edit" }
+);
+
 export function CommentThread({
   postId,
   initialComments,
@@ -87,32 +102,20 @@ export function CommentThread({
   const router = useRouter();
   const posthog = usePostHog();
   const [comments, setComments] = useState<Comment[]>(initialComments);
-  const [content, setContent] = useState("");
-  const [replyingTo, setReplyingTo] = useState<{
+  const [composer, setComposer] = useState(EMPTY_COMPOSER);
+  const [panel, setPanel] = useState<Panel | null>(null);
+  const [deletion, setDeletion] = useState<{
     commentId: string;
-    parentId: string;
-    username: string | null;
+    pending: boolean;
+    error: string | null;
   } | null>(null);
-  const [replyContent, setReplyContent] = useState("");
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [editContent, setEditContent] = useState("");
-  const [submitting, setSubmitting] = useState(false);
-  const [replySubmitting, setReplySubmitting] = useState(false);
-  const [savingEdit, setSavingEdit] = useState(false);
   const [pendingReactionIds, setPendingReactionIds] = useState<string[]>([]);
-  const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null);
-  const [deletingId, setDeletingId] = useState<string | null>(null);
-  const [composerError, setComposerError] = useState<string | null>(null);
-  const [replyError, setReplyError] = useState<string | null>(null);
-  const [editError, setEditError] = useState<string | null>(null);
-  const [deleteError, setDeleteError] = useState<string | null>(null);
   const [actionErrors, setActionErrors] = useState<Record<string, string>>({});
   const [collapsedThreads, setCollapsedThreads] = useState<Set<string>>(new Set());
   const [visibleRootCount, setVisibleRootCount] = useState(20);
 
   const [cursor, setCursor] = useState(initialCursor);
-  const [loadingMore, setLoadingMore] = useState(false);
-  const [loadError, setLoadError] = useState(false);
+  const [pageLoad, setPageLoad] = useState<"idle" | "loading" | "failed">("idle");
   const threadedComments = buildCommentTree(comments);
 
   async function loadMore() {
@@ -120,9 +123,8 @@ export function CommentThread({
       setVisibleRootCount((count) => count + 20);
       return;
     }
-    if (!cursor || loadingMore) return;
-    setLoadingMore(true);
-    setLoadError(false);
+    if (!cursor || pageLoad === "loading") return;
+    setPageLoad("loading");
     try {
       const response = await fetch(`/api/posts/${postId}/comments?cursor=${encodeURIComponent(cursor)}`);
       if (!response.ok) throw new Error();
@@ -138,10 +140,9 @@ export function CommentThread({
       });
       setCursor(page.next_cursor);
       setVisibleRootCount((count) => count + 20);
+      setPageLoad("idle");
     } catch {
-      setLoadError(true);
-    } finally {
-      setLoadingMore(false);
+      setPageLoad("failed");
     }
   }
 
@@ -154,29 +155,17 @@ export function CommentThread({
     });
   }
 
-  async function submitComment(opts: {
-    draft: string;
-    parentCommentId?: string | null;
-    setDraft: (value: string) => void;
-    setSubmittingState: (value: boolean) => void;
-    setError: (value: string | null) => void;
-    onSuccess?: () => void;
-  }) {
-    if (!userId) return;
-
-    const trimmed = opts.draft.trim();
-    if (!trimmed) return;
-
-    opts.setSubmittingState(true);
-    opts.setError(null);
+  /** Posts a comment optimistically. Resolves to an error message, or null once saved. */
+  async function submitComment(content: string, parentCommentId: string | null): Promise<string | null> {
+    if (!userId) return null;
 
     const tempId = `temp-${globalThis.crypto?.randomUUID?.() ?? new Date().getTime()}`;
     const optimisticComment: Comment = {
       id: tempId,
       post_id: postId,
       user_id: userId,
-      parent_comment_id: opts.parentCommentId ?? null,
-      content: trimmed,
+      parent_comment_id: parentCommentId,
+      content,
       created_at: new Date().toISOString(),
       updated_at: new Date().toISOString(),
       reaction_count: 0,
@@ -191,16 +180,13 @@ export function CommentThread({
     };
 
     setComments((prev) => [...prev, optimisticComment]);
-    opts.setDraft("");
 
+    let error = "Could not post comment. Try again.";
     try {
       const res = await fetch(`/api/posts/${postId}/comments`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          content: trimmed,
-          parent_comment_id: opts.parentCommentId ?? null,
-        }),
+        body: JSON.stringify({ content, parent_comment_id: parentCommentId }),
       });
 
       if (res.ok) {
@@ -211,157 +197,113 @@ export function CommentThread({
         );
         posthog.capture("comment_posted", {
           post_id: postId,
-          is_reply: Boolean(opts.parentCommentId),
+          is_reply: Boolean(parentCommentId),
         });
-        opts.onSuccess?.();
         router.refresh();
-      } else {
-        setComments((prev) => prev.filter((comment) => comment.id !== tempId));
-        opts.setDraft(trimmed);
-        opts.setError(await readErrorMessage(res, "Could not post comment. Try again."));
+        return null;
       }
+      error = await readErrorMessage(res, error);
     } catch {
-      setComments((prev) => prev.filter((comment) => comment.id !== tempId));
-      opts.setDraft(trimmed);
-      opts.setError("Could not post comment. Try again.");
-    } finally {
-      opts.setSubmittingState(false);
+      // Keep the default message.
     }
+    setComments((prev) => prev.filter((comment) => comment.id !== tempId));
+    return error;
   }
 
   async function handleRootSubmit() {
-    if (submitting) return;
-    await submitComment({
-      draft: content,
-      setDraft: setContent,
-      setSubmittingState: setSubmitting,
-      setError: setComposerError,
+    const content = composer.draft.trim();
+    if (composer.pending || !content) return;
+    setComposer({ draft: "", pending: true, error: null });
+    const error = await submitComment(content, null);
+    setComposer(({ draft }) => ({
+      // Put the unsent comment back in front of anything typed since.
+      draft: error ? [content, draft].filter(Boolean).join(" ") : draft,
+      pending: false,
+      error,
+    }));
+  }
+
+  /** Closes the panel once its request succeeds, or shows why it failed. */
+  function settlePanel(submitted: Panel, error: string | null) {
+    setPanel((current) => {
+      if (current?.kind !== submitted.kind || current.commentId !== submitted.commentId) return current;
+      return error ? { ...current, pending: false, error } : null;
     });
   }
 
-  async function handleReplySubmit() {
-    if (!replyingTo || replySubmitting) return;
-    await submitComment({
-      draft: replyContent,
-      parentCommentId: replyingTo.parentId,
-      setDraft: setReplyContent,
-      setSubmittingState: setReplySubmitting,
-      setError: setReplyError,
-      onSuccess: () => {
-        setReplyingTo(null);
-        setReplyContent("");
-      },
-    });
+  async function handlePanelSubmit() {
+    if (!panel || panel.pending) return;
+    const content = panel.draft.trim();
+    if (!content) return;
+    setPanel({ ...panel, pending: true, error: null });
+    settlePanel(panel, panel.kind === "reply"
+      ? await submitComment(content, panel.parentId)
+      : await saveEdit(panel.commentId, content));
   }
 
-  function beginReply(comment: Comment) {
-    if (!userId) return;
-
-    if (replyingTo?.commentId === comment.id) {
-      setReplyingTo(null);
-      setReplyContent("");
-      setReplyError(null);
+  function togglePanel(comment: Comment, kind: Panel["kind"]) {
+    if (!userId || panel?.pending) return;
+    if (panel?.kind === kind && panel.commentId === comment.id) {
+      setPanel(null);
       return;
     }
 
+    const target = { commentId: comment.id, parentId: getThreadParentId(comment), pending: false, error: null };
+    if (kind === "edit") {
+      setPanel({ ...target, kind, draft: comment.content });
+      return;
+    }
     const username = comment.user?.username ?? null;
-    const initialValue =
-      username && comment.user_id !== userId ? `@${username} ` : "";
-
-    setEditingId(null);
-    setEditContent("");
-    setEditError(null);
-    setReplyingTo({
-      commentId: comment.id,
-      parentId: getThreadParentId(comment),
+    setPanel({
+      ...target,
+      kind,
       username,
+      draft: username && comment.user_id !== userId ? `@${username} ` : "",
     });
-    setReplyContent(initialValue);
-    setReplyError(null);
   }
 
-  function beginEdit(comment: Comment) {
-    if (editingId === comment.id) {
-      setEditingId(null);
-      setEditContent("");
-      setEditError(null);
-      return;
-    }
-
-    setReplyingTo(null);
-    setReplyContent("");
-    setReplyError(null);
-    setEditingId(comment.id);
-    setEditContent(comment.content);
-    setEditError(null);
-  }
-
-  async function handleEdit(commentId: string) {
-    if (savingEdit) return;
-
-    const trimmed = editContent.trim();
-    if (!trimmed) return;
-
-    setSavingEdit(true);
-    setEditError(null);
-
+  async function saveEdit(commentId: string, content: string): Promise<string | null> {
     try {
       const res = await fetch(`/api/comments/${commentId}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ content: trimmed }),
+        body: JSON.stringify({ content }),
       });
+      if (!res.ok) return await readErrorMessage(res, "Could not save comment. Try again.");
 
-      if (res.ok) {
-        const updated = await res.json();
-        setComments((prev) =>
-          prev.map((comment) => (comment.id === commentId ? { ...comment, ...updated } : comment))
-        );
-        setEditingId(null);
-        setEditContent("");
-      } else {
-        setEditError(await readErrorMessage(res, "Could not save comment. Try again."));
-      }
+      const updated = await res.json();
+      setComments((prev) =>
+        prev.map((comment) => (comment.id === commentId ? { ...comment, ...updated } : comment))
+      );
+      return null;
     } catch {
-      setEditError("Could not save comment. Try again.");
-    } finally {
-      setSavingEdit(false);
+      return "Could not save comment. Try again.";
     }
   }
 
   async function handleDelete(comment: Comment) {
-    setDeletingId(comment.id);
-    setDeleteError(null);
+    const fail = (error: string) => setDeletion({ commentId: comment.id, pending: false, error });
+    setDeletion({ commentId: comment.id, pending: true, error: null });
 
     try {
       const res = await fetch(`/api/comments/${comment.id}`, { method: "DELETE" });
-
-      if (res.ok) {
-        setComments((prev) =>
-          prev.filter(
-            (current) =>
-              current.id !== comment.id && current.parent_comment_id !== comment.id,
-          )
-        );
-        if (replyingTo && (replyingTo.commentId === comment.id || replyingTo.parentId === comment.id)) {
-          setReplyingTo(null);
-          setReplyContent("");
-          setReplyError(null);
-        }
-        if (editingId === comment.id) {
-          setEditingId(null);
-          setEditContent("");
-          setEditError(null);
-        }
-        setDeleteTargetId(null);
-        router.refresh();
-      } else {
-        setDeleteError(await readErrorMessage(res, "Could not delete comment. Try again."));
+      if (!res.ok) {
+        fail(await readErrorMessage(res, "Could not delete comment. Try again."));
+        return;
       }
+      setComments((prev) =>
+        prev.filter(
+          (current) =>
+            current.id !== comment.id && current.parent_comment_id !== comment.id,
+        )
+      );
+      setPanel((current) =>
+        current?.commentId === comment.id || current?.parentId === comment.id ? null : current
+      );
+      setDeletion(null);
+      router.refresh();
     } catch {
-      setDeleteError("Could not delete comment. Try again.");
-    } finally {
-      setDeletingId(null);
+      fail("Could not delete comment. Try again.");
     }
   }
 
@@ -439,68 +381,60 @@ export function CommentThread({
 
   function renderComposer(opts: {
     id: string;
-    value: string;
+    state: ComposerState;
+    readOnly?: boolean;
     onChange: (value: string) => void;
     onSubmit: () => void;
     onCancel?: () => void;
     placeholder: string;
     submitLabel: string;
-    submitting: boolean;
-    error: string | null;
-    helperText: string;
   }) {
     const errorId = `${opts.id}-error`;
-    const helperId = `${opts.id}-helper`;
-    const describedBy = opts.error ? `${helperId} ${errorId}` : helperId;
+    const { draft, pending, error } = opts.state;
 
     return (
       <div className="rounded-md border border-border bg-background p-3">
         <div className="flex items-start gap-3">
           <MentionInput
             id={`${opts.id}-input`}
-            value={opts.value}
+            value={draft}
+            readOnly={opts.readOnly}
             onChange={opts.onChange}
             placeholder={opts.placeholder}
             maxLength={500}
             onSubmit={opts.onSubmit}
-            ariaDescribedBy={describedBy}
-            ariaInvalid={!!opts.error}
+            ariaDescribedBy={error ? errorId : undefined}
+            ariaInvalid={!!error}
           />
           <button
             type="button"
             onClick={opts.onSubmit}
-            disabled={!opts.value.trim() || opts.submitting}
+            disabled={!draft.trim() || pending}
             className="shrink-0 rounded-sm bg-accent px-4 py-2 text-sm font-semibold text-accent-foreground disabled:cursor-not-allowed disabled:opacity-50"
           >
-            {opts.submitting ? `${opts.submitLabel}...` : opts.submitLabel}
+            {pending ? `${opts.submitLabel}...` : opts.submitLabel}
           </button>
         </div>
-        {(opts.helperText || opts.onCancel) && (
-          <div className="mt-2 flex items-center justify-between gap-3">
-            {opts.helperText ? (
-              <p id={helperId} className="text-xs text-muted">
-                {opts.helperText}
-              </p>
-            ) : <span />}
-            {opts.onCancel && (
-              <button
-                type="button"
-                onClick={opts.onCancel}
-                className="text-xs text-muted hover:text-foreground"
-              >
-                Cancel
-              </button>
-            )}
+        {opts.onCancel && (
+          <div className="mt-2 flex justify-end">
+            <button
+              type="button"
+              onClick={opts.onCancel}
+              disabled={pending}
+              className="text-xs text-muted hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              Cancel
+            </button>
           </div>
         )}
-        {opts.error && (
+        {error && (
           <p
             id={errorId}
             role="status"
             aria-live="polite"
             className="mt-2 text-xs text-error"
           >
-            {opts.error}
+            {error}
           </p>
         )}
       </div>
@@ -514,8 +448,9 @@ export function CommentThread({
     const displayUsername =
       resolvedUsername ?? (comment.user_id === userId ? "you" : "anonymous");
     const replyBoxId = `reply-box-${comment.id}`;
-    const isReplyBoxOpen = replyingTo?.commentId === comment.id;
-    const isEditing = editingId === comment.id;
+    const openPanel = panel?.commentId === comment.id ? panel : null;
+    const isReplyBoxOpen = openPanel?.kind === "reply";
+    const isEditing = openPanel?.kind === "edit";
     const isReactionPending = pendingReactionIds.includes(comment.id);
     const isOwner = userId === comment.user_id;
 
@@ -556,19 +491,13 @@ export function CommentThread({
               <div className="mt-3">
                 {renderComposer({
                   id: `edit-${comment.id}`,
-                  value: editContent,
-                  onChange: setEditContent,
-                  onSubmit: () => handleEdit(comment.id),
-                  onCancel: () => {
-                    setEditingId(null);
-                    setEditContent("");
-                    setEditError(null);
-                  },
+                  state: openPanel,
+                  readOnly: openPanel.pending,
+                  onChange: (draft) => setPanel({ ...openPanel, draft }),
+                  onSubmit: handlePanelSubmit,
+                  onCancel: () => setPanel(null),
                   placeholder: "Edit comment",
                   submitLabel: "Save",
-                  submitting: savingEdit,
-                  error: editError,
-                  helperText: "",
                 })}
               </div>
             ) : (
@@ -580,10 +509,11 @@ export function CommentThread({
                 <div className="mt-2 flex flex-wrap items-center gap-3 text-xs">
                   <button
                     type="button"
-                    onClick={() => beginReply(comment)}
+                    onClick={() => togglePanel(comment, "reply")}
+                    disabled={panel?.pending}
                     aria-expanded={isReplyBoxOpen}
                     aria-controls={replyBoxId}
-                    className="inline-flex items-center gap-1.5 text-muted hover:text-foreground"
+                    className="inline-flex items-center gap-1.5 text-muted hover:text-foreground disabled:cursor-not-allowed disabled:opacity-60"
                   >
                     <Reply size={13} aria-hidden="true" />
                     Reply
@@ -618,17 +548,18 @@ export function CommentThread({
                     <>
                       <button
                         type="button"
-                        onClick={() => beginEdit(comment)}
-                        className="text-muted hover:text-foreground"
+                        onClick={() => togglePanel(comment, "edit")}
+                        disabled={panel?.pending}
+                        className="text-muted hover:text-foreground disabled:cursor-not-allowed disabled:opacity-60"
                       >
                         Edit
                       </button>
 
                       <AlertDialog.Root
-                        open={deleteTargetId === comment.id}
+                        open={deletion?.commentId === comment.id}
                         onOpenChange={(open) => {
-                          setDeleteTargetId(open ? comment.id : null);
-                          if (!open) setDeleteError(null);
+                          if (deletion?.pending) return;
+                          setDeletion(open ? { commentId: comment.id, pending: false, error: null } : null);
                         }}
                       >
                         <AlertDialog.Trigger className="text-muted hover:text-error">
@@ -645,26 +576,29 @@ export function CommentThread({
                                 ? "Permanently deletes this comment and its replies. This cannot be undone."
                                 : "Permanently deletes this comment. This cannot be undone."}
                             </AlertDialog.Description>
-                            {deleteError && deleteTargetId === comment.id && (
+                            {deletion?.error && (
                               <p
                                 role="status"
                                 aria-live="polite"
                                 className="mt-3 text-xs text-error"
                               >
-                                {deleteError}
+                                {deletion.error}
                               </p>
                             )}
                             <div className="mt-4 flex justify-end gap-2">
-                              <AlertDialog.Close className="rounded-sm border border-border px-3 py-2 text-sm font-medium text-foreground hover:bg-subtle">
+                              <AlertDialog.Close
+                                disabled={deletion?.pending}
+                                className="rounded-sm border border-border px-3 py-2 text-sm font-medium text-foreground hover:bg-subtle disabled:cursor-not-allowed disabled:opacity-60"
+                              >
                                 Cancel
                               </AlertDialog.Close>
                               <button
                                 type="button"
                                 onClick={() => handleDelete(comment)}
-                                disabled={deletingId === comment.id}
+                                disabled={deletion?.pending}
                                 className="rounded-sm bg-error px-3 py-2 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
                               >
-                                {deletingId === comment.id ? "Deleting..." : "Delete comment"}
+                                {deletion?.pending ? "Deleting..." : "Delete comment"}
                               </button>
                             </div>
                           </AlertDialog.Popup>
@@ -690,22 +624,16 @@ export function CommentThread({
               <div id={replyBoxId} className="mt-3">
                 {renderComposer({
                   id: `reply-${comment.id}`,
-                  value: replyContent,
-                  onChange: setReplyContent,
-                  onSubmit: handleReplySubmit,
-                  onCancel: () => {
-                    setReplyingTo(null);
-                    setReplyContent("");
-                    setReplyError(null);
-                  },
+                  state: openPanel,
+                  readOnly: openPanel.pending,
+                  onChange: (draft) => setPanel({ ...openPanel, draft }),
+                  onSubmit: handlePanelSubmit,
+                  onCancel: () => setPanel(null),
                   placeholder:
-                    replyingTo?.username != null
-                      ? `Reply to @${replyingTo.username}`
+                    openPanel.username != null
+                      ? `Reply to @${openPanel.username}`
                       : "Reply to this thread",
                   submitLabel: "Reply",
-                  submitting: replySubmitting,
-                  error: replyError,
-                  helperText: "",
                 })}
               </div>
             )}
@@ -767,29 +695,26 @@ export function CommentThread({
               <button
                 type="button"
                 onClick={loadMore}
-                disabled={loadingMore}
+                disabled={pageLoad === "loading"}
                 className="text-sm font-medium text-accent hover:underline"
               >
-                {loadingMore ? "Loading comments…" : "Load more comments"}
+                {pageLoad === "loading" ? "Loading comments…" : "Load more comments"}
               </button>
-              {loadError && <p role="alert">Could not load comments. Try again.</p>}
+              {pageLoad === "failed" && <p role="alert">Could not load comments. Try again.</p>}
             </div>
           )}
         </>
       )}
 
-      {userId && !replyingTo && (
+      {userId && panel?.kind !== "reply" && (
         <div className="border-t border-border px-4 py-4 sm:px-6">
           {renderComposer({
             id: "new-comment",
-            value: content,
-            onChange: setContent,
+            state: composer,
+            onChange: (draft) => setComposer((current) => ({ ...current, draft })),
             onSubmit: handleRootSubmit,
             placeholder: "Add a comment, @ to mention",
             submitLabel: "Post",
-            submitting,
-            error: composerError,
-            helperText: "",
           })}
         </div>
       )}

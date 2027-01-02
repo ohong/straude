@@ -7,6 +7,18 @@ interface ReportSource {
   first_sync_at: string | null; last_received_at: string | null; revoked_at: string | null;
   latest_usage_date?: string | null;
 }
+/** Whether a source is still reporting. The report and the setup page share these rules. */
+export function sourceFreshness(
+  source: Pick<ReportSource, "first_sync_at" | "last_received_at" | "revoked_at" | "latest_usage_date">,
+  nowMs: number,
+): "removed" | "never-synced" | "no-usage" | "usage-behind" | "sync-overdue" | "fresh" {
+  if (source.revoked_at) return "removed";
+  if (!source.first_sync_at || !source.last_received_at) return "never-synced";
+  if (!source.latest_usage_date) return "no-usage";
+  if (source.latest_usage_date < shiftDate(new Date(nowMs).toISOString().slice(0, 10), -1)) return "usage-behind";
+  if (nowMs - Date.parse(source.last_received_at) > 2 * DAY) return "sync-overdue";
+  return "fresh";
+}
 export interface ReportDay {
   source_id: string; user_id: string; date: string; agents: AgentUsageComponent[];
 }
@@ -112,7 +124,7 @@ export function buildWorkspaceReport(input: WorkspaceReportInput, week: string |
   const activeSourceUsers = new Set(activeSources.map(s => s.user_id));
   const activeMembers = input.members.filter(m => !m.removed_at);
   const nowMs = now.getTime();
-  const yesterday = shiftDate(now.toISOString().slice(0, 10), -1);
+  const freshness = activeSources.map(s => sourceFreshness(s, nowMs));
   return {
     workspace: input.workspace, generated_at: now.toISOString(), period,
     current, previous, delta_estimated_value_usd: current.estimated_value_usd - previous.estimated_value_usd,
@@ -125,11 +137,8 @@ export function buildWorkspaceReport(input: WorkspaceReportInput, week: string |
       previous: coverage(period.previous_start, period.previous_through, previousDays),
       active_members: activeMembers.length,
       unconnected_members: activeMembers.filter(m => !activeSourceUsers.has(m.user_id)).length,
-      never_synced_sources: activeSources.filter(s => !s.last_received_at).length,
-      stale_sources: activeSources.filter(s => s.last_received_at && (
-        nowMs - Date.parse(s.last_received_at) > 2 * DAY
-        || !s.latest_usage_date || s.latest_usage_date < yesterday
-      )).length },
+      never_synced_sources: freshness.filter(f => f === "never-synced").length,
+      stale_sources: freshness.filter(f => f === "no-usage" || f === "usage-behind" || f === "sync-overdue").length },
     tools: [...tools.values()].sort((a, b) => b.current.estimated_value_usd - a.current.estimated_value_usd),
     models: [...drivers.values()].sort((a, b) => b.current.estimated_value_usd - a.current.estimated_value_usd),
   };

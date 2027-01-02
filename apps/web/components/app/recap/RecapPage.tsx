@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback, useRef } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { Link2, Download, Check } from "lucide-react";
 import { HighlightPicker } from "./HighlightPicker";
 import { RecapCard } from "@/components/app/recap/RecapCard";
@@ -19,31 +19,32 @@ export function RecapPage({
   initialError?: string | null;
 }) {
   const [period, setPeriod] = useState<"week" | "month">("week");
-  const [data, setData] = useState<RecapData | null>(initialData);
+  const [attempt, setAttempt] = useState(0);
+  // Each result names the request it answers, so a result for another period is never shown.
+  const request = `${period}:${attempt}`;
+  const [result, setResult] = useState<{
+    request: string;
+    data: RecapData | null;
+    error: string | null;
+  }>({ request, data: initialData, error: initialError });
+  const loading = result.request !== request;
+  const { data, error } = result;
   const [selection, setSelection] = useState<{ data: RecapData; highlight: RecapData["highlight"] }>();
   const card = data && selection?.data === data ? { ...data, highlight: selection.highlight } : data;
-  const [error, setError] = useState<string | null>(initialError);
-  const [loading, setLoading] = useState(false);
-  const initialRender = useRef(true);
-  const [copied, setCopied] = useState(false);
-  const [attempt, setAttempt] = useState(0);
-  const [downloading, setDownloading] = useState(false);
-  const [downloadError, setDownloadError] = useState<string | null>(null);
   const [backgroundId, setBackgroundId] =
     useState<RecapBackgroundId>(DEFAULT_BACKGROUND_ID);
+  // Copy and download feedback belongs to the card it was started from.
+  const cardKey = `${period}:${backgroundId}`;
+  const [copiedCard, setCopiedCard] = useState<string | null>(null);
+  const copied = copiedCard === cardKey;
+  const [download, setDownload] = useState<{ card: string; status: "generating" | "failed" } | null>(null);
+  const downloadStatus = download?.card === cardKey ? download.status : null;
 
   useEffect(() => {
-    if (initialRender.current) {
-      initialRender.current = false;
-      return;
-    }
-
+    if (!loading) return;
     let cancelled = false;
 
     async function loadRecap() {
-      setLoading(true);
-      setError(null);
-
       try {
         const response = await fetch(`/api/recap?period=${period}&review=false`);
         const payload = await response.json().catch(() => ({}));
@@ -56,21 +57,14 @@ export function RecapPage({
           );
         }
 
-        if (!cancelled) {
-          setData(payload as RecapData);
-        }
+        if (!cancelled) setResult({ request, data: payload as RecapData, error: null });
       } catch (loadError) {
         if (!cancelled) {
-          setData(null);
-          setError(
-            loadError instanceof Error
-              ? loadError.message
-              : "Could not load recap.",
-          );
-        }
-      } finally {
-        if (!cancelled) {
-          setLoading(false);
+          setResult({
+            request,
+            data: null,
+            error: loadError instanceof Error ? loadError.message : "Could not load recap.",
+          });
         }
       }
     }
@@ -80,19 +74,20 @@ export function RecapPage({
     return () => {
       cancelled = true;
     };
-  }, [period, attempt]);
+  }, [loading, period, request]);
 
   const handleCopyLink = useCallback(async () => {
     if (!data) return;
     const url = `https://straude.com/recap/${data.username}?period=${period}&bg=${backgroundId}`;
     await navigator.clipboard.writeText(url);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
-  }, [data, period, backgroundId]);
+    setCopiedCard(cardKey);
+    setTimeout(() => setCopiedCard(null), 2000);
+  }, [data, period, backgroundId, cardKey]);
 
   const handleDownload = useCallback(async () => {
-    setDownloading(true);
-    setDownloadError(null);
+    setDownload({ card: cardKey, status: "generating" });
+    const settle = (next: "failed" | null) => setDownload((current) =>
+      current?.card !== cardKey ? current : next && { card: cardKey, status: next });
     try {
       const res = await fetch(
         `/api/recap/image?period=${period}&format=square&bg=${backgroundId}`
@@ -109,12 +104,11 @@ export function RecapPage({
       a.click();
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
+      settle(null);
     } catch {
-      setDownloadError("Could not generate the recap PNG.");
-    } finally {
-      setDownloading(false);
+      settle("failed");
     }
-  }, [period, backgroundId]);
+  }, [period, backgroundId, cardKey]);
 
   return (
     <div>
@@ -213,18 +207,18 @@ export function RecapPage({
             </button>
             <button
               onClick={handleDownload}
-              disabled={downloading}
+              disabled={downloadStatus === "generating"}
               className="inline-flex items-center gap-2 border border-border px-4 py-2 text-sm font-semibold hover:bg-subtle disabled:opacity-50"
               style={{ borderRadius: 4 }}
             >
               <Download size={14} aria-hidden />
-              {downloading ? "Generating..." : "Download PNG"}
+              {downloadStatus === "generating" ? "Generating..." : "Download PNG"}
             </button>
           </div>
 
-          {downloadError && (
+          {downloadStatus === "failed" && (
             <div role="alert" className="mt-3 flex items-center gap-2 text-sm text-error">
-              <span>{downloadError}</span>
+              <span>Could not generate the recap PNG.</span>
               <button
                 onClick={handleDownload}
                 className="font-semibold underline hover:no-underline"

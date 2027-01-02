@@ -15,7 +15,6 @@ export const POLL_INTERVAL_MS = 2000;
 export const POLL_TIMEOUT_MS = 600_000; // 10 minutes
 
 export const MAX_BACKFILL_DAYS = 30;
-export const DEFAULT_SYNC_DAYS = 7;
 
 export const DEFAULT_SUBPROCESS_TIMEOUT_MS = 240_000; // 4 minutes
 

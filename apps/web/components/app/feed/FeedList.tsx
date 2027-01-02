@@ -73,11 +73,10 @@ export function FeedList({
   const [posts, setPosts] = useState<Post[]>(initialPosts ?? []);
   const [pending, setPending] = useState<Post[]>(pendingPosts);
   const [cursor, setCursor] = useState<string | null>(initialNextCursor ?? null);
-  const [loading, setLoading] = useState(false);
+  const [request, setRequest] = useState<"idle" | "more" | "tab">("idle");
+  const switching = request === "tab";
   const [error, setError] = useState<string | null>(initialPosts === null ? FEED_LOAD_ERROR : null);
-  const [switching, setSwitching] = useState(false);
   const cursorRef = useRef(cursor);
-  const loadingRef = useRef(false);
   const feedTypeRef = useRef(feedType);
   const [sentinel, setSentinel] = useState<HTMLDivElement | null>(null);
   const activeRequestRef = useRef<AbortController | null>(null);
@@ -105,12 +104,10 @@ export function FeedList({
   }, []);
 
   const loadMore = useCallback(async () => {
-    if (!cursorRef.current || loadingRef.current) return;
+    if (!cursorRef.current || activeRequestRef.current) return;
     const controller = new AbortController();
-    activeRequestRef.current?.abort();
     activeRequestRef.current = controller;
-    loadingRef.current = true;
-    setLoading(true);
+    setRequest("more");
     setError(null);
 
     try {
@@ -137,8 +134,7 @@ export function FeedList({
     } finally {
       if (activeRequestRef.current === controller) {
         activeRequestRef.current = null;
-        loadingRef.current = false;
-        setLoading(false);
+        setRequest("idle");
       }
     }
   }, [profileUserId]);
@@ -186,9 +182,8 @@ export function FeedList({
       const controller = new AbortController();
       activeRequestRef.current?.abort();
       activeRequestRef.current = controller;
-      loadingRef.current = false;
       setFeedType(newType);
-      setSwitching(true);
+      setRequest("tab");
       setPosts([]);
       setCursor(null);
       setError(null);
@@ -215,7 +210,7 @@ export function FeedList({
       } finally {
         if (activeRequestRef.current === controller) {
           activeRequestRef.current = null;
-          setSwitching(false);
+          setRequest("idle");
         }
       }
     },
@@ -326,7 +321,7 @@ export function FeedList({
           )}
           {cursor && !error && (
             <div ref={setSentinel} className="flex justify-center py-8" role="status" aria-live="polite">
-              {loading && (
+              {request === "more" && (
                 <span className="text-sm text-muted">Loading&hellip;</span>
               )}
             </div>

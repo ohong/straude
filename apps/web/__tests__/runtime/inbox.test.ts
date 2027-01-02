@@ -168,6 +168,58 @@ it("refreshes on return without dropping history, a draft or a pending reply", a
   }
 });
 
+it("keeps a message unread when it arrives while earlier ones are being marked", async () => {
+  const message = (id: string, minute: number) => ({
+    id, sender_id: "alice", recipient_id: "me", content: id, attachments: [],
+    created_at: `2026-12-21T12:0${minute}:00Z`, read_at: null,
+  });
+  const conversation = {
+    counterpart: { id: "alice", username: "alice", display_name: null, avatar_url: null },
+    current_user_id: "me",
+  };
+  const thread = (id: string, unread_count: number) => ({
+    threads: [{
+      counterpart_id: "alice", counterpart_username: "alice", last_message_id: id, last_message_content: id,
+      last_message_created_at: "2026-12-21T12:00:00Z", unread_count,
+    }],
+    unread_count,
+  });
+  const receipts: unknown[] = [];
+  const firstReceipt = Promise.withResolvers<Response>();
+  vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+    if (init.method === "PATCH") {
+      receipts.push(JSON.parse(String(init.body)).through);
+      return receipts.length === 1 ? firstReceipt.promise : Response.json({});
+    }
+    // The second message reaches the thread list first, then the open conversation.
+    if (url.endsWith("/threads")) return Response.json(thread("Second", 1));
+    return Response.json({ ...conversation, messages: [
+      { ...message("First", 1), read_at: "2026-12-21T12:03:00Z" }, message("Second", 2),
+    ] });
+  });
+  HTMLElement.prototype.scrollIntoView = vi.fn();
+  const client = new QueryClient();
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  try {
+    root.render(createElement(QueryClientProvider, { client }, createElement(MessagesInbox, {
+      initialUsername: "alice",
+      initialThreads: thread("First", 1) as never,
+      initialConversation: { ...conversation, messages: [message("First", 1)] },
+    })));
+    await waitForUI(() => expect(receipts).toEqual(["2026-12-21T12:01:00Z"]));
+    firstReceipt.resolve(Response.json({}));
+    await waitForUI(() => expect(host.querySelector("section")?.textContent).toContain("Second"));
+    await waitForUI(() => expect(receipts).toEqual(["2026-12-21T12:01:00Z", "2026-12-21T12:02:00Z"]));
+  } finally {
+    root.unmount();
+    client.clear();
+    host.remove();
+    vi.unstubAllGlobals();
+  }
+});
+
 async function phoneInbox(run: (host: HTMLElement, scroll: ReturnType<typeof vi.fn>, refresh: () => void) => Promise<void>) {
   vi.stubGlobal("innerWidth", 390);
   const created = "2026-12-21T12:00:00Z";

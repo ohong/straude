@@ -41,20 +41,20 @@ snapshot, it rejects the whole date with `usage_regression_rejected`. During inc
 sync and collector upgrades, CLI 0.4.1 and later warn and advance past earlier
 dates with this error. The server keeps its existing data. Skipped dates do
 not count toward sync totals. Today's date, explicit ranges, first sync and
-migration still fail on rejection. Queued explicit dates keep this behavior
-when an automatic run picks them up. Restore complete local logs and run
+migration still fail on rejection. Restore complete local logs and run
 `straude push --date YYYY-MM-DD` to retry a skipped date. Unpartitioned
 legacy submissions cannot add a second copy after a date has switched to
 per-agent accounting.
 
 Automatic catch-up begins at the oldest date the server accepts after a long
 absence, with an explicit notice about expired dates. Each submitted date gets
-its own outcome, including expired outbox dates, so valid work can settle.
+its own outcome, so a rejected date does not hold back the others. It does hold
+back `last_push_date`, so the next run scans it again.
 
-An oversized day stays pending until a replacement covers every saved agent's
-token total or the server accepts a correction covering all saved agents.
-If the day leaves the migration window, retry it with
-`straude push --date YYYY-MM-DD`. The next automatic run checks migration completion again.
+A day that exceeds the request limit on its own is reported and skipped. It stays
+in the local logs, and the run exits with 1. Uploads saved by CLI 0.5.0 and earlier
+are sent on the next run. Saved dates outside the 30-day window are removed with a
+message.
 
 ## Required alerts and dashboards
 

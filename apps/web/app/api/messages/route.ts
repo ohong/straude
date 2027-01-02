@@ -284,7 +284,7 @@ export async function PATCH(request: NextRequest) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const { with: username } = await request.json();
+  const { with: username, through } = await request.json();
   const normalizedUsername = typeof username === "string" ? username.trim() : "";
 
   if (!USERNAME_RE.test(normalizedUsername) && !USER_ID_RE.test(normalizedUsername)) {
@@ -300,13 +300,18 @@ export async function PATCH(request: NextRequest) {
   }
 
   const now = new Date().toISOString();
+  let unread = supabase
+    .from("direct_messages")
+    .update({ read_at: now })
+    .eq("recipient_id", user.id)
+    .eq("sender_id", counterpart.id)
+    .is("read_at", null);
+  // Messages newer than the last one on screen stay unread. Tabs opened before
+  // this field existed omit it and mark the whole conversation.
+  if (typeof through === "string") unread = unread.lte("created_at", through);
+
   const [messagesRes, notificationsRes] = await Promise.all([
-    supabase
-      .from("direct_messages")
-      .update({ read_at: now })
-      .eq("recipient_id", user.id)
-      .eq("sender_id", counterpart.id)
-      .is("read_at", null),
+    unread,
     supabase
       .from("notifications")
       .update({ read: true })

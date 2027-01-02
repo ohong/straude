@@ -32,15 +32,9 @@ export interface StraudeConfig {
   username: string;
   api_url: string;
   last_push_date?: string;
-  ccusage_v20_migration_completed_at?: string;
   usage_protocol_v2_migration_completed_at?: string;
   usage_protocol_v2_migration_through?: string;
   previous_device_id_migrated_at?: string;
-  codex_native_repair_completed_at?: string;
-  // Set after the one-time 30-day backfill that re-collects Codex sessions with
-  // the last_token_usage accounting fix. Distinct from the older repair flag
-  // because users who already ran that repair can still have inflated rows.
-  codex_native_last_token_usage_repair_completed_at?: string;
   // ccusage version that produced the last full-window push. A newer installed
   // ccusage re-submits the whole backfill window so its corrected counts can
   // replace rows written by an older collector (the server permits this).
@@ -86,10 +80,6 @@ function parseConfig(raw: string): StraudeConfig {
     username: typeof value.username === "string" ? value.username : "",
     api_url: typeof value.api_url === "string" ? value.api_url : DEFAULT_API_URL,
     last_push_date: typeof value.last_push_date === "string" ? value.last_push_date : undefined,
-    ccusage_v20_migration_completed_at:
-      typeof value.ccusage_v20_migration_completed_at === "string"
-        ? value.ccusage_v20_migration_completed_at
-        : undefined,
     usage_protocol_v2_migration_through: typeof value.usage_protocol_v2_migration_through === "string"
       ? value.usage_protocol_v2_migration_through : undefined,
     usage_protocol_v2_migration_completed_at:
@@ -103,14 +93,6 @@ function parseConfig(raw: string): StraudeConfig {
     previous_device_id_migrated_at:
       typeof value.previous_device_id_migrated_at === "string"
         ? value.previous_device_id_migrated_at
-        : undefined,
-    codex_native_repair_completed_at:
-      typeof value.codex_native_repair_completed_at === "string"
-        ? value.codex_native_repair_completed_at
-        : undefined,
-    codex_native_last_token_usage_repair_completed_at:
-      typeof value.codex_native_last_token_usage_repair_completed_at === "string"
-        ? value.codex_native_last_token_usage_repair_completed_at
         : undefined,
     device_id: typeof value.device_id === "string" ? value.device_id : undefined,
     device_name: typeof value.device_name === "string" ? value.device_name : undefined,
