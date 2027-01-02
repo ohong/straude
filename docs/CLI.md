@@ -198,7 +198,7 @@ Auth tokens and sync state are stored in `~/.straude/config.json` with `0o600` p
 | `token` | CLI JWT token from login |
 | `username` | Username at time of login |
 | `api_url` | API base URL (default: `https://straude.com`) |
-| `last_push_date` | Last date processed by automatic sync |
+| `last_push_date` | Every day up to this one has synced. Automatic sync starts here |
 | `device_name` | Name sent on sync (defaults to the hostname) |
 | `ccusage_version_pushed` | Collector version used to detect upgrades |
 | `usage_protocol_v2_migration_completed_at` | Marks completion of the bounded v2 migration sync |
@@ -213,12 +213,17 @@ one machine does not transfer or collide with the first account's usage. Legacy
 `device_id` values in the config are sent once as
 `previous_device_id` so existing rows can be reassigned safely.
 
-Pending v2 requests are durably stored in `~/.straude/pending-sync.json` before
-submission. A sync lock prevents overlapping writers, and dates requested by a
-second automatic run are queued for the lock holder. Retryable or unresolved
-dates remain in the outbox with the same request ID and content hash. If the saved
-collector is no longer supported, the CLI recollects the pending dates with the
-upgraded collector before retrying.
+Each sync rescans local logs from `last_push_date` through today (30 days at
+most) and sends the totals. The server stores one result per day, so sending a
+day again is safe. If a sync is interrupted or a day is rejected, `last_push_date`
+stays before the first unsettled day and the next sync scans it again. Later days
+still sync. A lock prevents overlapping runs. An automatic run that finds the lock
+held exits with 0, because the next run covers the same days. An explicit
+non-interactive run exits with 75.
+
+CLI 0.5.0 and earlier saved uploads in `~/.straude/pending-sync.json`. Newer
+versions send those once, or rescan the day when the server no longer accepts the
+saved collector, then stop using the file.
 
 If Straude rejects a smaller local snapshot for a past date,
 incremental sync and collector upgrades warn and continue. Straude keeps the

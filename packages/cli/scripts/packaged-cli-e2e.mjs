@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
+import { existsSync } from "node:fs";
 import { execFile } from "node:child_process";
 import { cp, mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
@@ -79,7 +80,6 @@ const homeDir = join(root, "home");
 const codexHome = join(homeDir, "codex");
 let server;
 let dashboardRequests = 0;
-let httpRequests = 0;
 let submitRequests = 0;
 const slowDashboards = new Map();
 let rejectAuthentication = false;
@@ -101,7 +101,7 @@ const report = {
   cwd: process.cwd(),
   boundary: "Installed tarball, synthetic native Codex logs, real collector and filesystem, controlled loopback API. No real authentication or database acceptance is claimed.",
   dashboard_delay_ms: dashboardDelayMs,
-  planned_scenarios: ["default-slow-dashboard", "days-slow-dashboard", "date-slow-dashboard", "default-transient-dashboard", "synthetic-401-pending-recovery", "fresh-dry-run-and-empty-scan", "installed-background-hook-invocation", "unsupported-pending-native-recollection", "historical-usage-regression"],
+  planned_scenarios: ["default-slow-dashboard", "days-slow-dashboard", "date-slow-dashboard", "default-transient-dashboard", "synthetic-401-recovery", "fresh-dry-run-and-empty-scan", "installed-background-hook-invocation", "saved-uploads-from-older-cli", "historical-usage-regression"],
   scenarios: [],
 };
 async function saveReport() {
@@ -198,7 +198,6 @@ try {
   }
 
   server = createServer(async (request, response) => {
-    httpRequests += 1;
     const scenario = slowDashboards.get(request.headers.authorization);
     response.setHeader("Content-Type", "application/json");
     if (request.url === "/api/auth/cli/init") {
@@ -296,7 +295,7 @@ try {
     { name: "date-slow-dashboard", args: ["push", "--date", date], transientFailure: false },
     { name: "default-transient-dashboard", args: [], transientFailure: true },
   ];
-  // Snapshot the pristine fixture before any command writes its config, lock or outbox.
+  // Snapshot the pristine fixture before any command writes its config or lock.
   // The first successful sync seeds the account used by the recovery checks below.
   for (const scenario of scenarios.slice(1)) {
     await cp(homeDir, join(root, scenario.name), { recursive: true });
@@ -370,7 +369,7 @@ try {
   }
   assert.equal(submitRequests, scenarios.length, "Unexpected submission outside the dashboard fixtures");
 
-  activeScenario = "synthetic-401-pending-recovery";
+  activeScenario = "synthetic-401-recovery";
   rejectAuthentication = true;
   submitRequests = 0;
   dashboardRequests = 0;
@@ -394,13 +393,11 @@ try {
   }
   const healthPath = join(homeDir, ".straude", "sync-health.json");
   const outboxPath = join(homeDir, ".straude", "pending-sync.json");
-  const pendingText = await readFile(outboxPath, "utf8");
-  const pending = JSON.parse(pendingText);
   const blockedConfig = JSON.parse(await readFile(join(homeDir, ".straude", "config.json"), "utf8"));
   const blockedHealth = JSON.parse(await readFile(healthPath, "utf8"));
   const blockedStatus = await execFileAsync(process.execPath, [cli, "auto"], { cwd: installDir, env: childEnvironment });
   if (!blockedHealth.auth_required_at || !blockedHealth.last_success_at || !blockedStatus.stdout.includes("straude login")
-      || submitRequests !== 1 || dashboardRequests !== 0 || pending.batches.length !== 1) {
+      || submitRequests !== 1 || dashboardRequests !== 0 || existsSync(outboxPath)) {
     throw new Error("Background authentication failure was not visible in auto status.");
   }
   const allowedHealthKeys = new Set(["account_key", "last_success_at", "auth_required_at"]);
@@ -412,33 +409,31 @@ try {
   }
   if (!rejected.stderr.includes("straude login") || authInitRequests !== 0
       || rejectedRequests.length !== 1
-      || JSON.stringify(rejectedRequests[0]) !== JSON.stringify(pending.batches[0].request)
-      || pending.batches[0].watermark_date !== date
+      || !rejectedRequests[0].entries.some(entry => entry.date === date)
       || blockedConfig.last_push_date !== emptyDate) {
-    throw new Error("A rejected noninteractive submission lost its payload or started login.");
+    throw new Error("A rejected noninteractive submission moved sync progress or started login.");
   }
   // A dry run must not claim that the server accepted the expired credential.
   await execFileAsync(process.execPath, [cli, "push", "--date", date, "--dry-run", "--non-interactive"], { cwd: installDir, env: childEnvironment });
-  if (await readFile(outboxPath, "utf8") !== pendingText
+  if (existsSync(outboxPath)
       || JSON.stringify(JSON.parse(await readFile(healthPath, "utf8"))) !== JSON.stringify(blockedHealth)
       || JSON.parse(await readFile(join(homeDir, ".straude", "config.json"), "utf8")).last_push_date !== blockedConfig.last_push_date
       || submitRequests !== 1) {
     throw new Error("Dry run cleared the sign-in requirement without a submission.");
   }
-  // A separate background invocation must retry the identical durable request,
-  // even when its requested local date has no logs. It must not open a browser.
+  // The next background run rescans the same days. It must not open a browser.
   try {
-    await execFileAsync(process.execPath, [cli, "push", "--date", emptyDate, "--non-interactive"], { cwd: installDir, env: childEnvironment });
-    throw new Error("Pending expired work unexpectedly disappeared during an empty scan.");
+    await execFileAsync(process.execPath, [cli, ...recoveryArgs], { cwd: installDir, env: childEnvironment });
+    throw new Error("An expired credential unexpectedly synced on the second run.");
   } catch (error) {
     if (error.code !== 2) throw error;
   }
-  if (await readFile(outboxPath, "utf8") !== pendingText || authInitRequests !== 0
+  if (existsSync(outboxPath) || authInitRequests !== 0
       || rejectedRequests.length !== 2
-      || JSON.stringify(rejectedRequests[1]) !== JSON.stringify(pending.batches[0].request)
+      || JSON.stringify(rejectedRequests[1].entries) !== JSON.stringify(rejectedRequests[0].entries)
       || JSON.parse(await readFile(healthPath, "utf8")).last_success_at !== blockedHealth.last_success_at
       || JSON.parse(await readFile(configPath, "utf8")).last_push_date !== emptyDate) {
-    throw new Error("Repeated background rejection changed durable work or invented acceptance.");
+    throw new Error("Repeated background rejection changed the collected usage or invented acceptance.");
   }
   const originalConfig = await readFile(configPath, "utf8");
   await writeFile(configPath, JSON.stringify({ ...JSON.parse(originalConfig), token: "other-account-token" }));
@@ -455,8 +450,7 @@ try {
   if (recoveredHealth.auth_required_at || !recoveredHealth.last_success_at
       || recoveredStatus.stdout.includes("Sign-in required")
       || !recoveredStatus.stdout.includes(recoveredHealth.last_success_at)
-      || acceptedRequestIds.filter(id => id === pending.batches[0].request.request_id).length !== 1
-      || JSON.parse(await readFile(outboxPath, "utf8")).batches.length !== 0
+      || acceptedRequestIds.length !== 1
       || JSON.parse(await readFile(configPath, "utf8")).last_push_date !== date) {
     throw new Error("Successful sync did not clear the old sign-in notice and show its success time.");
   }
@@ -474,7 +468,6 @@ try {
     boundary: "Synthetic 401 followed by loopback acceptance of the same synthetic credential; this is not browser reauthentication or signed-token verification.",
     repeated_401_invocations: 2,
     authentication_init_requests: authInitRequests,
-    pending_sha256: digest(pendingText),
     watermark_before_acceptance: blockedConfig.last_push_date,
     watermark_after_acceptance: JSON.parse(await readFile(configPath, "utf8")).last_push_date,
     rejected_request_sha256: rejectedRequests.map(request => digest(JSON.stringify(request))),
@@ -482,12 +475,11 @@ try {
     recovered: { stdout: recovered.stdout, stderr: recovered.stderr },
     recovered_health: recoveredHealth, recovered_status: recoveredStatus.stdout,
     other_account_status: otherAccountStatus.stdout,
-    replayed_request_id: pending.batches[0].request.request_id,
     accepted_request_ids: [...acceptedRequestIds],
     empty: { stdout: empty.stdout, stderr: empty.stderr },
   });
   await saveReport();
-  console.log("synthetic-401-pending-recovery passed (401, visible recovery, account isolation, preserved pending work, dry-run/no-data status, success clears notice)");
+  console.log("synthetic-401-recovery passed (401, visible recovery, account isolation, unchanged sync progress, dry-run/no-data status, success clears notice)");
   activeScenario = "fresh-dry-run-and-empty-scan";
   const freshHome = join(root, "fresh-home");
   const freshEnvironment = { ...childEnvironment, HOME: freshHome, USERPROFILE: freshHome,
@@ -523,7 +515,7 @@ try {
     const hook = settings.hooks.SessionEnd.flatMap(group => group.hooks)
       .find(entry => entry.type === "command" && entry.command.includes(cli));
     if (!hook || !hook.command.includes("--non-interactive") || hook.async !== true || hook.timeout !== 300) {
-      throw new Error("Installed CLI did not install its durable background hook.");
+      throw new Error("Installed CLI did not install its background hook.");
     }
     const submissionsBeforeHook = submitRequests;
     const dashboardsBeforeHook = dashboardRequests;
@@ -540,9 +532,9 @@ try {
       actual_scheduler_execution: "not exercised" });
   }
   await saveReport();
-  activeScenario = "unsupported-pending-native-recollection";
-  // The legacy outbox is derived from a real native collection. Only its
-  // collector version and the explicit missing-source fixture are altered.
+  activeScenario = "saved-uploads-from-older-cli";
+  // CLI 0.5.0 and earlier saved uploads before sending them. This fixture wraps a
+  // real native collection in that file format. Only the collector version is altered.
   const recollectionHome = join(root, "recollection-home");
   const recollectionConfigPath = join(recollectionHome, ".straude", "config.json");
   const recollectionOutboxPath = join(recollectionHome, ".straude", "pending-sync.json");
@@ -551,7 +543,7 @@ try {
   await mkdir(join(recollectionHome, ".claude", "projects"), { recursive: true });
   await mkdir(join(missingLogs, "sessions"), { recursive: true });
   await writeFile(recollectionConfigPath, JSON.stringify({
-    token: "pending-recollection-loopback-only",
+    token: "saved-uploads-loopback-only",
     username: "packaged-e2e",
     api_url: `http://127.0.0.1:${address.port}`,
     last_push_date: emptyDate,
@@ -578,81 +570,52 @@ try {
     return result;
   }
   rejectAuthentication = true;
-  assert.equal((await runRecollection("save actual native batch behind synthetic 401")).exit_code, 2);
-  const nativePending = JSON.parse(await readFile(recollectionOutboxPath, "utf8"));
-  assert.equal(nativePending.batches.length, 1);
-  const obsolete = nativePending.batches[0];
-  assert.equal(obsolete.request.collector.version, installedCcusage.version);
-  obsolete.request.collector.version = "20.0.20";
-  const otherAccount = structuredClone(obsolete);
-  otherAccount.account_key = "f".repeat(64);
-  otherAccount.request.request_id = randomUUID();
-  const obsoleteOutbox = { version: nativePending.version, batches: [obsolete, otherAccount] };
-  await writeFile(recollectionOutboxPath, JSON.stringify(obsoleteOutbox));
-  const obsoleteBytes = await readFile(recollectionOutboxPath, "utf8");
+  rejectedRequests.length = 0;
+  assert.equal((await runRecollection("collect a native request behind synthetic 401")).exit_code, 2);
+  assert.ok(!existsSync(recollectionOutboxPath), "The current CLI must not save uploads");
+  const savedRequest = { ...rejectedRequests[0], request_id: randomUUID() };
+  assert.equal(savedRequest.collector.version, installedCcusage.version);
   const unchangedConfig = await readFile(recollectionConfigPath, "utf8");
-  const submissionsBeforeRecollection = submitRequests;
-  const httpRequestsBeforeRecollection = httpRequests;
-  assert.equal((await runRecollection("missing local logs", { CODEX_HOME: missingLogs })).exit_code, 1);
-  assert.equal(await readFile(recollectionOutboxPath, "utf8"), obsoleteBytes);
-  assert.equal(await readFile(recollectionConfigPath, "utf8"), unchangedConfig);
-  assert.equal(submitRequests, submissionsBeforeRecollection);
-  assert.equal(httpRequests, httpRequestsBeforeRecollection);
-
-  const missingSourceOutbox = structuredClone(obsoleteOutbox);
-  const originalAgent = missingSourceOutbox.batches[0].request.entries[0].agents[0];
-  missingSourceOutbox.batches[0].request.entries[0].agents.push({ ...originalAgent, agent: "claude" });
-  await writeFile(recollectionOutboxPath, JSON.stringify(missingSourceOutbox));
-  const missingSourceBytes = await readFile(recollectionOutboxPath, "utf8");
-  assert.equal((await runRecollection("missing prior source inventory")).exit_code, 1);
-  assert.equal(await readFile(recollectionOutboxPath, "utf8"), missingSourceBytes);
-  assert.equal(await readFile(recollectionConfigPath, "utf8"), unchangedConfig);
-  assert.equal(submitRequests, submissionsBeforeRecollection);
-  assert.equal(httpRequests, httpRequestsBeforeRecollection);
-
-  await writeFile(recollectionOutboxPath, obsoleteBytes);
+  const otherAccount = { account_key: "f".repeat(64), request: { ...savedRequest, request_id: randomUUID() } };
+  const accountKey = JSON.parse(await readFile(join(recollectionHome, ".straude", "sync-health.json"), "utf8")).account_key;
+  const saveUpload = request => writeFile(recollectionOutboxPath,
+    JSON.stringify({ version: 1, batches: [{ account_key: accountKey, request }, otherAccount] }));
+  const savedBatches = async () => JSON.parse(await readFile(recollectionOutboxPath, "utf8")).batches;
   const observedSubmissions = [];
-  submissionObserver = async submission => {
-    const durable = JSON.parse(await readFile(recollectionOutboxPath, "utf8"));
-    assert.ok(!durable.batches.some(batch => batch.request.request_id === obsolete.request.request_id));
-    assert.deepEqual(durable.batches.find(batch => batch.request.request_id === submission.request_id)?.request, submission);
-    assert.deepEqual(durable.batches.find(batch => batch.account_key === otherAccount.account_key), otherAccount);
-    observedSubmissions.push({ request_id: submission.request_id, sha256: digest(JSON.stringify(submission)),
-      collector_version: submission.collector.version });
-  };
-  assert.equal((await runRecollection("replacement durable before synthetic rejection")).exit_code, 2);
-  const replacementOutbox = JSON.parse(await readFile(recollectionOutboxPath, "utf8"));
-  const replacement = replacementOutbox.batches.find(batch => batch.account_key === obsolete.account_key);
-  assert.ok(replacement);
-  assert.notEqual(replacement.request.request_id, obsolete.request.request_id);
-  assert.equal(replacement.request.collector.version, installedCcusage.version);
-  for (const key of ["requested_dates", "watermark_date", "range_mode", "migration_pending"]) {
-    assert.deepEqual(replacement[key], obsolete[key]);
-  }
-  assert.deepEqual(replacement.request.installation, obsolete.request.installation);
-  assert.equal(replacement.request.timezone, obsolete.request.timezone);
-  assert.deepEqual(replacementOutbox.batches.find(batch => batch.account_key === otherAccount.account_key), otherAccount);
+  submissionObserver = submission => observedSubmissions.push({
+    request_id: submission.request_id, collector_version: submission.collector.version });
+
+  await saveUpload(savedRequest);
+  assert.equal((await runRecollection("saved upload survives synthetic 401")).exit_code, 2);
+  assert.deepEqual(await savedBatches(), [{ account_key: accountKey, request: savedRequest }, otherAccount]);
   assert.equal(await readFile(recollectionConfigPath, "utf8"), unchangedConfig);
-  const acceptancesBeforeReplay = acceptedRequestIds.filter(id => id === replacement.request.request_id).length;
   rejectAuthentication = false;
-  assert.equal((await runRecollection("replay supported replacement and settle once")).exit_code, 0);
-  assert.deepEqual(JSON.parse(await readFile(recollectionOutboxPath, "utf8")).batches, [otherAccount]);
+  assert.equal((await runRecollection("saved upload is sent with its own request ID")).exit_code, 0);
+  assert.deepEqual(await savedBatches(), [otherAccount]);
+  assert.equal(acceptedRequestIds.filter(id => id === savedRequest.request_id).length, 1);
   assert.equal(JSON.parse(await readFile(recollectionConfigPath, "utf8")).last_push_date, date);
-  const replacementAttempts = observedSubmissions.filter(submission => submission.request_id === replacement.request.request_id);
-  assert.equal(replacementAttempts.length, 2);
-  assert.equal(replacementAttempts[0].sha256, replacementAttempts[1].sha256);
-  assert.equal(acceptedRequestIds.filter(id => id === replacement.request.request_id).length - acceptancesBeforeReplay, 1);
+
+  // The server refuses this collector, so the day is rescanned instead.
+  const obsolete = { ...savedRequest, request_id: randomUUID(), collector: { ...savedRequest.collector, version: "20.0.20" } };
+  await saveUpload(obsolete);
+  const submissionsBeforeRescan = submitRequests;
+  const missing = await runRecollection("missing local logs keep the saved copy", { CODEX_HOME: missingLogs });
+  assert.equal(missing.exit_code, 0, missing.stderr);
+  assert.ok(missing.stderr.includes("no longer in your local logs"));
+  assert.equal(submitRequests, submissionsBeforeRescan);
+  assert.deepEqual(await savedBatches(), [{ account_key: accountKey, request: obsolete }, otherAccount]);
+  assert.equal((await runRecollection("rescan replaces the refused upload")).exit_code, 0);
+  assert.deepEqual(await savedBatches(), [otherAccount]);
+  assert.ok(!observedSubmissions.some(submission => submission.request_id === obsolete.request_id));
+  assert.equal(observedSubmissions.at(-1).collector_version, installedCcusage.version);
   submissionObserver = undefined;
   report.scenarios.push({ name: activeScenario, passed: true,
-    boundary: "Actual installed CLI and native collector; fixture old20.0.20 outbox metadata and missing-source inventory; synthetic credential and loopback401/acceptance. No real API auth or database ingestion.",
-    checks: ["missing logs preserve old bytes/config with no HTTP", "missing source preserves old bytes/config with no HTTP",
-      "fresh request UUID and installed collector durable before HTTP", "intent, installation, timezone and other account preserved",
-      "unchanged replacement replay accepted once, watermark advances after acceptance"],
-    obsolete_request_id: obsolete.request.request_id, replacement_request_id: replacement.request.request_id,
-    obsolete_outbox_sha256: digest(obsoleteBytes), missing_source_outbox_sha256: digest(missingSourceBytes),
+    boundary: "Actual installed CLI and native collector; fixture saved-upload file and old 20.0.20 collector version; synthetic credential and loopback 401/acceptance. No real API auth or database ingestion.",
+    checks: ["new runs save no uploads", "a rejected saved upload stays on disk", "a saved upload is accepted once under its own request UUID",
+      "missing logs keep the saved copy", "an upload from a refused collector is replaced by a fresh scan", "another account's uploads are untouched"],
     observed_submissions: observedSubmissions, runs: recollectionRuns });
   await saveReport();
-  console.log("unsupported-pending-native-recollection passed (complete native recollection, durable replacement, source/account preservation, replay once)");
+  console.log("saved-uploads-from-older-cli passed (sent once, kept on rejection or missing logs, rescanned when refused, other account untouched)");
   activeScenario = "historical-usage-regression";
   const runStart = recollectionRuns.length;
   const previousLog = join(sessionsDir, "gpt-5.6.jsonl");
@@ -667,7 +630,7 @@ try {
   assert.ok(mixed.stderr.includes(emptyDate));
   assert.match(mixed.stdout, /Synced 1 day\b/);
   assert.equal(JSON.parse(await readFile(recollectionConfigPath, "utf8")).last_push_date, date);
-  assert.deepEqual(JSON.parse(await readFile(recollectionOutboxPath, "utf8")).batches, [otherAccount]);
+  assert.deepEqual(await savedBatches(), [otherAccount]);
   const next = await runRecollection("next automatic scan starts today");
   assert.equal(next.exit_code, 0);
   assert.deepEqual(submittedDates.at(-1), [date]);
@@ -684,17 +647,14 @@ try {
   const healthFile = join(recollectionHome, ".straude", "sync-health.json");
   const previousSuccess = JSON.parse(await readFile(healthFile, "utf8")).last_success_at;
   const historicalOnly = { CODEX_HOME: missingLogs };
-  rejectAuthentication = true;
-  assert.equal((await runRecollection("save yesterday for replay", historicalOnly)).exit_code, 2);
-  rejectAuthentication = false;
   regressionDate = emptyDate;
-  const replay = await runRecollection("skip historical replay without claiming success", historicalOnly);
-  assert.equal(replay.exit_code, 0, replay.stderr);
-  assert.ok(replay.stderr.includes(emptyDate));
-  assert.doesNotMatch(replay.stdout, /Synced \d+ day/);
+  const skipped = await runRecollection("keep yesterday without claiming success", historicalOnly);
+  assert.equal(skipped.exit_code, 0, skipped.stderr);
+  assert.ok(skipped.stderr.includes(emptyDate));
+  assert.doesNotMatch(skipped.stdout, /Synced \d+ day/);
   assert.equal(JSON.parse(await readFile(healthFile, "utf8")).last_success_at, previousSuccess);
   assert.equal(JSON.parse(await readFile(recollectionConfigPath, "utf8")).last_push_date, date);
-  assert.deepEqual(JSON.parse(await readFile(recollectionOutboxPath, "utf8")).batches, [otherAccount]);
+  assert.deepEqual(await savedBatches(), [otherAccount]);
   report.scenarios.push({ name: activeScenario, passed: true, submittedDates, runs: recollectionRuns.slice(runStart) });
   await saveReport();
   console.log("historical-usage-regression passed");

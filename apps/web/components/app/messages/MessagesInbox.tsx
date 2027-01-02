@@ -166,8 +166,9 @@ export function MessagesInbox({
   const [loadingEarlier, setLoadingEarlier] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
-  const [readingHistory, setReadingHistory] = useState(false);
-  const suppressNextScrollRef = useRef(false);
+  // "latest" follows new messages and marks them read. "history" keeps the
+  // reader's place and leaves anything newer unread until they scroll back.
+  const [scrollMode, setScrollMode] = useState<"latest" | "history">("latest");
 
   const isPhone = shellMode === "phone";
   const showThreadList = !isPhone || !activeKey;
@@ -263,13 +264,17 @@ export function MessagesInbox({
   useEffect(() => {
     for (const [index, thread] of threads.entries()) {
       const key = thread.counterpart_id;
-      if (key === activeKey) continue;
+      const active = key === activeKey;
       const queryKey = queryKeys.messageConversation(key);
       const cached = queryClient.getQueryData<ConversationResponse>(queryKey);
       if (cached && cached.messages.at(-1)?.id !== thread.last_message_id) {
-        void queryClient.invalidateQueries({ queryKey, refetchType: "none" });
+        // The open thread must show the message its preview already shows.
+        void queryClient.invalidateQueries(
+          { queryKey, refetchType: active ? "active" : "none" },
+          { cancelRefetch: false },
+        );
       }
-      if (index >= 3) continue;
+      if (active || index >= 3) continue;
       queryClient.prefetchQuery({
         queryKey,
         queryFn: () => fetchConversation(key),
@@ -278,34 +283,27 @@ export function MessagesInbox({
     }
   }, [activeKey, queryClient, threads]);
 
-  const lastAttemptedRead = useRef<string | null>(null);
   const markReadMutation = useMutation({
-    mutationFn: async (username: string) => {
+    mutationFn: async ({ username, through }: { username: string; through: DirectMessage }) => {
       const res = await fetch("/api/messages", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ with: username }),
+        // A message that arrives after this one has not been on screen yet.
+        body: JSON.stringify({ with: username, through: through.created_at }),
       });
       if (!res.ok) {
         const data = await res.json().catch(() => ({ error: "Failed to mark messages read" }));
         throw new Error(data.error ?? "Failed to mark messages read");
       }
-      return username;
     },
-    onMutate: async (username) => {
-      await queryClient.cancelQueries({ queryKey: queryKeys.messageThreads() });
-      const previousThreads = queryClient.getQueryData<ThreadsResponse>(queryKeys.messageThreads());
-      const previousConversation = queryClient.getQueryData<ConversationResponse>(
-        queryKeys.messageConversation(username),
-      );
+    onSuccess: (_data, { username, through }) => {
       const now = new Date().toISOString();
 
       queryClient.setQueryData<ThreadsResponse>(queryKeys.messageThreads(), (prev) => {
         if (!prev) return prev;
-        const markedThread = prev.threads.find(
+        const clearedCount = prev.threads.find(
           (thread) => thread.counterpart_id === username,
-        );
-        const clearedCount = markedThread?.unread_count ?? 0;
+        )?.unread_count ?? 0;
         return {
           ...prev,
           unread_count: Math.max(0, prev.unread_count - clearedCount),
@@ -316,36 +314,20 @@ export function MessagesInbox({
           ),
         };
       });
-
       queryClient.setQueryData<ConversationResponse>(
         queryKeys.messageConversation(username),
-        (prev) => {
-          if (!prev?.current_user_id) return prev;
-          return {
-            ...prev,
-            messages: prev.messages.map((message) =>
-              message.recipient_id === prev.current_user_id && !message.read_at
-                ? { ...message, read_at: now }
-                : message,
-            ),
-          };
+        (prev) => prev && {
+          ...prev,
+          messages: prev.messages.map((message) =>
+            message.recipient_id === prev.current_user_id &&
+            !message.read_at &&
+            message.created_at <= through.created_at
+              ? { ...message, read_at: now }
+              : message,
+          ),
         },
       );
 
-      return { previousThreads, previousConversation };
-    },
-    onError: (_err, username, context) => {
-      if (context?.previousThreads) {
-        queryClient.setQueryData(queryKeys.messageThreads(), context.previousThreads);
-      }
-      if (context?.previousConversation) {
-        queryClient.setQueryData(
-          queryKeys.messageConversation(username),
-          context.previousConversation,
-        );
-      }
-    },
-    onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: queryKeys.messageThreads() });
       queryClient.invalidateQueries({ queryKey: queryKeys.appCounts() });
       window.dispatchEvent(new Event("notifications-updated"));
@@ -353,32 +335,28 @@ export function MessagesInbox({
   });
 
   useEffect(() => {
-    if (readingHistory || !activeKey || !counterpart || !currentUserId) return;
-    const unread = messages.findLast(
+    if (scrollMode === "history" || !activeKey || !counterpart || !currentUserId) return;
+    const unread = cachedMessages.findLast(
       (message) => message.recipient_id === currentUserId && !message.read_at
     );
-    if (unread && unread.id !== lastAttemptedRead.current && !markReadMutation.isPending) {
-      lastAttemptedRead.current = unread.id;
-      markReadMutation.mutate(activeKey);
+    // A failed attempt waits for Retry or a newer message.
+    if (unread && unread.id !== markReadMutation.variables?.through.id && !markReadMutation.isPending) {
+      markReadMutation.mutate({ username: activeKey, through: unread });
     }
   }, [
     activeKey,
+    cachedMessages,
     counterpart,
     currentUserId,
     markReadMutation,
-    messages,
-    readingHistory,
+    scrollMode,
   ]);
 
   useEffect(() => {
     if (!counterpart || conversationLoading) return;
-    if (suppressNextScrollRef.current) {
-      suppressNextScrollRef.current = false;
-      return;
-    }
-    if (readingHistory) return;
+    if (scrollMode === "history") return;
     messagesEndRef.current?.scrollIntoView({ block: "end", behavior: "instant" });
-  }, [conversationLoading, counterpart, messages, readingHistory]);
+  }, [conversationLoading, counterpart, messages, scrollMode]);
 
   async function loadEarlierMessages() {
     if (
@@ -402,7 +380,7 @@ export function MessagesInbox({
         activeKey,
         oldestMessage.created_at,
       );
-      suppressNextScrollRef.current = true;
+      if (earlierConversation.messages.length) setScrollMode("history");
       queryClient.setQueryData<ConversationResponse>(
         queryKeys.messageConversation(activeKey),
         (prev) => {
@@ -432,14 +410,14 @@ export function MessagesInbox({
 
   function selectConversation(thread: DirectMessageThread) {
     setError(null);
-    if (thread.counterpart_id !== activeKey) setReadingHistory(false);
+    if (thread.counterpart_id !== activeKey) setScrollMode("latest");
     setSelection(thread.counterpart_id);
     const username = thread.counterpart_username ?? thread.counterpart_id;
     window.history.replaceState(null, "", `/messages?with=${encodeURIComponent(username)}`);
   }
 
   function clearConversation() {
-    setReadingHistory(false);
+    setScrollMode("latest");
     setSelection(null);
     setError(null);
     window.history.replaceState(null, "", "/messages");
@@ -635,7 +613,7 @@ export function MessagesInbox({
     };
 
     setDraft("");
-    setReadingHistory(false);
+    setScrollMode("latest");
     setPendingAttachments([]);
     setOptimisticMessages((previous) => ({
       ...previous,
@@ -890,7 +868,7 @@ export function MessagesInbox({
               <div
                 onScroll={({ currentTarget }) => {
                   const { scrollTop, scrollHeight, clientHeight } = currentTarget;
-                  setReadingHistory(scrollHeight - clientHeight - scrollTop > 1);
+                  setScrollMode(scrollHeight - clientHeight - scrollTop > 1 ? "history" : "latest");
                 }}
                 className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-[var(--app-page-padding-x)] py-4"
               >
@@ -930,10 +908,10 @@ export function MessagesInbox({
                 </div>
               </div>
 
-              {markReadMutation.isError && markReadMutation.variables === activeKey && (
+              {markReadMutation.isError && markReadMutation.variables.username === activeKey && (
                 <p role="alert" className="px-[var(--app-page-padding-x)] py-2 text-sm text-error">
                   Could not mark messages read.{" "}
-                  <button type="button" className="underline" onClick={() => markReadMutation.mutate(activeKey)}>
+                  <button type="button" className="underline" onClick={() => markReadMutation.mutate(markReadMutation.variables)}>
                     Retry
                   </button>
                 </p>

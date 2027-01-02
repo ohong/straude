@@ -5,7 +5,7 @@ import Link from "next/link";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import WeeklyWorkspaceReport from "@/components/app/WeeklyWorkspaceReport";
-import type { WorkspaceReport } from "@/lib/workspace-report";
+import { sourceFreshness, type WorkspaceReport } from "@/lib/workspace-report";
 import type { WorkspaceDetail, WorkspaceSource } from "@/lib/workspaces";
 import { SharingDisclosure } from "./SharingDisclosure";
 
@@ -16,16 +16,19 @@ function receivedAt(value: string | null) {
   return value ? `${new Date(value).toISOString().replace("T", " ").slice(0, 16)} UTC` : "No data received";
 }
 
-function sourceStatus(source: Source, checkedAt: number) {
-  if (source.revoked_at) return "Access removed";
-  if (!source.first_sync_at) return "Waiting for first sync";
-  if (!source.latest_usage_date) return "No usage days received";
-  const yesterday = new Date(checkedAt);
-  yesterday.setUTCDate(yesterday.getUTCDate() - 1);
-  if (source.latest_usage_date < yesterday.toISOString().slice(0, 10)) return "Stale — usage is behind yesterday";
-  if (!source.last_received_at || checkedAt - new Date(source.last_received_at).getTime() > 48 * 60 * 60 * 1000) return "Stale — no sync in 48 hours";
-  return "First sync confirmed";
-}
+const SOURCE_STATUS: Record<ReturnType<typeof sourceFreshness>, string> = {
+  removed: "Access removed",
+  "never-synced": "Waiting for first sync",
+  "no-usage": "No usage days received",
+  "usage-behind": "Stale — usage is behind yesterday",
+  "sync-overdue": "Stale — no sync in 48 hours",
+  fresh: "First sync confirmed",
+};
+
+type Action =
+  | { action: "invite"; email: string }
+  | { action: "revoke"; invite_id: string }
+  | { action: "remove"; user_id: string };
 
 export function WorkspaceDetailClient({
   workspaceId,
@@ -41,8 +44,10 @@ export function WorkspaceDetailClient({
   const [detail, setDetail] = useState<Detail | null>(initialDetail ?? null);
   const [email, setEmail] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [invitation, setInvitation] = useState<{ url: string; email: string } | null>(null);
+  // Requests run one at a time. Naming the running one lets its own button show progress.
+  const [pending, setPending] = useState<{ action: "refresh" } | Action | null>(null);
+  const busy = pending !== null;
+  const [invitation, setInvitation] = useState<{ id: string; url: string; email: string } | null>(null);
   const [copied, setCopied] = useState(false);
   const [loadedAt, setLoadedAt] = useState(initialLoadedAt ?? 0);
 
@@ -80,14 +85,14 @@ export function WorkspaceDetailClient({
   }, [load, initialDetail]);
 
   async function refresh() {
-    setBusy(true);
+    setPending({ action: "refresh" });
     setError(null);
     await load();
-    setBusy(false);
+    setPending(null);
   }
 
-  async function act(body: Record<string, string>) {
-    setBusy(true);
+  async function act(body: Action) {
+    setPending(body);
     setError(null);
     try {
       const response = await fetch(`/api/workspaces/${workspaceId}`, {
@@ -98,16 +103,17 @@ export function WorkspaceDetailClient({
       const payload = await response.json();
       if (!response.ok) throw new Error(payload.error ?? "Could not save this change.");
       if (body.action === "invite") {
-        setInvitation({ url: `${window.location.origin}/workspaces/join/${payload.token}`, email: body.email });
+        setInvitation({ id: payload.invite.id, url: `${window.location.origin}/workspaces/join/${payload.token}`, email: body.email });
         setEmail("");
         setCopied(false);
       } else if (body.action === "revoke") {
-        setInvitation(null);
+        // Another invitation's link is shown only once, so keep it on screen.
+        setInvitation((current) => current?.id === body.invite_id ? null : current);
       }
       await load();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not save this change. Try again.");
-    } finally { setBusy(false); }
+    } finally { setPending(null); }
   }
 
   async function copyInvitation() {
@@ -124,7 +130,7 @@ export function WorkspaceDetailClient({
       {!detail ? (!error && <p role="status" className="text-muted">Loading workspace…</p>) : <>
         <header className="flex flex-wrap items-start justify-between gap-4">
           <div className="min-w-0"><p className="text-xs font-semibold uppercase tracking-widest text-muted">Private workspace · {detail.role}</p><h1 className="mt-2 break-words text-3xl font-semibold">{detail.workspace.name}</h1><p className="mt-3 text-sm text-muted">Team contributions are separate from your <Link href="/recap" className="text-accent underline">personal recap</Link>.</p></div>
-          <Button variant="secondary" disabled={busy} onClick={() => void refresh()}>{busy ? "Checking…" : "Refresh setup status"}</Button>
+          <Button variant="secondary" disabled={busy} onClick={() => void refresh()}>{pending?.action === "refresh" ? "Checking…" : "Refresh setup status"}</Button>
         </header>
         <WeeklyWorkspaceReport workspaceId={workspaceId} initialReport={initialReport} />
         <section aria-labelledby="setup-heading" className="space-y-5 border-t border-border pt-8">
@@ -144,7 +150,7 @@ export function WorkspaceDetailClient({
             {detail.members.map((member) => {
               const sources = sourcesByUser.get(member.user_id) ?? [];
               const label = member.display_name || member.email || "Workspace member";
-              return <li key={member.user_id} className="rounded border border-border p-5"><div className="flex flex-wrap items-start justify-between gap-3"><div className="min-w-0"><h3 className="break-words font-semibold">{label}</h3><p className="mt-1 break-all text-sm text-muted">{member.email && member.email + " · "}{member.role} · {member.removed_at ? "Removed" : `Joined ${member.joined_at.slice(0, 10)}`}</p></div>{detail.role === "owner" && member.role !== "owner" && !member.removed_at && <Button variant="secondary" size="sm" disabled={busy} onClick={() => void act({ action: "remove", user_id: member.user_id })} aria-label={`Remove ${label}`}>Remove access</Button>}</div>{sources.length === 0 ? <p className="mt-3 text-sm text-muted">No source connected · No data received</p> : <ul className="mt-4 space-y-3">{sources.map((source) => <li key={source.id} className="border-l-2 border-border pl-3 text-sm"><p className="break-words font-medium">{source.name} · {sourceStatus(source, loadedAt)}</p><p className="mt-1 text-muted">Sharing from {source.start_date} UTC · Last received: {receivedAt(source.last_received_at)}</p><p className="mt-1 text-muted">{source.latest_usage_date ? `Data through ${source.latest_usage_date} (UTC)` : "No usage dates received"}</p></li>)}</ul>}</li>;
+              return <li key={member.user_id} className="rounded border border-border p-5"><div className="flex flex-wrap items-start justify-between gap-3"><div className="min-w-0"><h3 className="break-words font-semibold">{label}</h3><p className="mt-1 break-all text-sm text-muted">{member.email && member.email + " · "}{member.role} · {member.removed_at ? "Removed" : `Joined ${member.joined_at.slice(0, 10)}`}</p></div>{detail.role === "owner" && member.role !== "owner" && !member.removed_at && <Button variant="secondary" size="sm" disabled={busy} onClick={() => void act({ action: "remove", user_id: member.user_id })} aria-label={`Remove ${label}`}>{pending?.action === "remove" && pending.user_id === member.user_id ? "Removing…" : "Remove access"}</Button>}</div>{sources.length === 0 ? <p className="mt-3 text-sm text-muted">No source connected · No data received</p> : <ul className="mt-4 space-y-3">{sources.map((source) => <li key={source.id} className="border-l-2 border-border pl-3 text-sm"><p className="break-words font-medium">{source.name} · {SOURCE_STATUS[sourceFreshness(source, loadedAt)]}</p><p className="mt-1 text-muted">Sharing from {source.start_date} UTC · Last received: {receivedAt(source.last_received_at)}</p><p className="mt-1 text-muted">{source.latest_usage_date ? `Data through ${source.latest_usage_date} (UTC)` : "No usage dates received"}</p></li>)}</ul>}</li>;
             })}
           </ul>
           <p className="text-sm text-muted">Removing access stops future sharing and workspace access. Previously contributed report totals remain.</p>
@@ -152,9 +158,9 @@ export function WorkspaceDetailClient({
         {detail.role === "owner" && <section aria-labelledby="invite-heading" className="space-y-4 border-t border-border pt-8">
           <h2 id="invite-heading" className="text-2xl font-semibold">Invite colleagues</h2>
           <p className="text-sm text-muted">Create a link for a specific email address, then share it yourself. Straude does not send an invitation email.</p>
-          <form onSubmit={(event) => { event.preventDefault(); void act({ action: "invite", email: email.trim() }); }} className="max-w-xl space-y-3"><label htmlFor="invite-email" className="block text-sm font-medium">Colleague’s email</label><Input id="invite-email" type="email" autoComplete="off" value={email} onChange={(event) => setEmail(event.target.value)} required /><Button type="submit" disabled={busy || !email.trim()}>Create invitation link</Button></form>
+          <form onSubmit={(event) => { event.preventDefault(); void act({ action: "invite", email: email.trim() }); }} className="max-w-xl space-y-3"><label htmlFor="invite-email" className="block text-sm font-medium">Colleague’s email</label><Input id="invite-email" type="email" autoComplete="off" value={email} onChange={(event) => setEmail(event.target.value)} required /><Button type="submit" disabled={busy || !email.trim()}>{pending?.action === "invite" ? "Creating…" : "Create invitation link"}</Button></form>
           {invitation && <div className="max-w-xl space-y-3 rounded border border-border bg-subtle p-4"><p role="status" className="break-words text-sm">Invitation created for {invitation.email}. Copy this link now; it is shown only once.</p><label htmlFor="invitation-link" className="block text-sm font-medium">Invitation link</label><Input id="invitation-link" readOnly value={invitation.url} onFocus={(event) => event.target.select()} /><Button variant="secondary" onClick={() => void copyInvitation()}>{copied ? "Copied" : "Copy invitation link"}</Button></div>}
-          <ul className="space-y-3">{detail.invites.map((invite) => <li key={invite.id} className="flex flex-wrap items-center justify-between gap-3 rounded border border-border p-4"><div className="min-w-0"><p className="break-all text-sm font-medium">{invite.email ?? "Removed member"}</p><p className="mt-1 text-xs text-muted">{invite.revoked_at ? "Revoked" : invite.accepted_at ? "Joined" : new Date(invite.expires_at).getTime() < loadedAt ? "Expired" : "Invited"} · Expires {invite.expires_at.slice(0, 10)}</p></div>{!invite.revoked_at && !invite.accepted_at && <Button variant="secondary" size="sm" disabled={busy} onClick={() => void act({ action: "revoke", invite_id: invite.id })} aria-label={`Revoke invitation for ${invite.email ?? "removed member"}`}>Revoke invitation</Button>}</li>)}</ul>
+          <ul className="space-y-3">{detail.invites.map((invite) => <li key={invite.id} className="flex flex-wrap items-center justify-between gap-3 rounded border border-border p-4"><div className="min-w-0"><p className="break-all text-sm font-medium">{invite.email ?? "Removed member"}</p><p className="mt-1 text-xs text-muted">{invite.revoked_at ? "Revoked" : invite.accepted_at ? "Joined" : new Date(invite.expires_at).getTime() < loadedAt ? "Expired" : "Invited"} · Expires {invite.expires_at.slice(0, 10)}</p></div>{!invite.revoked_at && !invite.accepted_at && <Button variant="secondary" size="sm" disabled={busy} onClick={() => void act({ action: "revoke", invite_id: invite.id })} aria-label={`Revoke invitation for ${invite.email ?? "removed member"}`}>{pending?.action === "revoke" && pending.invite_id === invite.id ? "Revoking…" : "Revoke invitation"}</Button>}</li>)}</ul>
         </section>}
       </>}
     </div>

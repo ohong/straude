@@ -20,6 +20,10 @@ Published CLI 0.3.0 includes private workspace sync and requires ccusage 20.0.26
 
 ### Changed
 
+- **The CLI no longer saves uploads before sending them.** Each sync rescans local logs from `last_push_date` and that date is the only saved progress. A rejected or oversized day no longer blocks later days. Uploads saved by CLI 0.5.0 and earlier are sent or rescanned on the next run.
+- An automatic sync that finds another sync running exits with 0 instead of queueing its dates.
+- When a session expires during an interactive sync, the CLI signs in first and then starts the sync again. It stops if you sign in to a different account.
+- Workspace setup shows progress on the button you pressed. The weekly report and the setup page now use the same rules for stale sources.
 - Reduced redundant profile and guest authentication work and parallelized independent leaderboard and sidebar queries.
 - Pull requests now use Vercel preview builds and `bun run ci` on the owner's Mac mini. Database integration and browser tests run on demand. PRs no longer test the packaged CLI automatically on Linux and Windows.
 - **CLI startup lazy-loads UI and telemetry dependencies.** Enabled ESM code splitting for the CLI bundle (`dist/*.js`) so `PushSummary` (`ink` and `react`) stays out of `dist/index.js` until a dashboard actually renders, and deferred `posthog-node` loading until the first telemetry event.
@@ -45,6 +49,15 @@ Published CLI 0.3.0 includes private workspace sync and requires ccusage 20.0.26
 
 ### Fixed
 
+- Messages that arrive while you read a conversation stay unread until they appear on screen. `PATCH /api/messages` accepts `through`, the time of the newest message shown.
+- The open conversation loads a new message as soon as its preview shows it.
+- Settings runs one profile write at a time, so saving during a team removal or photo upload can no longer undo it. "Settings saved." disappears after the next edit.
+- Starting another reply or edit while one is being sent no longer discards its text. A comment that fails to post no longer replaces what you typed since.
+- Posts and comments keep their delete dialog open until the deletion finishes.
+- Changing feeds while more posts load no longer leaves a loading message on the new feed.
+- A failed recap download no longer shows its error on a different period or background.
+- CLI sign-in no longer allows an audience change while it is authorizing.
+- Revoking one workspace invitation no longer hides the one-time link of another.
 - Local integration tests retry transient Auth failures and wait for usage submission jobs before clearing fixtures.
 - Retrying a split CLI sync skips unchanged days that already synced and sends any newer usage.
 - CLI sync shows permanently rejected dates and reasons even when another date fails to retry.

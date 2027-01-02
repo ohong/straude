@@ -20,7 +20,7 @@ interface MentionInputProps {
   multiline?: boolean;
   onSubmit?: () => void;
   className?: string;
-  disabled?: boolean;
+  readOnly?: boolean;
   ariaDescribedBy?: string;
   ariaInvalid?: boolean;
 }
@@ -34,7 +34,7 @@ export function MentionInput({
   multiline,
   onSubmit,
   className,
-  disabled,
+  readOnly,
   ariaDescribedBy,
   ariaInvalid,
 }: MentionInputProps) {
@@ -161,7 +161,7 @@ export function MentionInput({
     onBlur: closeSuggestions,
     placeholder,
     maxLength,
-    disabled,
+    readOnly,
     "aria-label": placeholder ?? "Text input with mentions",
     "aria-describedby": ariaDescribedBy,
     "aria-invalid": ariaInvalid || undefined,

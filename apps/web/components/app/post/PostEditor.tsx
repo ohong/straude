@@ -43,21 +43,22 @@ export function PostEditor(props: EditorProps) {
 function Editor({ post, autoEdit = false }: EditorProps) {
   const router = useRouter();
   const posthog = usePostHog();
-  const [editing, setEditing] = useState(autoEdit);
+  const [mode, setMode] = useState<"viewing" | "editing" | "confirming-delete">(autoEdit ? "editing" : "viewing");
+  const editing = mode === "editing";
   const [initialDraft] = useState(() => autoEdit ? readDraft(post.id) : null);
   const [title, setTitle] = useState(initialDraft?.title ?? post.title ?? "");
   const [description, setDescription] = useState(initialDraft?.description ?? post.description ?? "");
   const [images, setImages] = useState<string[]>(initialDraft?.images ?? post.images ?? []);
-  const [saving, setSaving] = useState(false);
-  const [generating, setGenerating] = useState(false);
-  const [deleting, setDeleting] = useState(false);
+  const [task, setTask] = useState<"saving" | "generating" | "deleting" | null>(null);
   const [uploadingCount, setUploadingCount] = useState(0);
   const [error, setError] = useState<string | null>(null);
-  const [deleteOpen, setDeleteOpen] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const dragIndexRef = useRef<number | null>(null);
 
-  const busy = saving || generating || uploadingCount > 0;
+  const saving = task === "saving";
+  const generating = task === "generating";
+  const deleting = task === "deleting";
+  const busy = task !== null || uploadingCount > 0;
 
   function startEditing() {
     setError(null);
@@ -65,7 +66,7 @@ function Editor({ post, autoEdit = false }: EditorProps) {
     if (draft.title !== undefined) setTitle(draft.title);
     if (draft.description !== undefined) setDescription(draft.description);
     if (draft.images) setImages(draft.images);
-    setEditing(true);
+    setMode("editing");
   }
 
   // Debounce-save draft to localStorage while editing
@@ -94,23 +95,23 @@ function Editor({ post, autoEdit = false }: EditorProps) {
   }, [editing, title, description, images, post.title, post.description, post.images]);
 
   async function handleDelete() {
-    setDeleting(true);
+    setTask("deleting");
     setError(null);
     try {
       const res = await fetch(`/api/posts/${post.id}`, { method: "DELETE" });
       if (!res.ok) throw new Error();
       posthog.capture("post_deleted", { post_id: post.id });
       localStorage.removeItem(`straude_draft_${post.id}`);
+      // Stay in "deleting" until the feed replaces this page.
       router.push("/feed");
     } catch {
       setError("Could not delete post. Try again.");
-    } finally {
-      setDeleting(false);
+      setTask(null);
     }
   }
 
   async function handleSave() {
-    setSaving(true);
+    setTask("saving");
     setError(null);
     try {
       const res = await fetch(`/api/posts/${post.id}`, {
@@ -130,18 +131,18 @@ function Editor({ post, autoEdit = false }: EditorProps) {
         image_count: images.length,
       });
       localStorage.removeItem(`straude_draft_${post.id}`);
-      setEditing(false);
+      setMode("viewing");
       router.refresh();
     } catch {
       setError("Could not save changes. Your draft is kept locally — try again.");
     } finally {
-      setSaving(false);
+      setTask(null);
     }
   }
 
   async function handleGenerateCaption() {
     if (images.length === 0) return;
-    setGenerating(true);
+    setTask("generating");
     setError(null);
     try {
       const res = await fetch("/api/ai/generate-caption", {
@@ -169,7 +170,7 @@ function Editor({ post, autoEdit = false }: EditorProps) {
     } catch {
       setError("Could not generate a caption. Try again.");
     } finally {
-      setGenerating(false);
+      setTask(null);
     }
   }
 
@@ -247,13 +248,16 @@ function Editor({ post, autoEdit = false }: EditorProps) {
           <Pencil size={14} className="mr-1.5" />
           Edit post
         </Button>
-        <AlertDialog.Root open={deleteOpen} onOpenChange={(open) => { setError(null); setDeleteOpen(open); }}>
+        <AlertDialog.Root open={mode === "confirming-delete"} onOpenChange={(open) => {
+          if (deleting) return;
+          setError(null);
+          setMode(open ? "confirming-delete" : "viewing");
+        }}>
           <AlertDialog.Trigger
-            className="inline-flex items-center justify-center rounded-[4px] bg-transparent text-foreground border-none hover:text-accent font-semibold px-3 py-2 text-xs transition-[filter,background-color,color,transform] duration-150 active:scale-[0.97] disabled:opacity-50"
-            disabled={deleting}
+            className="inline-flex items-center justify-center rounded-[4px] bg-transparent text-foreground border-none hover:text-accent font-semibold px-3 py-2 text-xs transition-[filter,background-color,color,transform] duration-150 active:scale-[0.97]"
           >
             <Trash2 size={14} className="mr-1.5" />
-            {deleting ? "Deleting..." : "Delete"}
+            Delete
           </AlertDialog.Trigger>
           <AlertDialog.Portal>
             <AlertDialog.Backdrop className="fixed inset-0 z-40 bg-black/40" />
@@ -267,7 +271,10 @@ function Editor({ post, autoEdit = false }: EditorProps) {
               </AlertDialog.Description>
               {error && <p role="alert" className="text-sm text-error">{error}</p>}
               <div className="mt-4 flex justify-end gap-2">
-                <AlertDialog.Close className="rounded-sm border border-border px-3 py-2 text-sm font-medium text-foreground hover:bg-subtle">
+                <AlertDialog.Close
+                  disabled={deleting}
+                  className="rounded-sm border border-border px-3 py-2 text-sm font-medium text-foreground hover:bg-subtle disabled:cursor-not-allowed disabled:opacity-60"
+                >
                   Cancel
                 </AlertDialog.Close>
                 <button
@@ -292,7 +299,7 @@ function Editor({ post, autoEdit = false }: EditorProps) {
         <h3 className="text-sm font-semibold uppercase tracking-widest text-muted text-balance">
           Edit Post
         </h3>
-        <button onClick={() => setEditing(false)} className="text-muted hover:text-foreground" disabled={busy} aria-label="Close editor">
+        <button onClick={() => setMode("viewing")} className="text-muted hover:text-foreground" disabled={busy} aria-label="Close editor">
           <X size={18} />
         </button>
       </div>
@@ -455,7 +462,7 @@ function Editor({ post, autoEdit = false }: EditorProps) {
               setImages(post.images ?? []);
               setError(null);
             }
-            setEditing(false);
+            setMode("viewing");
           }}>
             Cancel
           </Button>

@@ -54,8 +54,8 @@ export async function workspaceConnect(workspaceId: string, workOnly: boolean, a
   console.log(PRIVACY_PREVIEW);
   if (!workOnly) throw new Error("Read the sharing preview, then repeat with --work-only to confirm this source contains work activity only. No usage was collected.");
   const config = authenticatedConfig(apiUrl);
-  const lease = await acquireSyncLease({ accountKey: syncAccountKey(config), dates: [], interactive: true });
-  if (!lease) throw new SyncBusyError("Another sync is running. Wait for it to finish, then reconnect.");
+  const release = await acquireSyncLease({ interactive: true });
+  if (!release) throw new SyncBusyError("Another sync is running. Wait for it to finish, then reconnect.");
   try {
     let routing = loadWorkspaceSource();
     if (routing) {
@@ -99,7 +99,7 @@ export async function workspaceConnect(workspaceId: string, workOnly: boolean, a
     console.log("Run `straude` on or after that date to confirm your first sync. Run `straude workspace status` to check receipt.");
     console.log("Previous automatic sync was disabled to avoid running an older public-only CLI. From this installed CLI, run `straude --auto` to enable private automatic sync; check `straude auto` for observed status.");
   } finally {
-    lease.release();
+    release();
   }
 }
 
@@ -128,8 +128,8 @@ export async function workspacePush(config: StraudeConfig, options: PushOptions)
     console.log(`Work-only sharing starts ${routing.start_date} at 00:00 UTC. No usage was collected; run straude on or after that date.`);
     return 0;
   }
-  const lease = await acquireSyncLease({ accountKey: syncAccountKey(config), dates: [], interactive: !options.nonInteractive });
-  if (!lease) {
+  const release = await acquireSyncLease({ interactive: !options.nonInteractive });
+  if (!release) {
     console.error("A sync is already running. Retry `straude` after it finishes.");
     return 75;
   }
@@ -190,7 +190,7 @@ export async function workspacePush(config: StraudeConfig, options: PushOptions)
       : "Retry `straude`. If workspace access was removed, ask its owner. Private routing remains enabled; nothing falls back to public sharing.");
     return classifyError(error);
   } finally {
-    lease.release();
+    release();
   }
 }
 

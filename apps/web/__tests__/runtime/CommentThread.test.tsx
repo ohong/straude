@@ -69,3 +69,41 @@ it("shows one comment when the last page arrives before the submission response"
     vi.unstubAllGlobals();
   }
 });
+
+it("keeps a reply open and unchanged until it is saved, then lets another one start", async () => {
+  const comment = (id: string) => ({
+    id, user_id: "me", post_id: "post", parent_comment_id: null,
+    content: id, created_at: "2026-01-01", updated_at: "2026-01-01",
+  });
+  let finish!: (response: Response) => void;
+  vi.stubGlobal("fetch", () => new Promise<Response>((resolve) => { finish = resolve; }));
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const container = document.createElement("div");
+  const root = createRoot(container);
+  const buttons = (label: string) => [...container.querySelectorAll("button")].filter(b => b.textContent?.trim() === label);
+  try {
+    act(() => root.render(
+      <CommentThread postId="post" initialComments={[comment("first"), comment("second")]} userId="me" />
+    ));
+    act(() => buttons("Reply")[0].click());
+    const input = container.querySelector<HTMLInputElement>("#reply-first-input")!;
+    act(() => {
+      Object.getOwnPropertyDescriptor(Object.getPrototypeOf(input), "value")!.set!.call(input, "On it");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    const submit = () => input.closest("div.rounded-md")!.querySelector<HTMLButtonElement>("button")!;
+    act(() => submit().click());
+    expect(buttons("Edit").every(button => button.disabled)).toBe(true);
+    await act(async () => finish(Response.json({ error: "Offline" }, { status: 500 })));
+    expect(input.value).toBe("On it");
+    expect(container.textContent).toContain("Offline");
+    act(() => submit().click());
+    await act(async () => finish(Response.json({ ...comment("reply"), parent_comment_id: "first" })));
+    expect(container.querySelector("#reply-first-input")).toBeNull();
+    act(() => buttons("Edit")[0].click());
+    expect(container.querySelector<HTMLInputElement>("#edit-first-input")?.value).toBe("first");
+  } finally {
+    act(() => root.unmount());
+    vi.unstubAllGlobals();
+  }
+});

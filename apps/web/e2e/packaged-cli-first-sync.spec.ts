@@ -456,17 +456,14 @@ test.describe("installed CLI and browser first sync", () => {
       const codesAfter = await admin().from("cli_auth_codes").select("id");
       expect(codesAfter.error).toBeNull();
       expect(codesAfter.data).toEqual(codesBefore.data);
-      const pending = await cli.state("pending-sync");
-      expect(pending.batches).toHaveLength(1);
+      const submissions = (await storedUsage(profile.id)).outcomes.length;
       const health = await cli.state("sync-health");
       expect(health.auth_required_at).toBeTruthy();
       const watermark = (await cli.state("config")).last_push_date;
       await cli.run(["push", "--date", cli.date, "--dry-run", "--non-interactive"]);
-      expect(await cli.state("pending-sync")).toEqual(pending);
       expect(await cli.state("sync-health")).toEqual(health);
       await cli.clearLogs();
       await cli.run(["push", "--date", cli.date, "--non-interactive"], 2);
-      expect(await cli.state("pending-sync")).toEqual(pending);
       const stillBlockedHealth = await cli.state("sync-health");
       expect(stillBlockedHealth.account_key).toBe(health.account_key);
       expect(stillBlockedHealth.last_success_at).toBe(health.last_success_at);
@@ -478,12 +475,11 @@ test.describe("installed CLI and browser first sync", () => {
       expect(await cli.state("sync-health")).toEqual(stillBlockedHealth);
       expect((await cli.state("config")).last_push_date).toBe(watermark);
       await cli.run(["push", "--date", cli.date, "--non-interactive"]);
-      expect((await cli.state("pending-sync")).batches).toEqual([]);
       expect((await cli.state("sync-health")).auth_required_at).toBeUndefined();
       const recovered = await assertAccepted(page, cli, profile.id, testInfo);
       expect(recovered.posts).toEqual(beforeRetry.posts);
-      expect(recovered.outcomes.filter(row => row.request_id === pending.batches[0].request.request_id)).toHaveLength(1);
-      await saveEvidence(testInfo, "real-auth-recovery", { rotated_claims: claims, expired_exit: rejected.code, pending_request_id: pending.batches[0].request.request_id, watermark_preserved: true, accepted_pending_once: true });
+      expect(recovered.outcomes).toHaveLength(submissions + 1);
+      await saveEvidence(testInfo, "real-auth-recovery", { rotated_claims: claims, expired_exit: rejected.code, watermark_preserved: true, accepted_once: true });
       await assertLifecycle(page, profile.id, testInfo);
     } finally {
       try { await cleanup(email); }

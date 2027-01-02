@@ -486,7 +486,9 @@ Send a direct message.
 Mark a conversation as read.
 
 - **Auth**: Session
-- **Request body**: `{ with: string }` (recipient username or UUID for an existing conversation)
+- **Request body**: `{ with: string, through?: string }`
+  - `with` — recipient username or UUID for an existing conversation
+  - `through` — `created_at` of the newest message shown. Later messages stay unread. Omit it to mark the whole conversation.
 - **Response**: `{ success: true }`
 
 ### `GET /api/messages/threads`

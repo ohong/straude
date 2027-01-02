@@ -34,7 +34,7 @@ interface UsageStatus {
 }
 
 type SyncState =
-  | { phase: "waiting" }
+  | { phase: "waiting"; stalled: boolean }
   | { phase: "confirming"; data: UsageStatus }
   | { phase: "success"; data: UsageStatus }
   | { phase: "error"; data?: UsageStatus; message: string; requiresLogin?: boolean; timedOut?: boolean };
@@ -51,8 +51,7 @@ export default function OnboardingPage() {
   const [username, setUsername] = useState("");
   const [copiedCommand, setCopiedCommand] = useState<string | null>(null);
   const [copyError, setCopyError] = useState(false);
-  const [sync, setSync] = useState<SyncState>({ phase: "waiting" });
-  const [stalled, setStalled] = useState(false);
+  const [sync, setSync] = useState<SyncState>({ phase: "waiting", stalled: false });
   const [attempt, setAttempt] = useState(0);
   const [surveyDone, setSurveyDone] = useState(false);
   const confirmedUsageRef = useRef<UsageStatus | null>(null);
@@ -95,7 +94,7 @@ export default function OnboardingPage() {
 
     if (!confirmedUsageRef.current) {
       stallTimeout = setTimeout(() => {
-        if (active) setStalled(true);
+        if (active) setSync((current) => current.phase === "waiting" ? { phase: "waiting", stalled: true } : current);
       }, STALL_HINT_MS);
     }
 
@@ -142,7 +141,6 @@ export default function OnboardingPage() {
             return;
           }
           clearTimeout(stallTimeout);
-          setStalled(false);
           observedUsage = payload as UsageStatus;
           confirmedUsageRef.current = observedUsage;
         }
@@ -326,7 +324,7 @@ export default function OnboardingPage() {
           <p role="status" className="rounded border border-border bg-subtle px-4 py-4 text-pretty text-sm text-muted">
             Waiting for your first sync. This page checks automatically.
           </p>
-          {stalled && (
+          {sync.stalled && (
             <SyncTroubleshooting
               timedOut={false}
               copiedCommand={copiedCommand}
@@ -347,8 +345,7 @@ export default function OnboardingPage() {
                 type="button"
                 variant="secondary"
                 onClick={() => {
-                  setStalled(false);
-                  setSync(data ? { phase: "confirming", data } : { phase: "waiting" });
+                  setSync(data ? { phase: "confirming", data } : { phase: "waiting", stalled: false });
                   setAttempt((value) => value + 1);
                 }}
               >

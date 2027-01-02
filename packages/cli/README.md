@@ -140,16 +140,15 @@ The installation UUID is stored separately in `~/.straude/machine_id`, so
 deleting the config does not create a second logical device. Server aliases are
 scoped to the Straude account, so account switches on the same machine remain
 independent. Switching accounts or servers disables the configured automatic sync.
-Personal sync saves validated requests in `~/.straude/pending-sync.json` before
-submission. Each date has a SHA-256 hash of its canonical usage. Retryable dates
-stay queued. The CLI reports permanently rejected dates and removes them from
-automatic retries.
+Each sync rescans local logs from the last day that fully synced, so an
+interrupted or rejected day is retried on the next run. The CLI keeps no queue of
+unsent uploads.
 
 ## Exit codes
 
 | Code | Meaning |
 |---|---|
-| `0` | Complete, empty, or safely coalesced work |
+| `0` | Complete or empty sync, or an automatic run while another sync is running |
 | `1` | Permanent input, configuration, collection, or identity error |
 | `2` | Non-interactive authentication required |
 | `75` | Retryable network, service, pricing, lock, or partial failure |

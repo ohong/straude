@@ -1,5 +1,27 @@
 # Architecture & Design Decisions
 
+## Rescan local logs instead of saving CLI uploads (2027-01-02)
+
+**Decision:** Keep one piece of sync progress, `last_push_date`: every day up to it has settled. Each run rescans from there and sends what it finds. Advance the date after each accepted request. This replaces the saved uploads, predecessor links, settled hashes, queued dates and recollection described in "Split saved CLI usage by day before submission" (2026-12-21), the catch-up rules from 2026-12-11 and "Pending recovery" (2026-10-28).
+
+**Why:** The local logs are already durable, and the server already stores one result per device, tool and day. It is idempotent by request and date, and it compares collector versions and totals before replacing a day. A second durable copy on the client could only disagree with those two. Most sync fixes in December repaired that disagreement.
+
+**Alternatives:** An append-only snapshot table would let the server choose a winner later. It needs a production migration, and `submit_usage_day_v2` already makes the same choice at write time. Keeping the saved uploads but simplifying their ordering would still leave two records of what is unsent.
+
+**Trade-offs:** If logs are deleted between a failed sync and the next one, those days are lost. Saved uploads used to cover that gap. After a long absence, a run scans up to 30 days. A date requested while another sync holds the lock is no longer queued.
+
+**Compatibility:** The lock file keeps its format so an older scheduled CLI still waits for a newer one. Uploads saved by older versions are sent with their original request IDs, or rescanned if the server refuses their collector.
+
+## Give each screen one state for each thing that can happen (2027-01-02)
+
+**Decision:** Store mutually exclusive work as one value, such as `"saving" | "generating" | "deleting" | null`, instead of several booleans. Keep an error with the action that failed. Key a result to the request it answers. Work that can really overlap, such as image uploads during editing, keeps its own state.
+
+**Why:** Separate booleans allowed combinations the screens did not handle, such as clearing a team while saving the old one, or an error from one card shown on another.
+
+**Alternatives:** A state machine library would add a dependency and a second vocabulary for components with three to seven states. TypeScript unions already reject the invalid combinations.
+
+Message receipts follow the same rule. The client states the newest message it has shown, and the server marks nothing later. A per-conversation read position would need a schema change and gives the same result while `read_at` exists.
+
 ## Count supplemental local usage alongside ccusage (2026-12-31)
 
 **Decision:** Read-only collectors for Antigravity, Gemini CLI, and OpenCode supplement ccusage. Personal syncs count toward leaderboards and streaks. Already connected work sources include all three tools under the existing sharing dates and stay private.
